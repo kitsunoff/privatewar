@@ -273,3 +273,7 @@ end
 local movesFile = "privatewar/modules/bots_tactics/sh_moves.lua"
 if SERVER then AddCSLuaFile(movesFile) end
 include(movesFile)
+
+local weaponsFile = "privatewar/modules/bots_tactics/sh_weapons.lua"
+if SERVER then AddCSLuaFile(weaponsFile) end
+include(weaponsFile)

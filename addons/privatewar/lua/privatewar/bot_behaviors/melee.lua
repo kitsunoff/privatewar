@@ -4,7 +4,8 @@
 -- loadout's melee slot): select it, run straight at the target (a direct forward move, a Quick Slide to close a gap
 -- when the addon is there) and let the aim swing (the aim presses attack when its view has settled, as for a gun).
 -- Ends when the target is lost or, with a gun that can shoot, farther than Config.meleeLeave; then the previous
--- weapon is selected again. Without a melee weapon fight uses the base's melee action (adapter BotAction "melee").
+-- weapon (or another usable one) is selected again. Without a melee weapon fight uses the base's melee action
+-- (adapter BotAction "melee").
 BEHAVIOR.Interval = 0.2
 BEHAVIOR.MinRun = 0.4
 BEHAVIOR.Cooldown = 0.5
@@ -47,7 +48,7 @@ function BEHAVIOR:OnStart(_, ctx)
     local lib = tactics()
     local st = ctx.state --[[@as table<string, any>]]
     local f = lib ~= nil and lib.FactsOf(ctx) or nil
-    st.previous = f ~= nil and f.active ~= f.melee and f.active or nil
+    st.previous = f ~= nil and f.active ~= f.melee and not f.activeGrenade and f.active or nil
     ctx:ClearGoal()
     local intent = ctx:Intent()
     intent.stance = "stand"
@@ -75,6 +76,13 @@ end
 function BEHAVIOR:OnEnd(_, ctx)
     local st = ctx.state --[[@as table<string, any>]]
     local intent = ctx:Intent()
-    intent.weapon = st.previous
+    local lib, f = tactics(), ctx.board.tactics
+    local class = st.previous --[[@as string?]]
+    if lib ~= nil and f ~= nil and f.weapons ~= nil then
+        -- A usable weapon, not a stale class; the weapon guard clears this write once the class is active.
+        class = lib.UsableWeapon({ weapons = f.weapons, previous = class })
+        f.guardWeapon = class
+    end
+    intent.weapon = class
     ctx:SetTarget(nil)
 end

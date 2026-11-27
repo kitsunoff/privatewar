@@ -8,7 +8,9 @@
 --   2. Only an item with Cook = true cooks (the frag). The flash is held without a timer and its fuse starts on
 --      release, so it never goes off in hand.
 --   3. After the last grenade the player returns to the previous weapon after SwitchDelay (the throw animation).
---      The bot path (PW.Equipment.Use) always returns, BotHold after the throw.
+--      The bot path (PW.Equipment.Use) always returns: from BotHold after the throw it checks every BotPoll seconds,
+--      up to BotPollMax, and switches back once the grenade is held (a weapon base such as ARC9 may complete the
+--      switch to the grenade only after its holster animation; changes/planned/snd-bot-behaviour.md step 1).
 -- Confirmed by the user on 2026-11-07 (the local checklist, items 64 and 66), with one change (66.3): dying while
 -- cooking drops the live grenade at the body (CoD-style). It goes off after the remaining fuse (the fuse less the
 -- time cooked, at least DeathMinFuse); the thrower stays the attacker. Switching weapons while cooking still cancels.
@@ -18,6 +20,8 @@ local lib = PW.Equipment --[[@as PW.EquipmentLib]]
 lib.CookCap = 3
 lib.SwitchDelay = 0.5
 lib.BotHold = 0.3
+lib.BotPoll = 0.25
+lib.BotPollMax = 3
 lib.DeathMinFuse = 0.1
 lib.AmmoTypes = { "pw_frag", "pw_flash" }
 
@@ -52,6 +56,12 @@ function lib._DeathDrop(start, now, cooks, cap)
     if not cooks or start <= 0 then return nil end
     local _, cooked = lib._CookState(start, now, true, true, cap)
     return cooked
+end
+
+function lib._BotReturnDue(elapsed, holding, hold, max)
+    if holding and elapsed >= hold then return "return" end
+    if elapsed >= max then return "stop" end
+    return "wait"
 end
 
 function lib._ShouldSwitchBack(count)

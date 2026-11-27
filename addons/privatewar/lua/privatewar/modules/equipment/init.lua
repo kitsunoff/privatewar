@@ -50,6 +50,7 @@ function lib._NewStore(opts)
     return {
         players = setmetatable({}, { __mode = "k" }),
         previous = setmetatable({}, { __mode = "k" }),
+        throwing = setmetatable({}, { __mode = "k" }),
         lookup = opts.lookup or lib._Lookup,
         resolve = opts.resolve or defaultResolve,
         publish = opts.publish or defaultPublish,
