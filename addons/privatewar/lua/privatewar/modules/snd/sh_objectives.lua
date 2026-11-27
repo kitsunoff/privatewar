@@ -1,4 +1,5 @@
 -- Public objective facts only: defender orders never reveal the hidden carrier or dropped-bomb coordinates.
+-- The attackers' plant site (state.attackSite) is drawn per round and stays server-only; defenders hold every site.
 local lib = PW.SND --[[@as PW.SNDLib]]
 
 ---@param state PW.SNDState
@@ -46,7 +47,11 @@ function lib.Objectives(state, team)
         return { { id = "snd_bomb", pos = state.pos, radius = 32, action = "collect", weight = 1, want = 1,
             revision = state.generation, eligible = eligible(state, 1, false) } }
     end
-    if team == 1 then return { objective(state, team, state.map.sites[1], "plant", 1) } end
+    if team == 1 then
+        local site = state.map.sites[1]
+        for _, entry in ipairs(state.map.sites) do if entry.id == state.attackSite then site = entry end end
+        return { objective(state, team, site, "plant", 1) }
+    end
     ---@type PW.BotObjective[]
     local out = {}
     for i, site in ipairs(state.map.sites) do out[i] = objective(state, team, site, "hold", 128) end

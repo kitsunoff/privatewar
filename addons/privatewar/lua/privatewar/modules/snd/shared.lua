@@ -69,17 +69,40 @@ function lib.Validate(data)
     return true
 end
 
-function lib.NewRound(map, actors, now, generation, carrierId)
+function lib.PickAttackSite(sites, random)
+    local count = #sites
+    if count < 1 then return nil end
+    local index = math.floor(tonumber(random(count)) or 1)
+    return sites[math.Clamp(index, 1, count)].id
+end
+
+---@param sites PW.SNDSite[]
+---@param id string?
+---@return string?
+local function knownSite(sites, id)
+    for _, site in ipairs(sites) do if site.id == id then return id end end
+    return sites[1] ~= nil and sites[1].id or nil
+end
+
+function lib.NewRound(map, actors, now, generation, carrierId, attackSite)
     ---@type PW.SNDState
     local state = { generation = generation, deadline = now + 120, map = map, roster = {}, phase = "dropped",
-        pos = map.bomb, fuse = 0 }
+        pos = map.bomb, fuse = 0, attackSite = knownSite(map.sites, attackSite) }
     for _, actor in ipairs(actors) do
         state.roster[actor.id] = { userId = actor.userId, team = actor.team, alive = true,
             connected = true, spawned = false }
         if actor.team == 1 and (state.carrier == nil or actor.id == carrierId) then state.carrier = actor.id end
     end
     if state.carrier ~= nil then state.phase = "carried" end
+    state.siteCarrier = state.carrier
     return state
+end
+
+function lib.RefreshAttackSite(state, random)
+    if state.phase ~= "carried" or state.carrier == nil or state.carrier == state.siteCarrier then return false end
+    state.siteCarrier = state.carrier
+    state.attackSite = knownSite(state.map.sites, lib.PickAttackSite(state.map.sites, random))
+    return true
 end
 
 function lib.Admit(state, id, userId)
