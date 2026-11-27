@@ -1,0 +1,172 @@
+---@meta
+-- Types of the TFA integration addon (T-3.7; changes/planned/tfa-integration.md; notes/33). Code: the separate addon
+-- addons/privatewar-tfa/ (module tfa, adapter tfa). Also declares the small part of TFA Base's public surface the
+-- integration uses, so the type checker knows it. TFA Base itself is not part of this project.
+
+---One registered TFA attachment (TFA.Attachments.Atts[id]).
+---@class TFAAttachment
+---@field Name string?
+---@field ShortName string?
+---@field WeaponTable table<string, any>? stat and visual replacements (absolute values or fn(wep, stat))
+---@field Base string?
+
+---The part of TFA's attachment library the integration reads.
+---@class TFAAttachmentsLib
+---@field Atts table<string, TFAAttachment> the registry; replaced as a whole when attachments reload
+
+---The part of TFA's enums the integration reads.
+---@class TFAEnumLib
+---@field ReloadStatus table<integer, boolean> statuses that count as reloading
+---@field STATUS_IDLE integer
+
+---The part of the TFA global the integration reads (TFA Base 4.7.9.8).
+---@class TFALib
+---@field Attachments TFAAttachmentsLib
+---@field Enum TFAEnumLib
+
+---@type TFALib?
+TFA = nil
+
+---One attachment category of a TFA weapon (SWEP.Attachments[cat]).
+---@class PW.TfaCategory
+---@field atts string[]
+---@field sel integer|string|nil the selected index into atts (or id before InitAttachments resolves it)
+---@field default string?
+---@field hidden boolean?
+
+---A TFA weapon instance (tfa_gun_base): the fields and methods the integration uses.
+---@class PW.TfaWeapon : Weapon
+---@field IsTFAWeapon boolean
+---@field HasInitAttachments boolean?
+---@field Attachments table<integer, PW.TfaCategory>
+---@field OwnerViewModel Entity?
+---@field PrintName string
+---@field GetStatL fun(self: PW.TfaWeapon, path: string, default: any?): any
+---@field SetTFAAttachment fun(self: PW.TfaWeapon, cat: integer, id: string|integer, nw: boolean|Player,
+---force: boolean?): boolean
+---@field GetStatus fun(self: PW.TfaWeapon): integer
+---@field GetIronSights fun(self: PW.TfaWeapon): boolean
+---@field GetFireMode fun(self: PW.TfaWeapon): integer
+---@field GetMaxBurst fun(self: PW.TfaWeapon): integer
+---@field GetFireDelay fun(self: PW.TfaWeapon): number
+---@field IsFireModeAutomatic fun(self: PW.TfaWeapon): boolean
+---@field IsJammed fun(self: PW.TfaWeapon): boolean
+---@field IsSafety fun(self: PW.TfaWeapon): boolean
+---@field CycleFireMode fun(self: PW.TfaWeapon)
+---@field GetPrimaryAmmoTypeC fun(self: PW.TfaWeapon): integer?
+---@field GetActivityLength fun(self: PW.TfaWeapon, act: integer?, status: boolean?): number
+---@field GetAnimationRate fun(self: PW.TfaWeapon, ani: integer): number
+
+---One numeric attachment category of a class as the integration sees it: a PW.Slot plus the TFA category number,
+---its registered options in pack order and whether TFA hides it from the selector.
+---@class PW.TfaSlot : PW.Slot
+---@field cat integer
+---@field options string[]
+---@field hidden boolean
+
+---One slot-naming rule: the first option id that contains one of match (lower case) names the slot.
+---@class PW.TfaSlotNameRule
+---@field match string[]
+---@field name string
+
+---Values computed from TFA's static tables, valid while the revision (lib.Revision) holds.
+---@class PW.TfaMemo
+---@field revision string?
+---@field values table<string, any>
+
+---Internal: session state of this realm (kept across a reload).
+---@class PW.TfaStore
+---@field lock PW.ConVarSwap the server lock ConVars; lock.on is the lock flag of the attach and detach hooks
+---@field clientLock PW.ConVarSwap the client lock ConVars
+---@field hud PW.ConVarSwap the client HUD ConVars
+---@field perf PW.ConVarSwap the perf profile's ConVars of this realm
+---@field memo PW.TfaMemo
+---@field applying table<Weapon, boolean> weak keys: Apply is attaching on this weapon
+---@field pending table<Weapon, boolean> weak keys: TFA's class defaults may still arrive this tick
+
+---Pure helpers, data and glue of the TFA integration (module tfa).
+---@class PW.TfaLib
+---TFA weapon type (lower case) to PW category; types without an entry have none.
+---@field Categories table<string, string>
+---Slot-naming rules, checked in order (section 5.2 of the change record).
+---@field SlotNames PW.TfaSlotNameRule[]
+---WeaponTable keys that only change the look of a weapon.
+---@field VisualKeys table<string, boolean>
+---Model element keys: visual too, but only when no key outside VisualKeys and ElementKeys appears.
+---@field ElementKeys table<string, boolean>
+---TFA stat path to stat-mod key, read by the TFA_GetStat hook.
+---@field StatPaths table<string, PW.StatModKey>
+---Viewmodel activity to stat-mod key, read by the TFA_AnimationRate hook.
+---@field AnimActs table<integer, PW.StatModKey>
+---The TFA stats behind each PW.OptionStats field, as { path, share }.
+---@field OptionStatKeys table<string, { [1]: string, [2]: number }[]>
+---Server ConVars of the customization lock (session set).
+---@field LockConVars table<string, string>
+---Client ConVars of the customization lock (session set).
+---@field ClientLockConVars table<string, string>
+---Client ConVars that hide TFA's hitmarker and key hints (session set).
+---@field ClientHudConVars table<string, string>
+---HUDShouldDraw names hidden while the gamemode runs.
+---@field HiddenHud table<string, boolean>
+---The deck profile's ConVar values per realm (04-weapons.md d.7).
+---@field PerfConVars table<"server"|"client", table<string, string>>
+---The profiles of the setting tfa.perf in display order.
+---@field PerfProfiles string[]
+---The perf profile control of this realm, set by the realm's glue.
+---@field Perf PW.PerfControl?
+---Pure: the TFA weapon type of a stored SWEP table (SWEP.Type, else a mirror of TFA's autodetection order).
+---@field _TypeOf fun(swep: table<string, any>): string
+---Pure: the PW category of a TFA weapon type, matched case-insensitively.
+---@field _CategoryOf fun(typeName: string): string?
+---Pure: a PW.WeaponInfo from a merged SWEP table (weapons.Get).
+---@field _InfoFrom fun(swep: table<string, any>): PW.WeaponInfo
+---Pure: near and far range in metres and the damage fraction at far range, from the range fields of Primary.
+---@field _RangeOf fun(primary: table<string, any>, rangeModifier: number?): number?, number?, number?
+---Pure: PW.Stats from a SWEP-shaped table; rangeModifier is the live sv_tfa_range_modifier.
+---@field _StatsFrom fun(swep: table<string, any>, rangeModifier: number?): PW.Stats
+---Pure: a slot name from its option ids (SlotNames), else "Slot <cat>".
+---@field _SlotName fun(ids: string[], cat: integer): string
+---Pure: an attachment whose WeaponTable is non-empty and changes only visual keys.
+---@field _IsCosmeticAtt fun(att: table<string, any>?): boolean
+---Pure: the numeric categories with registered options as slots (ascending), and how many non-numeric categories
+---were skipped. Hidden categories are returned with hidden = true and are not offered.
+---@field _SlotsOf fun(attachments: table<any, any>?, registry: table<string, table>): PW.TfaSlot[], integer
+---Pure: the wanted option (or false) per category number: the build's value, else the class default.
+---@field _EffectiveBuild fun(slots: PW.TfaSlot[], build: PW.Build): table<integer, string|false>
+---Pure: the static check of a build: clean part and reason per rejected slot (unknown_slot, unknown_option,
+---excluded, missing_dependency).
+---@field _ValidateBuild fun(slots: PW.TfaSlot[], build: PW.Build, deps: table<string, any>?,
+---excl: table<string, string[]>?): PW.Build, table<PW.SlotId, string>
+---Pure: the answer of TFA_PreCanAttach and TFA_PreCanDetach: false when locked, not applying and not pending.
+---@field _LockAnswer fun(locked: boolean, applying: boolean?, pending: boolean?): false?
+---Pure: PW.FireInfo from a TFA fire mode name, the max burst and the rate of fire.
+---@field _FireInfo fun(modeName: string?, maxBurst: number?, rpm: number?): PW.FireInfo
+---Pure: PW.InputRules of a TFA weapon.
+---@field _InputRules fun(automatic: boolean, legacyReloads: boolean): PW.InputRules
+---Pure: the clip after an Apply changed the capacity (refill when it was full, clamp when above).
+---@field _ClipAfterApply fun(clip: integer, oldCapacity: integer, newCapacity: integer): integer
+---Pure: per slot of build, the selected option id on a live weapon or false.
+---@field _ReadBuild fun(attachments: table<integer, PW.TfaCategory>?, build: PW.Build): PW.Build
+---Pure (T-11.7): option stats of an attachment against the class's base table; nil when nothing numeric changes.
+---@field _OptionStats fun(att: table<string, any>?, base: table<string, any>?,
+---override: table<string, any>?): PW.OptionStats?
+---Pure: the count and CRC of the sorted attachment ids.
+---@field _OptionSetKey fun(atts: table<string, any>?): string
+---Pure: how many ids cannot be part of an unlock key.
+---@field _CountUnkeyable fun(ids: string[]): integer
+---Pure: the stat-mod key of a viewmodel activity (AnimActs), nil when it is not a reload, draw or holster.
+---@field _AnimKey fun(act: integer?): PW.StatModKey?
+---Pure: the value of a stat path under a multiplier, nil when the path is not modified or the multiplier is 1.
+---@field _StatValue fun(path: string, value: any, mult: number): number?
+---Pure: the memo value of key for revision; computes it once and forgets every value when the revision changes.
+---@field _Memo fun(memo: PW.TfaMemo, revision: string, key: string, compute: fun(): any): any
+---What the memo depends on: the identity and size of TFA.Attachments.Atts.
+---@field Revision fun(): string
+---Server: applies or lifts the lock ConVars and the lock flag. Idempotent.
+---@field SetLocked fun(locked: boolean)
+---Client: sets or restores the client lock and HUD ConVars. Idempotent.
+---@field SetClientSets fun(on: boolean)
+
+---@class PW
+---@field Tfa PW.TfaLib
+---@field _Tfa PW.TfaStore internal
