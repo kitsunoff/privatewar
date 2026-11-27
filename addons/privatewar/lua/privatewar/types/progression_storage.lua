@@ -58,6 +58,7 @@
 ---@field levelAfter integer
 ---@field weapons PW.ProgressionWeaponGain[]
 ---@field medals PW.ProgressionMedalCount[]
+---@field mode? string id of the mode of the match ("" when unknown; read by the pacing log)
 
 ---Explicit wire writer (net.Write* in the game, a buffer in tests).
 ---@class PW.ProgressionWriter
@@ -92,9 +93,11 @@
 ---@field refresh fun(ply: Player) re-checks the player's classes after a level change (loadout RefreshClasses)
 ---@field isMedal fun(eventId: string): boolean whether a score event is a medal (the fallback count)
 ---@field medalsOf fun(ply: Player): table<string, integer>? this match's medals (PW.Medals.Get), nil without it
+---@field modeOf fun(): string id of the running mode for the summary ("" without one)
 
 ---@class PW.ProgressionStoreOpts
 ---@field medalsOf? fun(ply: Player): table<string, integer>?
+---@field modeOf? fun(): string
 ---@field sendDelta? fun(ply: Player, delta: PW.ProgressionDelta)
 ---@field sendLevels? fun(ply: Player, levels: PW.ProgressionLevels)
 ---@field sendSummary? fun(ply: Player, summary: PW.ProgressionSummary)

@@ -39,6 +39,13 @@ local function defaultMedalsOf(ply)
     return medals.Get(ply)
 end
 
+---The running mode's id for the summary (PW.ActiveMode is kept until LOBBY), "" without one.
+---@return string
+local function defaultModeOf()
+    local mode = rawget(PW, "ActiveMode") --[[@as PW.Entity?]]
+    return mode ~= nil and isstring(mode.ClassName) and mode.ClassName or ""
+end
+
 local function noop() end
 
 ---@return table
@@ -57,6 +64,7 @@ function lib._NewStore(opts)
         sendDelta = opts.sendDelta or noop, sendLevels = opts.sendLevels or noop,
         sendSummary = opts.sendSummary or noop, refresh = opts.refresh or noop,
         isMedal = opts.isMedal or defaultIsMedal, medalsOf = opts.medalsOf or defaultMedalsOf,
+        modeOf = opts.modeOf or defaultModeOf,
         ownedActive = opts.ownedActive or function() return lib._OwnedActive() end
     }
 end
