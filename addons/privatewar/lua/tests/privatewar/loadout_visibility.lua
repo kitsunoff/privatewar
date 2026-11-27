@@ -174,6 +174,7 @@ return {
                 stub(PW, "Setting").with(function(id)
                     if id == "bots.classes" then return sources end
                     if id == "bots_arc9_loadouts.generate" then return false end -- isolate preset source policy
+                    if id == "bots_tfa_loadouts.generate" then return false end
                     if id == "loadout.bannedweapons" then return { weapon_shotgun = true } end
                     return setting(id)
                 end)
