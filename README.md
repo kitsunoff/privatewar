@@ -34,11 +34,13 @@ The repository holds the addons under `addons/`:
 | --- | --- | --- |
 | `addons/privatewar/` | The gamemode | Yes |
 | `addons/privatewar-arc9/` | ARC9 integration: catalogue, attachments and the performance profile for ARC9 weapons | Only with ARC9 |
+| `addons/privatewar-tfa/` | TFA integration: catalogue, attachments and the performance profile for TFA weapons | Only with TFA Base |
 | `addons/privatewar-infection/` | Optional Infection mode | No |
 | `addons/privatewar-dev/` | Development bridge for the test loop | No, never install it on a server you play on |
 
 1. Copy `addons/privatewar/` into `garrysmod/addons/` of your Garry's Mod install.
-2. Optional: if you use the ARC9 weapon base, also copy `addons/privatewar-arc9/`.
+2. Optional: if you use the ARC9 weapon base, also copy `addons/privatewar-arc9/`; if you use TFA Base, also copy
+   `addons/privatewar-tfa/`.
 3. Restart Garry's Mod (addon folders are mounted at startup).
 4. New Game → gamemode Private War → Max Players above 1 (12 is recommended) → Start. Bots cannot be created in
    Singleplayer.
