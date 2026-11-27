@@ -72,6 +72,7 @@ Bots that fill empty slots: manager, brain, navigation, input control.
    - Time-sliced A* over navmesh areas with `Tieske/binaryheap.lua` (MIT, vendored); partial paths on iteration cap; unreachable-pair cache. Cost = distance + danger (recent deaths, decays in 120 s, CS) + penalty for areas used by teammates (natural flanks and spread, Killzone).
    - Path cost terms are **cost layers** registered by modules and baked into a per-area cost table refreshed about once per second; the A* inner loop never calls hooks.
    - Stuck recovery ladder (jump, crouch, back off, side point, repath). Fallback: engine `Path("Follow")`, which accepts player bots (wiki), synchronous.
+   - **Corner checks** (approved 2026-11-28; record `../changes/planned/snd-bot-behaviour.md` step 4, research `../notes/38-snd-bot-behaviour-research.md`): while walking (not sprinting) without an aim target, the path follower may turn the view toward openings and angles near the path (side doorways, hiding spots, a point past an upcoming corner) instead of always looking ahead along the path. How often is set by the difficulty field `corner_check` (d.10, d.15). Sprinting keeps the view on the path, so the rule that a sprint drops any look target is unchanged.
 
 7. **Perception and knowledge.**
    - FOV cone (`awareViewAngle`), LOS to several body points, reaction queue (the bot acts on the snapshot from N ms ago, CS), sight-acquisition time.
@@ -94,7 +95,7 @@ Bots that fill empty slots: manager, brain, navigation, input control.
 
 10. **Personalities and difficulty are data kinds.**
     - Kind `bot_personalities/`: a set of numbers (engagement range, cover chance, flank radius, third-party delay, aggression) and a type (`active` or `stationary`). Default ratio per team 4 active : 1 stationary. MVP set: run-and-gun, CQB, camper.
-    - Kind `bot_difficulties/`: a table of about 30 parameters per tier (reaction, sight time, aim spring, focus error, lead, headshots, recoil gain, burst timing, strafe/slide chances, memory, share delay, decision screen, commitment, teamwork, target persistence). Values start from CS `botprofile.db` (`../notes/14-industry-bot-ai.md` "Difficulty model proposal") and are tuned by us.
+    - Kind `bot_difficulties/`: a table of about 30 parameters per tier (reaction, sight time, aim spring, focus error, lead, headshots, recoil gain, burst timing, strafe/slide chances, corner-check frequency (`corner_check`, approved 2026-11-28), memory, share delay, decision screen, commitment, teamwork, target persistence). Values start from CS `botprofile.db` (`../notes/14-industry-bot-ai.md` "Difficulty model proposal") and are tuned by us.
     - `match` setting `bots.difficulty` picks a tier (or a mix); playlists can set it.
 
 11. **Debug overlay from day one:** behaviour name and reason, target, goal and path above each bot; perf counters (traces, A* expansions, ms per layer) through the profiler (`00-core.md` decision 6).
@@ -166,7 +167,9 @@ Bots that fill empty slots: manager, brain, navigation, input control.
       | Headshots | no | no | rifles only | yes |
       | Strafe chance | 0 | 0.5 | 0.7 | 0.9 |
       | Contact share delay, s | 2.0 | 1.5 | 1.0 | 0.5 |
+      | Corner check (`corner_check`, 0..1) | 0.1 | 0.4 | 0.7 | 0.9 |
 
+    - `corner_check` (approved 2026-11-28) is an additional data field; its values are initial tunable values. Contract: `../docs/api/bots-blackboard.md` ("`bot_difficulties`").
     - These are starting points, tuned in game; changing them needs no code changes.
 
 16. **The blackboard contract is specified in the API documentation when the code is written**, not in this design. The architectural rule is fixed by decision 3 (layers talk only through the blackboard and `PW_Bot*` hooks).
