@@ -12,6 +12,7 @@ local lib = PW.Progression --[[@as PW.ProgressionLib]]
 include("privatewar/modules/progression/sv_storage.lua")
 include("privatewar/modules/progression/sv_wallet.lua")
 include("privatewar/modules/progression/sv_entitlements.lua")
+include("privatewar/modules/progression/sv_pacing.lua")
 
 ---@param ply Player
 ---@param level integer

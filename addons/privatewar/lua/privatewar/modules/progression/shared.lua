@@ -7,6 +7,7 @@
 --
 -- Settings (server scope; the coefficients let a host speed progression up without unlockall):
 --   unlockall, maxlevel, xpbase, xpexp, maxweaponlevel, weaponxpbase, weaponxpexp, xpscale, autounlock.
+-- The pacing simulation (rebalance step 1) is sh_simulate*.lua.
 -- To the owner (HUD): NW2 Int on the player, "pw_level", "pw_xpin" (XP into the level) and "pw_xpneed" (XP for the
 -- next level, 0 at the cap). The storage messages (pw_progression_*) are listed in sv_storage.lua.
 --
@@ -48,6 +49,9 @@ if SERVER then
     AddCSLuaFile("privatewar/modules/progression/sh_unlocks.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_wallet.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_storage.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_simulate.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_simulate_plan.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_simulate_run.lua")
 end
 include("privatewar/modules/progression/sh_curves.lua")
 include("privatewar/modules/progression/sh_wallet.lua")
@@ -55,6 +59,9 @@ include("privatewar/modules/progression/sh_unlock_spec.lua")
 include("privatewar/modules/progression/sh_unlocks.lua")
 include("privatewar/modules/progression/sh_entitlements.lua")
 include("privatewar/modules/progression/sh_storage.lua")
+include("privatewar/modules/progression/sh_simulate.lua")
+include("privatewar/modules/progression/sh_simulate_plan.lua")
+include("privatewar/modules/progression/sh_simulate_run.lua")
 
 ---Whether purchases count right now: only while the economy module is active (06 d.6).
 ---@return boolean
