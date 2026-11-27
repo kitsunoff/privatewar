@@ -43,6 +43,40 @@ lib.VisualKeys = {
 }
 lib.ElementKeys = { ViewModelElements = true, WorldModelElements = true }
 
+-- Section 4 (stat-modifier hooks; 04-weapons.md d.6; notes/12 section 4): TFA stat paths to stat-mod keys. The
+-- TFA_GetStat hook looks a path up here first and returns at once for every other path.
+lib.StatPaths = {
+    IronSightTime = "ads_time",
+    ["Primary.KickUp"] = "recoil", ["Primary.KickDown"] = "recoil", ["Primary.KickHorizontal"] = "recoil",
+    ["Primary.RecoilLUT_ViewPunchMult"] = "recoil", ["Primary.RecoilLUT_AnglePunchMult"] = "recoil",
+    ["Primary.Spread"] = "spread", ["Primary.IronAccuracy"] = "spread",
+    ProceduralReloadTime = "reload_time", ProceduralHolsterTime = "draw_time"
+}
+
+-- notes/12 section 4.2: the viewmodel activities whose animation rate (and so TFA's timing) a stat mod scales.
+lib.AnimActs = {}
+for key, names in pairs({
+    reload_time = { "ACT_VM_RELOAD", "ACT_VM_RELOAD_EMPTY", "ACT_VM_RELOAD_SILENCED", "ACT_SHOTGUN_RELOAD_START",
+        "ACT_SHOTGUN_RELOAD_FINISH" },
+    draw_time = { "ACT_VM_DRAW", "ACT_VM_DRAW_EMPTY", "ACT_VM_DRAW_SILENCED", "ACT_VM_DRAW_DEPLOYED", "ACT_VM_HOLSTER",
+        "ACT_VM_HOLSTER_EMPTY", "ACT_VM_HOLSTER_SILENCED" }
+}) do
+    for _, name in ipairs(names) do
+        local act = rawget(_G, name)
+        if isnumber(act) then lib.AnimActs[act --[[@as integer]]] = key --[[@as PW.StatModKey]] end
+    end
+end
+
+function lib._AnimKey(act)
+    if act == nil then return nil end
+    return lib.AnimActs[act]
+end
+
+function lib._StatValue(value, mult)
+    if not isnumber(value) or mult == 1 then return nil end
+    return value * mult
+end
+
 -- Section 5.6: the TFA stats behind each PW.OptionStats field, as { path, share }.
 lib.OptionStatKeys = {
     damage = { { "Primary.Damage", 1 }, { "Primary.NumShots", 1 } },
@@ -106,6 +140,30 @@ function lib.ClassSlots(class)
     end) --[[@as { slots: PW.TfaSlot[], skipped: integer }]]
     return entry.slots, entry.skipped
 end
+
+-- Stat modifiers (section 4), both realms for prediction. TFA_GetStat runs on every stat read, after TFA's cache:
+-- one table lookup first, and nil (not the value) when nothing changes, so other addons' handlers still run.
+PW.HookFor(MODULE, "TFA_GetStat", function(_, wep, path, value)
+    local key = lib.StatPaths[path]
+    if key == nil then return nil end
+    return lib._StatValue(value, PW.GetStatMod(wep:GetOwner() --[[@as Player]], key))
+end)
+
+-- The animation rate of reloads, draws and holsters; TFA divides its activity lengths by the same rate, so timing
+-- and animation scale together. Classified by the activity (or the sequence's activity), never by GetStatus: the
+-- reload animation is sent before the status changes (notes/12 section 4.2).
+PW.HookFor(MODULE, "TFA_AnimationRate", function(_, wep, ani, rate)
+    if not isnumber(rate) then return nil end
+    local key = lib._AnimKey(ani)
+    local viewModel = (wep --[[@as PW.TfaWeapon]]).OwnerViewModel
+    if key == nil and isnumber(ani) and IsValid(viewModel) then
+        key = lib._AnimKey((viewModel --[[@as Entity]]):GetSequenceActivity(ani))
+    end
+    if key == nil then return nil end
+    local mult = PW.GetStatMod(wep:GetOwner() --[[@as Player]], key)
+    if mult == 1 or mult <= 0 then return nil end
+    return rate / mult
+end)
 
 if SERVER then AddCSLuaFile("privatewar/modules/tfa/sh_rules.lua") end
 include("privatewar/modules/tfa/sh_rules.lua")
