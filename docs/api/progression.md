@@ -394,8 +394,9 @@ reached after the sum over levels `1..N-1`.
 - Player: `1000 * L ^ 1.2`, maximum level 55.
 - Weapon: `500 * L ^ 1.1`, maximum level 30.
 
-Note: `design/06-progression.md` d.4 states "about 12 000" XP to the next level at level 55, but the formula gives about
-122 584. The implementation follows the formula; the contradiction is open and listed in the local manual checklist (not published), section 7.
+Note: the formula gives about 122 584 XP to the next level at level 55. `design/06-progression.md` d.4 was rewritten on
+2026-11-28 (the wrong "about 12 000" line is gone); these curves are replaced by the new core and tail model in steps 1-3
+of `changes/planned/progression-rebalance.md`. Until step 3 lands, the code keeps the curves above.
 
 ## HUD
 

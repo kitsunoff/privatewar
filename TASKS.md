@@ -440,7 +440,7 @@ and mouse/controller presentation. This inventory is not evidence of a pass.
 - **T-5.9 Brain**: dual-utility picks the highest rank bucket; weighted-random among near-best only (screen threshold); commitment bonus prevents flip-flopping; per-behaviour interval respected; Action stack suspend/resume order.
 - **T-5.10 Behaviours**: each of the 11 behaviours has at least one case for "chosen when it should be" and one for "not chosen when it should not be".
 - **T-5.11 Commander**: assignment respects `want` and `weight`; Domination defenders ≤ team / 3; anti-dither (no reassignment off an active capture); hunt slots ≤ 2 per human and replacement of a stalled hunter.
-- **T-5.12 Profiles**: every field of every difficulty and personality file is read somewhere (unused field fails the test); team personality ratio 4:1.
+- **T-5.12 Profiles**: every field of every difficulty and personality file is read somewhere (unused field fails the test); team personality ratio 4:1. Added 2026-11-28 (approved design change, `design/07-bots.md` d.15, `docs/api/bots-blackboard.md`): the difficulty field `corner_check` exists in all four tiers as a number in `0..1`, is read by `bots_goal` (consumer `goal`), has the values 0.1 / 0.4 / 0.7 / 0.9 for recruit / regular / hardened / veteran (non-decreasing), and a tier file that lacks it fails the audit.
 - **T-5.13 Bot loadouts**: pool from presets and players; a player's class used by a bot is checked against match settings, not progression.
 
 ### Phase 6–8 — HUD, frontend, lobby (logic only; visuals are checkpoints)
