@@ -61,8 +61,10 @@ function MODULE:PW_PlayerKilled(victim, attacker)
     if not isPlayer(victim) then return end
     local killer = isPlayer(attacker) and attacker --[[@as Player]] or nil
     local enemy = killer ~= nil and killer ~= victim and PW.IsEnemy(killer, victim)
+    -- Stand-ins of other modules' tests reach this listener too: read the max health only where it exists.
+    local maxHealth = isfunction(victim.GetMaxHealth) and victim:GetMaxHealth() or 100
     lib._Death(PW._MatchAwards, {
-        time = CurTime(), attacker = killer, victim = victim, enemy = enemy, maxHealth = victim:GetMaxHealth()
+        time = CurTime(), attacker = killer, victim = victim, enemy = enemy, maxHealth = maxHealth
     })
 end
 
