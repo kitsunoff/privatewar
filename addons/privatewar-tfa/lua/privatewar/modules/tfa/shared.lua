@@ -7,6 +7,18 @@ if not PW or PW.API ~= 1 then return end
 
 MODULE.Name = "TFA integration"
 
+-- 04-weapons.md d.7: the performance profile, a host setting (Host section of SETTINGS); sh_perf.lua.
+MODULE.Settings = {
+    perf = {
+        scope = "server", type = "enum", default = "deck", options = { "deck", "off" },
+        label = "TFA performance profile",
+        description = "deck (recommended) trades TFA's visual effects for frame time on the Steam Deck: no scope " ..
+            "background blur, half-resolution scope render targets, short-lived shell casings, no muzzle and " ..
+            "ejection smoke, hitscan bullets without ricochets. off restores your own TFA settings and leaves them " ..
+            "alone."
+    }
+}
+
 local lib = (rawget(PW, "Tfa") or {}) --[[@as PW.TfaLib]]
 PW.Tfa = lib
 
@@ -167,3 +179,5 @@ end)
 
 if SERVER then AddCSLuaFile("privatewar/modules/tfa/sh_rules.lua") end
 include("privatewar/modules/tfa/sh_rules.lua")
+if SERVER then AddCSLuaFile("privatewar/modules/tfa/sh_perf.lua") end
+include("privatewar/modules/tfa/sh_perf.lua")

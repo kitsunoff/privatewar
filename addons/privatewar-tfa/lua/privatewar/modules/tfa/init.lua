@@ -2,7 +2,7 @@
 -- d.2 and "Security"). Session state, set once every base is mounted (PW_WeaponsLoaded) and restored on ShutDown:
 --   the customization lock, through the adapter's SetCustomizationLocked(true): the lock ConVars and the flag the
 --   TFA_PreCanAttach and TFA_PreCanDetach hooks read (the adapter's own Apply and TFA's one-tick class defaults pass);
---   the server part of the performance profile (sh_perf.lua).
+--   the server part of the performance profile (sh_perf.lua, through PW.WeaponConVars.InstallPerf).
 -- TFA archives its ConVars, so the values the gamemode replaced are restored on ShutDown (map change and quit).
 if not PW or PW.API ~= 1 then return end
 
@@ -72,14 +72,19 @@ local function logCatalogue()
     end
 end
 
+-- 04-weapons.md d.7: the server part of the performance profile; the helper owns the module's Think.
+lib.Perf = PW.WeaponConVars.InstallPerf(MODULE, lib.PerfOptions("server", io))
+
 function MODULE:PW_WeaponsLoaded()
     local registry = rawget(PW, "WeaponAdapters") --[[@as PW.Registry?]]
     local adapter = registry ~= nil and registry.Get("tfa") or nil
     if adapter == nil or not adapter:IsValid() or rawget(_G, "TFA") == nil then return end
     PW.Adapters.Call(adapter --[[@as PW.Adapter]], "SetCustomizationLocked", true)
     logCatalogue()
+    lib.Perf.Apply()
 end
 
 PW.HookFor(MODULE, "ShutDown", function()
     lib.SetLocked(false)
+    lib.Perf.Restore()
 end)

@@ -32,8 +32,12 @@ PW.HookFor(MODULE, "TFA_InspectVGUI_Start", function()
     return false
 end)
 
+-- 04-weapons.md d.7: the client part of the performance profile; the helper owns the module's Think.
+lib.Perf = PW.WeaponConVars.InstallPerf(MODULE, lib.PerfOptions("client", io))
+
 PW.HookFor(MODULE, "InitPostEntity", function()
     lib.SetClientSets(true)
+    lib.Perf.Apply()
 end)
 
 -- A reload (pw_reload, auto-refresh) runs this file after InitPostEntity.
@@ -41,4 +45,5 @@ if IsValid(LocalPlayer()) then lib.SetClientSets(true) end
 
 PW.HookFor(MODULE, "ShutDown", function()
     lib.SetClientSets(false)
+    lib.Perf.Restore()
 end)
