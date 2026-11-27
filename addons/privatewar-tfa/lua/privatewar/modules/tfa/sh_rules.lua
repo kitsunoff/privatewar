@@ -236,7 +236,8 @@ function lib._SlotsOf(attachments, registry)
         local numeric = isnumber(cat) and cat >= 1 and cat <= 255 and cat == math.floor(cat)
         local options, cosmetic = optionsOf(istable(data) and data or {}, registry)
         if not numeric then
-            skipped = skipped + 1
+            -- The merged copy of weapons.Get keeps the inheritance link BaseClass in Attachments: not a category.
+            if cat ~= "BaseClass" then skipped = skipped + 1 end
         elseif #options > 0 then
             slots[#slots + 1] = { id = tostring(cat), cat = cat --[[@as integer]], options = options,
                 name = lib._SlotName(options, cat), cosmetic = cosmetic, hidden = data.hidden == true,

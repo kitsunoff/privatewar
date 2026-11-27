@@ -156,10 +156,18 @@ TFA = nil
 ---@field _CountUnkeyable fun(ids: string[]): integer
 ---Pure: the stat-mod key of a viewmodel activity (AnimActs), nil when it is not a reload, draw or holster.
 ---@field _AnimKey fun(act: integer?): PW.StatModKey?
----Pure: the value of a stat path under a multiplier, nil when the path is not modified or the multiplier is 1.
----@field _StatValue fun(path: string, value: any, mult: number): number?
+---Pure: a stat value under a multiplier, nil when the value is not a number or the multiplier is 1 (so other
+---handlers of the hook still run).
+---@field _StatValue fun(value: any, mult: number): number?
 ---Pure: the memo value of key for revision; computes it once and forgets every value when the revision changes.
 ---@field _Memo fun(memo: PW.TfaMemo, revision: string, key: string, compute: fun(): any): any
+---TFA's attachment registry (TFA.Attachments.Atts), {} while TFA is missing.
+---@field Registry fun(): table<string, TFAAttachment>
+---The merged SWEP table of a class (weapons.Get), read once per revision; nil for an unknown class.
+---@field Stored fun(class: string): table<string, any>?
+---The slots of a class (_SlotsOf over its stored Attachments and the registry) and the skipped category count,
+---read once per revision. Callers must not change the result.
+---@field ClassSlots fun(class: string): PW.TfaSlot[], integer
 ---What the memo depends on: the identity and size of TFA.Attachments.Atts.
 ---@field Revision fun(): string
 ---Server: applies or lifts the lock ConVars and the lock flag. Idempotent.

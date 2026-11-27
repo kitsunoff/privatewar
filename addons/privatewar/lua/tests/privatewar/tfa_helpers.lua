@@ -78,6 +78,9 @@ return {
                 expect(rifle.slot).to.equal(1)
                 expect(rifle.name).to.equal("MK18")
                 expect(info({ Type = "Carbine" }).category).to.equal("ar")
+                expect(info({ Type = "Assault Rifle" }).category).to.equal("ar")
+                expect(info({ Type = "Submachine Gun" }).category).to.equal("smg")
+                expect(info({ Type = "Handgun" }).slot).to.equal(2)
                 local pistol = info({ Type = "Pistol" })
                 expect(pistol.category).to.equal("pistol")
                 expect(pistol.slot).to.equal(2)
@@ -149,7 +152,8 @@ return {
                     [5] = { atts = { "skin_gold" }, hidden = true, default = "skin_gold" },
                     [256] = { atts = { "si_a" } },
                     muzzle = { atts = { "br_supp" } },
-                    tip = { atts = { "si_a" } }
+                    tip = { atts = { "si_a" } },
+                    BaseClass = {}
                 }
                 local slots, skipped = lib()._SlotsOf(attachments, reg)
                 expect(skipped).to.equal(3)
@@ -177,6 +181,10 @@ return {
             skip = noAddon,
             func = function()
                 expect(lib()._SlotName({ "ins2_si_eotech" }, 1)).to.equal("Optic")
+                expect(lib()._SlotName({ "iw3_att_grenade", "iw3_att_reflex" }, 1)).to.equal("Optic")
+                expect(lib()._SlotName({ "iw3_att_silencer" }, 1)).to.equal("Muzzle")
+                expect(lib()._SlotName({ "iw3_att_light", "iw3_att_laser" }, 2)).to.equal("Laser")
+                expect(lib()._SlotName({ "iw3_camo_blue" }, 3)).to.equal("Camo")
                 expect(lib()._SlotName({ "ins2_br_supp" }, 2)).to.equal("Muzzle")
                 expect(lib()._SlotName({ "ins2_fg_grip" }, 3)).to.equal("Grip")
                 expect(lib()._SlotName({ "ins2_ub_laser" }, 4)).to.equal("Laser")
