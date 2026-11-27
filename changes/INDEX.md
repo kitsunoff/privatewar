@@ -27,6 +27,7 @@ human-acceptance evidence; planned status is retained.
 - [TFA Base integration with attachments (T-3.7)](planned/tfa-integration.md)
 - [Progression rebalance: pacing, attachment spread and long tail](planned/progression-rebalance.md) (decisions
   recorded 2026-11-28)
+- [Score events: assist and match win](planned/score-assist-matchwin.md) (must land before the pacing baseline)
 - [Search and Destroy bot behaviour: site choice, route variety, corner checks, empty grenade](planned/snd-bot-behaviour.md)
 
 ## In progress
