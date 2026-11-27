@@ -346,3 +346,7 @@ function MODULE:PW_RegistriesLoaded() lib.Invalidate() end
 function MODULE:PW_WeaponsLoaded() lib.Invalidate() end
 function MODULE:PW_PhaseChange() lib.Invalidate() end
 function MODULE:PW_PhaseChanged() lib.Invalidate() end
+
+-- The shared ConVar swap and perf profile helper of the weapon-base integrations (04-weapons.md d.7).
+if SERVER then AddCSLuaFile("privatewar/modules/weapons_core/sh_convars.lua") end
+include("privatewar/modules/weapons_core/sh_convars.lua")
