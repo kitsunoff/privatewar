@@ -1,6 +1,6 @@
 # Automatic Search and Destroy support for `de_` maps
 
-Status: `planned`
+Status: `in-progress`
 
 Recorded: 2026-11-11
 
@@ -11,10 +11,30 @@ After loading the map, derive team spawns and two approximate bomb sites from it
 rather than reproduce the original brush shape. Authored `MAP.Modes.snd` remains the preferred source. Other Counter-Strike
 map types and automatic objective layouts for other modes are out of scope.
 
-The user explicitly approved the design/API revision on 2026-11-11; runtime remains unimplemented and this record
-does not grant device/publication permissions. [Approved contract](../../docs/api/feature-contracts.md#snd-map-eligibility-and-activation).
+The user explicitly approved the design/API revision on 2026-11-11; this record does not grant device/publication
+permissions. [Approved contract](../../docs/api/feature-contracts.md#snd-map-eligibility-and-activation).
 The research in
 [notes/27](../../notes/27-snd-de-map-autodetect.md) contains proposals and inferences, not game-test results.
+
+## Delivery state (2026-11-28)
+
+The runtime and its tests are in `main`, merged through PR #12 (squash commit `1446796`) and extended by the later
+overnight integration (PR #15): detection, readiness, the public site wire, the early start preflight with
+player-visible lobby failures and the pinned preflight map. The five feature and fix commits of the former
+`feat/snd-de-autodetect` branch (`849e893`, `5a1d25a`, `cfed013`, `eb0da1e`, `f28000d`) were compared by file
+contents, not commit ids: every file they touch is identical in `main`, except five files where `main` is newer
+(`modes/snd.lua`, `modules/snd/init.lua`, `modules/snd/sh_round.lua`, `types/snd.lua`, `types/snd_autodetect.lua`),
+and the differences there are later work (the pinned preflight map and the plant and defuse score awards), not
+missing fixes. Test files in `main`: `snd_autodetect.lua`, `snd_autodetect_review.lua`, `snd_recovery.lua`,
+`snd_targeted_rework.lua`, `snd_wire_native.lua`, `snd_start_consumers.lua`, `snd_start_integration.lua`,
+`snd_prematch_pin.lua`.
+
+Verification claimed here: the integration history records a passing `make check` for the preflight change. **No
+Deck or game run is recorded**: the PR #12 history states that game RED/GREEN stays unobserved without Deck
+access, and the native wire tests were never observed on the Deck. The checklist items below are the original plan;
+they were not individually re-audited in this change, so read the code before treating any as complete. Remaining
+before `done`: the Deck verification of the notes/27 section 9 assumptions, the game test run, and the human
+checkpoint on representative `de_` maps. Human acceptance is separate.
 
 ## Decisions and prerequisites
 
@@ -54,8 +74,8 @@ The research in
   targets into exactly two sites by an explicitly tested, bounded rule. Reject ambiguous, missing or extra sites with
   a useful reason instead of inventing a layout. Do not assume all ports preserve the same entity classes.
 - [ ] Implement deterministic A/B identifiers using the contract's group geometry order, independent of enumeration,
-  `MapCreationID` and nav place names. Document that labels can differ from Counter-Strike. Consider that
-  existing bots attack the first site.
+  `MapCreationID` and nav place names. Document that labels can differ from Counter-Strike. Existing
+  bots attacking the first site is covered by [S&D bot behaviour](../planned/snd-bot-behaviour.md).
 - [ ] Derive grounded, hull-clear, mutually reachable site and approach points, radius and vertical limits with a
   bounded search. Select a safe attacker-side bomb recovery point. Keep all values finite and make the result pass
   `PW.SND.Validate`; approximate circles may extend outside the original brush.
@@ -85,4 +105,4 @@ The research in
 ## Evidence
 
 Research: [notes/27-snd-de-map-autodetect.md](../../notes/27-snd-de-map-autodetect.md). It reports code and external
-source inspection only: no Deck, in-game, GLuaTest or performance runs. No implementation or acceptance is claimed.
+source inspection only: no Deck, in-game, GLuaTest or performance runs. Human acceptance is not claimed.

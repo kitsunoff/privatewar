@@ -156,7 +156,7 @@ the local pick choose only among the objectives they receive (`modules/bots_comm
 ### Step 2: Frozen/public APIs touched
 
 `docs/api/modes.md` S&D section: `PW.SND.NewRound` gains an optional `attackSite`; new `PW.SND.PickAttackSite`.
-`changes/planned/snd-de-autodetect.md` item "Consider that existing bots attack the first site" is then covered
+`changes/in-progress/snd-de-autodetect.md` item "Consider that existing bots attack the first site" is then covered
 here; link both records when this one moves.
 
 ### Step 2: Mandatory test cases (write first)
