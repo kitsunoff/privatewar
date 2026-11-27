@@ -58,18 +58,21 @@ local function scripted(list)
     end
 end
 
+---The id of the only objective when it is a plant, else a marker that fails the comparison (`expect` exists only
+---inside test functions).
 ---@param objectives PW.BotObjective[]
 ---@return string
 local function plantId(objectives)
-    expect(#objectives).to.equal(1)
-    expect(objectives[1].action).to.equal("plant")
+    if #objectives ~= 1 or objectives[1].action ~= "plant" then return "not a single plant objective" end
     return objectives[1].id
 end
 
----The S&D mode with the engine wrappers stubbed; returns the mode instance.
+---The S&D mode with the engine wrappers stubbed; returns the mode instance. The test passes its `stub`, which
+---exists only inside test functions.
+---@param stub any
 ---@param samples PW.SNDActor[]
 ---@return table<string, any>
-local function stubbedMode(samples)
+local function stubbedMode(stub, samples)
     local sndLib = lib()
     stub(sndLib, "Roster").returns(samples)
     stub(sndLib, "Actors").returns(samples)
@@ -190,7 +193,7 @@ return {
             func = function()
                 local all = actors()
                 -- One attacker, so the carrier draw is random(1) and every random(2) is the site draw.
-                local mode = stubbedMode({ all[1], all[3] })
+                local mode = stubbedMode(stub, { all[1], all[3] })
                 local draws = scripted({ 1, 2, 2, 2, 1 })
                 stub(math, "random").with(function(n) return n == 2 and draws(n) or 1 end)
                 ---@type string[]
@@ -208,8 +211,10 @@ return {
             name = "SND site: RoundWinner re-picks the site when another attacker picks up the dropped bomb",
             func = function()
                 local samples = actors()
-                local mode = stubbedMode(samples)
-                stub(math, "random").returns(1)
+                local mode = stubbedMode(stub, samples)
+                -- One stub only: a second stub of the same key would not restore math.random after the case.
+                local draw = 1
+                stub(math, "random").with(function() return draw end)
                 mode:PrepareRound(1, false)
                 local state = must(mode._SND) --[[@as PW.SNDState]]
                 expect(state.attackSite).to.equal("A")
@@ -222,7 +227,7 @@ return {
                 local member = state.roster[carrier]
                 lib().Death(state, carrier, member.userId, Vector(400, 400, 0), 1)
                 expect(state.phase).to.equal("dropped")
-                stub(math, "random").returns(2)
+                draw = 2
                 mode:RoundWinner(false)
                 expect(state.carrier).to.equal(other)
                 expect(state.attackSite).to.equal("B")
