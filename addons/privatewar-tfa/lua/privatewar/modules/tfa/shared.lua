@@ -22,6 +22,14 @@ MODULE.Settings = {
 local lib = (rawget(PW, "Tfa") or {}) --[[@as PW.TfaLib]]
 PW.Tfa = lib
 
+-- Modules load in id order, so weapons_core, which owns the shared ConVar helper PW.WeaponConVars, loads after this
+-- module: include the helper here when it is not there yet (the file only defines functions, so a second include by
+-- weapons_core is harmless).
+if rawget(PW, "WeaponConVars") == nil then
+    if SERVER then AddCSLuaFile("privatewar/modules/weapons_core/sh_convars.lua") end
+    include("privatewar/modules/weapons_core/sh_convars.lua")
+end
+
 -- Section 5.1: TFA weapon types (lower case) to PW categories. Grenade, Melee and Weapon have none. SWEP.Type is
 -- free text: the installed packs also use "Handgun", "Submachine Gun" and "Assault Rifle" (step 0 check).
 lib.Categories = {
