@@ -25,8 +25,8 @@ human-acceptance evidence; planned status is retained.
 - [Automatic Search and Destroy support for `de_` maps](planned/snd-de-autodetect.md)
 - [MW Base integration and Deck performance profile (T-3.8)](planned/mwbase-integration.md)
 - [TFA Base integration with attachments (T-3.7)](planned/tfa-integration.md)
-- [Progression rebalance: pacing, attachment spread and long tail](planned/progression-rebalance.md) (questions for
-  the maintainer open)
+- [Progression rebalance: pacing, attachment spread and long tail](planned/progression-rebalance.md) (decisions
+  recorded 2026-11-28)
 - [Search and Destroy bot behaviour: site choice, route variety, corner checks, empty grenade](planned/snd-bot-behaviour.md)
 
 ## In progress

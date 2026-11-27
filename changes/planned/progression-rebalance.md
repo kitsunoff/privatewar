@@ -16,9 +16,9 @@ In scope: account XP curve and level count, weapon XP curve and level cap, the a
 simulation. Out of scope (separate records, built on `unlock-entitlements` and `weekly-challenges`): weapon camo
 challenges, a season pass framework.
 
-**This record is not approved for implementation.** Every question in "Questions for the maintainer" must be answered
-first; the answers are then written into the "Decisions" section with a date, and `design/06-progression.md` is
-updated only with explicit approval.
+The maintainer answered every question on 2026-11-28; the answers are in "Decisions" and are approvals, including
+the rewrite of `design/06-progression.md` (Q13), which is done in the same change set. This record stays `planned`:
+it is tracking, not authorization to implement, access the Deck or publish. Implementation follows "Step plan".
 
 ## Research
 
@@ -36,7 +36,7 @@ updated only with explicit approval.
    `1000 × L^1.2`, `maxWeaponLevel = 30`, weapon XP to next level `500 × L^1.1`; exponents are server settings
    (`modules/progression/shared.lua:26`, `:30`).
 2. `design/06-progression.md:80` says "about 12 000 at level 55"; the formula gives about 122 600. The code follows
-   the formula.
+   the formula; the design text was corrected on 2026-11-28 (Q13).
 3. Attachment clump root cause: `modules/autounlock/sh_rules.lua` `_SlotLevels` (line 170) spreads each slot's options
    independently over `1..30` via `_Spread` (line 137); one option per slot lands on level 16, options without stats
    on the slot middle (16). Nothing opens at weapon level 1, most first options meet at 16–17.
@@ -44,10 +44,10 @@ updated only with explicit approval.
    Derived (calculation, notes/35 section 7): about 9 900 XP per match, about 300 matches from 1 to 55, about 160
    matches to weapon level 30 for one weapon, about 12 matches for account level 54 alone.
 
-## Questions for the maintainer
+## Questions for the maintainer (answered 2026-11-28)
 
-Each question lists the options and, where research supports one, a recommendation. A recommendation is not a
-decision.
+Each question lists the options and, where research supports one, a recommendation. The answers are in "Decisions"
+below; this list is kept as the context of the questions.
 
 ### A. Time budget and measurement
 
@@ -124,21 +124,95 @@ decision.
 
 ## Decisions
 
-None yet. Write each answer here as `Qn: answer (date)` before any implementation step starts.
+All answers were given by the maintainer on 2026-11-28 and are approvals. Terms: a "match-equivalent" is the average
+XP of one match, measured by the pacing log (step 1); curves are expressed in match-equivalents so they survive a
+change of the XP per match.
 
-## Draft step plan (after the decisions; each step TDD, pure functions in `sh_` files)
+### Answers A. Time budget and measurement
 
-1. Pacing telemetry log and pure simulation (if Q4 is yes). Mandatory cases: simulation reproduces the current curve
-   numbers in "Current state"; log records match length and unlocks.
-2. Cross-slot attachment spread (Q14–Q18). Mandatory cases: one option per level across slots; starter at level 1–2;
-   no level receives more than the configured number of options; unranked options spread; deterministic order.
-3. Weapon level cap from content (if Q16 says so).
-4. Account curve retune from `m(L)` (Q7–Q13), with migration that never lowers a level.
-5. Long tail and milestone rewards (Q9, Q25) through `PW.Unlocks.Grant`.
-6. Catch-up bonus (Q22).
-7. UI: session or match summary (Q24), progress display for the tail.
+- Q1: about 10 minutes per match in all modes (2026-11-28).
+- Q2: C, hybrid: fast start, weekly goals sized for about 2 h, catch-up for missed time (2026-11-28).
+- Q3: the account core takes about 30 sessions, about 120 matches. One weapon fully levelled takes about 5 sessions,
+  about 20 matches (2026-11-28).
+- Q4: yes. A local pacing log and a pure simulation come before any curve change (2026-11-28).
+- Q5: dev builds plus player opt-in; the log is a local file only and is never sent anywhere (2026-11-28).
+- Q6: the maintainer playtests alone, no survey (2026-11-28).
 
-## Human checkpoints (to be filled when the plan is approved)
+### Answers B. Account levels
+
+- Q7: one visible level counter, 1 to 500. The core is content-driven: gameplay unlocks are placed by `autounlock`
+  with a per-level cap (see Q8 and Q20). The tail follows the core (2026-11-28).
+- Q8: the total core time is fixed (about 120 matches). The minimum core length is about 96 levels (120 matches
+  divided by an average of 1.25 matches per level). More content makes the core longer, not slower per level: the
+  `m(L)` shape (Q11) is scaled so that the core sum stays fixed. Sparse core levels are filled with cosmetics
+  (2026-11-28).
+- Q7/Q8 tail rule (2026-11-28):
+  - Per weapon category, K = 5 weapons go to the core, chosen evenly across the stat-score ranking: the weakest, the
+    strongest and the rest evenly between them. The remaining weapons of the category are spread over the tail.
+  - A category with 5 or fewer weapons puts all of them in the core.
+  - Perks, killstreaks and equipment are always in the core.
+  - Exceptions only through the existing `Unlock = level` and `PW_UnlockOverride`; no new flags in weapon
+    integrations.
+- Q9: the tail costs a flat 1.5 matches per level up to level 500; a calling card every 10 tail levels
+  (2026-11-28).
+- Q10: never reset; no prestige (2026-11-28).
+- Q11: core `m(L)` starts at 0.5 matches per level and rises smoothly to a cap of 2 matches per level, no spikes
+  (2026-11-28).
+- Q12: recompute the level from total XP; new level = max(old level, recomputed level); unlocks are never lost
+  (2026-11-28).
+- Q13: rewrite the design text; `design/06-progression.md` d.2 (revision), d.4, d.6 and a new d.10 are rewritten
+  and the wrong "about 12 000 at level 55" line is fixed (2026-11-28).
+
+### Answers C. Weapon levels and attachments
+
+- Q14: rank all attachment options of a weapon together and open them round-robin across slots, about one per level
+  (2026-11-28).
+- Q15: a starter option opens at weapon level 1 or 2 (2026-11-28).
+- Q16: the weapon level cap equals the number of attachment options, bounded to 10..40 (2026-11-28).
+- Q17: front-loaded weapon levels: fast from level 2 to 10, then smoothly slower (2026-11-28).
+- Q18: options without stats are spread between the ranked options (2026-11-28).
+- Q19: a fixed unlock order for now; no choice or token system (2026-11-28).
+- Q20: as now: 1 to 2 weapons per category are open at the start; plus a per-level cap on unlocks (2026-11-28).
+- Q21: a per-weapon progression track for every weapon (2026-11-28).
+
+### Answers D. Rewards, catch-up and solo play
+
+- Q22: rested XP. The pool accrues 0.5 match-equivalent per day up to 4 match-equivalents; XP of matches played
+  while the pool lasts is doubled (2026-11-28).
+- Q23: no unannounced bonuses (2026-11-28).
+- Q24: an end-of-match summary shows gains and progress, without "almost there" or "N left" near-miss framing
+  (2026-11-28).
+- Q25: tail milestones are calling cards. Cosmetic addons declare their own unlock through the unlock-entitlements
+  API; there is no auto-placement (2026-11-28).
+- Q26: the best rewards are spread over the whole length, with one top reward at the very end (2026-11-28).
+- Q27: the calling card is also visible in the scoreboard and the lobby (2026-11-28).
+- Q28: camo challenges are per weapon only (a future separate record) (2026-11-28).
+- Q29: weekly challenges expire every week (2026-11-28; matches `design/06-progression.md` d.9).
+
+### Extra decisions
+
+- The existing level calling cards `level_20`, `level_40` and `level_55` become core-relative: 20 % of the core,
+  40 % of the core and the end of the core (the ids stay) (2026-11-28).
+- Weekly challenge XP rewards are re-tuned by hand after the pacing measurement so that they feel rewarding; there
+  is no formula (2026-11-28).
+
+## Step plan
+
+Order approved 2026-11-28; each step is TDD with pure functions in `sh_` files.
+
+1. Pacing log and pure simulation (Q4, Q5). Mandatory cases: the simulation reproduces the current curve numbers in
+   "Current state"; the log records match length, XP and unlocks. Before the baseline is trusted, the missing assist
+   and match win score events land ([score-assist-matchwin.md](score-assist-matchwin.md)), because they change the
+   average XP per match.
+2. Cross-slot attachment spread (Q14 to Q18, Q20). Mandatory cases: one option per level across slots; starter at
+   weapon level 1 or 2; no level receives more than the configured number of options; unranked options are spread;
+   weapon level cap from the option count, bounded 10..40; deterministic order.
+3. Curves, core and tail, rested XP, end-of-match summary, and the calling card in scoreboard and lobby (Q7 to Q13,
+   Q22, Q24, Q25, Q27). Mandatory cases: level recomputed from total XP never lowers a level; the core sum is fixed
+   while the core grows; the per-category K = 5 rule; tail milestones through `PW.Unlocks.Grant` or the
+   entitlements API; rested XP accrual, cap and doubling; the summary text has no near-miss wording.
+
+## Human checkpoints (to be filled when implementation starts)
 
 - [ ] First weapon unlock arrives within the first match with a new weapon.
 - [ ] No weapon level grants a visible flood of attachments.
