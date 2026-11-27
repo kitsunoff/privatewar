@@ -114,6 +114,10 @@ TFA = nil
 ---@field PerfProfiles string[]
 ---The perf profile control of this realm, set by the realm's glue.
 ---@field Perf PW.PerfControl?
+---Pure: the DATA path of the backup file of realm (one file per realm: a listen host shares data/).
+---@field PerfBackupPath fun(realm: "server"|"client"): string
+---The PW.WeaponConVars.InstallPerf options of realm over io (setting tfa.perf, the realm's values and backup).
+---@field PerfOptions fun(realm: "server"|"client", io: PW.ConVarIO): PW.PerfInstallOpts
 ---Pure: the TFA weapon type of a stored SWEP table (SWEP.Type, else a mirror of TFA's autodetection order).
 ---@field _TypeOf fun(swep: table<string, any>): string
 ---Pure: the PW category of a TFA weapon type, matched case-insensitively.
