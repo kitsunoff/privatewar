@@ -703,6 +703,34 @@ return {
             end
         },
         {
+            name = "HUD: TFA's hitmarker, key hints and ammo HUD are hidden on clients; the crosshair stays",
+            skip = function() return rawget(PW, "Tfa") == nil end,
+            func = function()
+                local hud = lib().ClientHudConVars
+                expect(hud).to.deepEqual({ cl_tfa_hud_hitmarker_enabled = "0", cl_tfa_hud_keybindhints_enabled = "0" })
+                expect(lib().HiddenHud.TFA_HUDAmmo).to.beTrue()
+                expect(lib().HiddenHud.TFA_HUDFallback).to.beTrue()
+                expect(lib().HiddenHud.CHudCrosshair).to.beNil()
+                for name in pairs(hud) do expect(string.find(name, "crosshair", 1, true)).to.beNil() end
+                -- The swap sets and restores the player's own values.
+                local current = { cl_tfa_hud_hitmarker_enabled = "1", cl_tfa_hud_keybindhints_enabled = "1" }
+                ---@type PW.ConVarIO
+                local io = { get = function(name) return current[name] end,
+                    set = function(name, value) current[name] = value end }
+                ---@type PW.ConVarSwap
+                local swap = { on = false, saved = {} }
+                PW.WeaponConVars.Swap(swap, hud, true, io)
+                expect(current).to.deepEqual(hud)
+                PW.WeaponConVars.Swap(swap, hud, false, io)
+                expect(current.cl_tfa_hud_hitmarker_enabled).to.equal("1")
+                expect(current.cl_tfa_hud_keybindhints_enabled).to.equal("1")
+                local module = must(PW.Modules.Get("tfa")) --[[@as table<string, any>]]
+                local hooks = must(rawget(module, "_EngineHooks")) --[[@as table<string, function>]]
+                if CLIENT then expect(isfunction(hooks.HUDShouldDraw)).to.beTrue() end
+                expect(hooks.TFA_GetStat).toNot.beNil()
+            end
+        },
+        {
             name = "Stat mods change the server-side reload time and removal restores it",
             skip = noTfa,
             async = true,
