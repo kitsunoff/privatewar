@@ -82,7 +82,8 @@ end
 function lib.Percentile(sorted, p)
     local n = #sorted
     if n == 0 then return 0 end
-    local rank = math.ceil(p / 100 * n)
+    -- The small epsilon keeps a float rank such as 99.9 / 100 * 1000 = 999.0000000000001 at 999.
+    local rank = math.ceil(p / 100 * n - 1e-9)
     return sorted[math.min(n, math.max(1, rank))]
 end
 
