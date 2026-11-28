@@ -11,6 +11,7 @@
 ---@class PW.BotDifficulty : PW.Entity
 ---@field Name string display name
 ---@field Description? string
+---@field corner_check? number 0..1, how often a walking bot glances into openings and pre-aims corners (bots_goal)
 ---@field [string] any
 
 ---A personality file (class table PERSONALITY in bot_personalities/<id>.lua).

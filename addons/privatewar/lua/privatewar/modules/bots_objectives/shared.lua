@@ -205,3 +205,5 @@ if SERVER then AddCSLuaFile("privatewar/modules/bots_objectives/sh_roam.lua") en
 include("privatewar/modules/bots_objectives/sh_roam.lua")
 if SERVER then AddCSLuaFile("privatewar/modules/bots_objectives/sh_actions.lua") end
 include("privatewar/modules/bots_objectives/sh_actions.lua")
+if SERVER then AddCSLuaFile("privatewar/modules/bots_objectives/sh_lanes.lua") end
+include("privatewar/modules/bots_objectives/sh_lanes.lua")

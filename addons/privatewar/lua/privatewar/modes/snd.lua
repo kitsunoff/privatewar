@@ -73,6 +73,7 @@ function MODE:PrepareRound(_round, _swapped)
     -- Uniform per round, no memory of the previous round's site (maintainer decision 2026-11-28).
     local site = lib().PickAttackSite(data.sites, math.random)
     self._SND = lib().NewRound(data, actors, CurTime(), lib().NextGeneration(), carrier, site)
+    lib().AssignDefenders(self._SND, math.random) -- One defender bot per site when there are two or more.
     lib().AdmitRoster(self._SND)
     lib().Physical(self._SND)
     lib().Publish(self._SND, true)

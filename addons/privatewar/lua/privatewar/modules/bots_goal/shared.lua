@@ -22,7 +22,9 @@
 MODULE.Name = "Bots goal"
 
 local lib = (rawget(PW, "BotGoal") or {}) --[[@as PW.BotGoalLib]]
-PW.BotProfiles.Reads("difficulty", "goal", { "turn_max_speed" }) -- the walking view turns no faster (07 d.15)
+-- The walking view turns no faster than turn_max_speed (07 d.15); corner_check sets how often it looks into
+-- openings and around corners (sh_watch.lua; approved 2026-11-28).
+PW.BotProfiles.Reads("difficulty", "goal", { "turn_max_speed", "corner_check" })
 PW.BotGoal = lib
 
 lib.Privilege = "pw.bots.debug"
@@ -198,3 +200,7 @@ end
 local followFile = "privatewar/modules/bots_goal/sh_follow.lua"
 if SERVER then AddCSLuaFile(followFile) end
 include(followFile)
+
+local watchFile = "privatewar/modules/bots_goal/sh_watch.lua"
+if SERVER then AddCSLuaFile(watchFile) end
+include(watchFile)

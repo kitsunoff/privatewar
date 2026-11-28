@@ -90,7 +90,33 @@
 ---    random: fun(): number): Vector?
 
 ---Shared helpers of the objective and roam behaviours (module bots_objectives).
+---Options of the via-point lanes (sh_lanes.lua; changes/planned/snd-bot-behaviour.md step 3d).
+---@class PW.BotLaneConfig
+---@field minDistance? number units: a shorter trip has no via point, default 800
+---@field offsets? number[] lateral offsets as shares of the trip length, default { -0.35, 0, 0.35 }
+---@field maxDetour? number start -> via -> goal at most this many times the direct distance, default 1.6
+---@field snap? number units the navmesh projection may move a candidate, default 256
+---@field reach? number units: the via point counts as reached this close, default 128
+---@field timeout? number seconds a via leg may take, default 40
+
+---A navmesh projection: the point on the nearest area, nil when there is none near.
+---@alias PW.BotProjectFn fun(p: Vector): Vector?
+
+---A via leg of one objective visit (plain data).
+---@class PW.BotLane
+---@field via? Vector nil once the leg is done (or there was none: the direct path)
+---@field last? Vector the via point that was chosen (its finished goal is not checked against the site zone)
+---@field deadline number
+---@field reach? number
+
 ---@class PW.BotObjectivesLib
+---@field LaneConfig PW.BotLaneConfig
+---Pure: up to three lateral via points between start and goal, each projected on the navmesh by project.
+---@field ViaCandidates fun(from: Vector, to: Vector, project: PW.BotProjectFn, opts?: PW.BotLaneConfig): Vector[]
+---Pure: one via candidate or nil (the direct path), deterministic for the route seed and the bot id.
+---@field PickVia fun(candidates: Vector[], seed: integer, botId: integer): Vector?
+---Pure: the via point while its leg runs; nil (and lane.via cleared) once reached, ended or timed out.
+---@field LaneStep fun(lane: PW.BotLane, pos: Vector, status: string?, now: number): Vector?
 ---The facts of a ctx, cached per brain tick: ctx._api.facts in tests, else Gather (server).
 ---@field Facts fun(ctx: PW.BotBrainCtx): PW.BotFacts
 ---Server: reads the engine into facts.
