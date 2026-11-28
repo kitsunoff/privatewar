@@ -40,7 +40,41 @@ This changes the average XP per match. It must land **before the baseline of the
 ([progression-rebalance.md](progression-rebalance.md) step 1), otherwise the measured match-equivalent is wrong and
 every curve built on it shifts.
 
+## Implementation (branch)
+
+Branch `feat/score-assist-matchwin` (not merged, not reviewed). New module `match_awards`
+(`addons/privatewar/lua/privatewar/modules/match_awards/`: pure rules in `shared.lua`, server glue in `init.lua`,
+types in `lua/privatewar/types/match_awards.lua`), event files `score_events/assist.lua` and
+`score_events/match_win.lua`, tests in `lua/tests/privatewar/score_assist_matchwin.lua`. Both events go through
+`PW.Score.Award`; no existing event value changed.
+
+| Id | `Name` | `Points` | `XP` | `Medal` | Awarded by |
+| --- | --- | --- | --- | --- | --- |
+| `assist` | `#pw.score.assist` | 50 | `nil` (= points) | `false` | `match_awards`: see the rule below |
+| `match_win` | `#pw.score.match_win` | 500 | `nil` (= points) | `false` | `match_awards`: at the first `PW_MatchEnd` with a result that is not a draw |
+
+Values chosen in the implementation, **pending the maintainer's confirmation**:
+
+1. Assist rule: damage between enemies during `LIVE` is kept per victim and damager; at an enemy kill by another
+   player, each damager whose damage within the last `AssistWindow` = 10 s reaches `AssistFraction` = 25 % of the
+   victim's max health earns one assist for that death. Never the killer or the victim (self-damage is not
+   recorded), never a player who is not an enemy of the victim at the death (also after an S&D side swap). World
+   deaths, suicides and teamkills have no assisters. A death or a spawn clears the victim's ledger; a disconnect
+   forgets the player. Bots are awarded like humans (score, streak progress); progression ignores bots as before.
+2. Assist value 50 points (half a kill), no weapon XP (awarded without a weapon).
+3. Match win value 500 points (the "Win bonus +500" of `design/visual-prompts/12-postmatch.md`), to every connected
+   player of the winning team (team index at the end, so round modes credit the side holding the wins) or the FFA
+   winner (entity or saved UserID); nothing on a draw or an abort (`PW_MatchEnd(nil)`); once per match.
+
+Known side effect: `PW_MatchEnd` runs while the phase is still `LIVE`, so in the `score` streak mode the match win
+also adds streak progress at the very end of the match (it can earn a streak that cannot be used any more). It is
+inside the summary sent at `POSTMATCH`.
+
+Not done in this branch: `docs/api/modes.md` (owned by the orchestrator), an assists counter on the scoreboard and
+the postmatch screen. Popups use the existing generic score popup ("Assist", "Match Win" from the ids).
+
 ## Status
 
-Planned. No implementation, test run, Deck access or human acceptance is claimed. This record is tracking, not
-authorization to implement, access the Deck or publish.
+Planned. An implementation exists on the branch above (see "Implementation (branch)"); it is not merged, and no
+review or human acceptance is claimed. This record is tracking, not authorization to merge, access the Deck or
+publish.
