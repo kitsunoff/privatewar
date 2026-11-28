@@ -63,6 +63,7 @@
 ---@field reported table<table, string> weak-keyed: the last required-field error logged per registered table
 ---@field registry PW.Registry
 ---@field isValid fun(self: PW.Entity): boolean
+---@field revision integer bumped by every Base resolution (ResolveAll, a late registration): GetList may change
 
 ---@class PW.RegisterOptions
 ---@field soft? boolean fill only missing fields of an existing entry, never overwrite

@@ -263,6 +263,7 @@ end
 ---@param s PW.RegistryState
 local function resolveAll(s)
     for id in pairs(s.subscriptions) do unsubscribe(s, id) end
+    s.revision = s.revision + 1
     s.resolved = {}
     s.invalid = {}
     for id in pairs(s.stored) do resolve(s, id, {}) end
@@ -279,6 +280,7 @@ local function resolveChanged(s, changed)
     for id in pairs(s.stored) do
         if chainIncludes(s.stored, id, changed) then affected[#affected + 1] = id end
     end
+    s.revision = s.revision + 1
     for _, id in ipairs(affected) do
         unsubscribe(s, id)
         s.resolved[id] = nil
@@ -357,7 +359,7 @@ local function newState(kind, opts)
     s = {
         kind = kind, log = log, preRegister = opts.preRegister or firePreRegister, subscribe = subscribe,
         methods = opts.methods or {}, required = opts.required, stored = {}, resolved = {}, invalid = {},
-        loaded = false, released = false, kept = {}, disabled = {}, subscriptions = {},
+        loaded = false, released = false, kept = {}, disabled = {}, subscriptions = {}, revision = 0,
         reported = setmetatable({}, { __mode = "k" }), registry = registry --[[@as PW.Registry]],
         isValid = function(self) return entityValid(s, self) end
     }
@@ -386,6 +388,7 @@ function PW.Registry.New(kind, opts)
     registry.Register = function(tbl, id, registerOpts) return register(s, tbl, id, registerOpts) end
     registry.Get = function(id) return usable(s, id) end
     registry.GetStored = function(id) return s.stored[id] end
+    registry._Revision = function() return s.revision end
     registry.GetList = function() return getList(s) end
     registry.GetEnabledList = function()
         ---@type PW.Entity[]
