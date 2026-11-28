@@ -26,7 +26,7 @@ PW.AutoUnlock = lib
 PW._AutoUnlock = PW._AutoUnlock or {}
 
 lib.CachePath = "privatewar/unlocks_cache.json"
-lib.Version = 1
+lib.Version = 2
 
 if SERVER then AddCSLuaFile("privatewar/modules/autounlock/sh_rules.lua") end
 include("privatewar/modules/autounlock/sh_rules.lua")
@@ -221,8 +221,8 @@ end
 ---@param env PW.AutoUnlockEnv
 local function report(run, env)
     local r = (run.result --[[@as PW.AutoUnlockResult]]).report
-    env.log(string.format("autounlock: %d weapons in %d categories, %d options (%d without numeric stats: middle " ..
-        "level of their slot), %d entries registered softly; cache %s, %.1f ms", r.weapons, r.categories, r.options,
+    env.log(string.format("autounlock: %d weapons in %d categories, %d options (%d without numeric stats: spread " ..
+        "between ranked options), %d entries registered softly; cache %s, %.1f ms", r.weapons, r.categories, r.options,
         r.noStats, run.registered, run.cacheHit and "hit" or "miss", run.ms))
 end
 

@@ -9,9 +9,10 @@
 --   3. The placed core items are interleaved round-robin over the groups (categories by name, then the extra kinds by
 --      name) and spread evenly over levels 2..core with at most perLevel per level; the core length is
 --      max(minCoreLevels, 1 + ceil(placed / perLevel)). Tail weapons are interleaved the same way over core+1..500.
---   4. Options: round-robin across slots (option 1 of every slot, then option 2, ...), weapon cap = option count
---      bounded 10..40; with at most cap - 1 options they open one per level from the starter level (2) on, else
---      evenly over 2..cap (at most ceil(options / (cap - 1)) per level).
+--   4. Options: the autounlock cross-slot spread itself (PW.AutoUnlock._OptionOrder and _OptionLevels, so the
+--      simulation and the runtime cannot drift): round-robin across slots (option 1 of every slot, then option 2,
+--      ...), one per level from the starter level (2) to fastUntil, then evenly up to the cap; weapon cap = option
+--      count bounded 10..40; more options than levels 2..cap share levels evenly.
 
 local lib = PW.Progression --[[@as PW.ProgressionLib]]
 
@@ -176,22 +177,18 @@ function lib.SimulatePlan(model, content)
     return currentPlan(model, content)
 end
 
+---The options of a simulated weapon as autounlock order input: slot by slot, option i with gain i (the simulation
+---knows counts, not stats).
 ---@param weapon PW.SimWeapon
----@return integer[] slots slot index of each option in round-robin order
-local function roundRobin(weapon)
-    ---@type integer[]
+---@return PW.AutoUnlockOrderSlot[]
+local function orderSlots(weapon)
+    ---@type PW.AutoUnlockOrderSlot[]
     local slots = {}
-    local counts = weapon.slots or {}
-    local rank, added = 1, true
-    while added do
-        added = false
-        for slot, count in ipairs(counts) do
-            if rank <= count then
-                slots[#slots + 1] = slot
-                added = true
-            end
-        end
-        rank = rank + 1
+    for slot, count in ipairs(weapon.slots or {}) do
+        ---@type { id: string, gain: number }[]
+        local ranked = {}
+        for i = 1, count do ranked[i] = { id = string.format("%d_%03d", slot, i), gain = i } end
+        slots[slot] = { ranked = ranked, plain = {} }
     end
     return slots
 end
@@ -217,16 +214,12 @@ end
 
 function lib.SimulateOptions(model, weapon)
     if model.kind ~= "rebalance" then return currentOptions(model, weapon) end
-    local slots = roundRobin(weapon)
-    local count = #slots
-    local cap = lib._SimWeaponCap(count, model)
-    local start = model.starterLevel or 2
+    local autounlock = PW.AutoUnlock --[[@as PW.AutoUnlockLib]]
+    local order = autounlock._OptionOrder(orderSlots(weapon))
     ---@type integer[]
-    local levels = {}
-    if count <= cap - start + 1 then
-        for i = 1, count do levels[i] = start + i - 1 end
-    else
-        levels = lib._SimSpreadEven(count, start, cap)
-    end
+    local slots = {}
+    for i, item in ipairs(order) do slots[i] = item.slot end
+    local cap = lib._SimWeaponCap(#order, model)
+    local levels = autounlock._OptionLevels(#order, cap, model.starterLevel or 2, model.fastUntil or 10)
     return { cap = cap, steps = lib._SimWeaponSteps(cap, model), levels = levels, slots = slots }
 end
