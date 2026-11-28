@@ -277,3 +277,7 @@ include(movesFile)
 local weaponsFile = "privatewar/modules/bots_tactics/sh_weapons.lua"
 if SERVER then AddCSLuaFile(weaponsFile) end
 include(weaponsFile)
+
+local carrierFile = "privatewar/modules/bots_tactics/sh_carrier.lua"
+if SERVER then AddCSLuaFile(carrierFile) end
+include(carrierFile)
