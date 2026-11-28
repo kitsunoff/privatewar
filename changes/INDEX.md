@@ -22,6 +22,9 @@ unresolved choices and unimplemented work. [Approved contracts](../docs/api/feat
 human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
+- [Disappearing hands after a bot uses a stim (ARC9)](planned/stim-hands-arc9.md)
+- [Deck performance: frame drops while shooting with bots](planned/deck-perf-frame-drops.md)
+- [Bot-only simplified weapons ("potato weapons")](planned/potato-bot-weapons.md): undecided idea
 
 ## In progress
 
