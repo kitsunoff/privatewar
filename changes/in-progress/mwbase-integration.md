@@ -508,7 +508,10 @@ The user checks on the Deck with `mwbase.perf = deck` unless stated:
 3. **`mgbase_precacheatts 1`** (moves first-attach model loads to map load, raises precache pressure).
    Recommended: decide after §9.2 item 4; default not set.
 4. **Generated MW bot loadouts** (an MW counterpart of `bots_arc9_loadouts`). Recommended: a separate change after
-   this one; until then bots use MW guns only through player classes.
+   this one; until then bots use MW guns only through player classes. Done after the 2026-11-28 playtest as the
+   module `bots_mwbase_loadouts` (setting `bots_mwbase_loadouts.generate`, default on, the TFA naming; tests in
+   `bots_mwbase_generated.lua`). Question 6 stays open: builds keep the shared rule of at most two functional
+   attachments plus one cosmetic pick, and lasers are still allowed.
 5. **Logo** for `addons/privatewar-mwbase/logo.png`. Recommended: reuse the ARC9 integration's logo style; the user
    supplies or approves the image.
 6. **Bot build simplification for the Deck** (cap bots' MW builds at 3 non-cosmetic attachments and skip the

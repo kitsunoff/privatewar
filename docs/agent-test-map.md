@@ -194,7 +194,8 @@ The change records [progression-rebalance.md](../changes/in-progress/progression
 The integration rows map ARC9 (T-3.6, `integration_arc9.lua`) and TFA (T-3.7, `integration_tfa.lua`; its conflicting
 build case is skipped with a log line when no installed pack defines an exclusion or dependency). The TFA suites also include `tfa_helpers.lua`,
 `tfa_unlocks.lua`, `tfa_perf.lua`, `bots_tfa_generated.lua` and the shared helper's `weapons_convars.lua`. MW Base
-(T-3.8, `integration_mwbase.lua`, with its profile suite `mwbase_perf.lua`) skips its in-game cases with one log line
+(T-3.8, `integration_mwbase.lua`, with its profile suite `mwbase_perf.lua` and the generated bot loadout suite
+`bots_mwbase_generated.lua`) skips its in-game cases with one log line
 without MW Base, and its conflicting build case with a log line when no installed pack blocks one offered option with
 another.
 Existing fallback/lookup/catalogue/stat-mod suites remain unchanged. Preserve current ARC9 discovery/cosmetic
