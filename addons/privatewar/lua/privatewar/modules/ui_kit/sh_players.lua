@@ -101,3 +101,27 @@ function lib.PlayerList(players, opts)
     end
     return out
 end
+
+function lib.PlayerRowSlots(w, h, px, hostW, hasCard)
+    local nameX = px(36)
+    local right = w - px(20) - (hostW > 0 and hostW + px(12) or 0)
+    ---@type PW.UIPlayerRowSlots
+    local out = { nameX = nameX, nameW = math.max(0, right - nameX) }
+    local cards = rawget(PW, "CallingCards") --[[@as PW.CallingCardsLib?]]
+    if not hasCard or cards == nil then return out end
+    local x, y, cw, ch = cards._ThumbRect(right, 0, h, px(8))
+    local nameW = x - px(12) - nameX
+    if nameW < px(120) then return out end -- too narrow: the name wins
+    out.card, out.nameW = { x = x, y = y, w = cw, h = ch }, nameW
+    return out
+end
+
+function lib.PartyCardsKey(players)
+    ---@type string[]
+    local parts = {}
+    for _, item in ipairs(players) do
+        if not item.bot then parts[#parts + 1] = item.name .. "=" .. (item.card or "") end
+    end
+    table.sort(parts)
+    return table.concat(parts, "\n")
+end

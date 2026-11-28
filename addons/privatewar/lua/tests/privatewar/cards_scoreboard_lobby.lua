@@ -303,6 +303,18 @@ return {
             end
         },
         {
+            name = "Lobby refresh key changes when a human's card changes and ignores bots and order",
+            func = function()
+                local key = must(ui().PartyCardsKey)
+                local base = key({ { name = "A", card = "default" }, { name = "B" }, { name = "Bot", bot = true } })
+                expect(key({ { name = "B" }, { name = "A", card = "default" } })).to.equal(base)
+                expect(key({ { name = "A", card = "level_20" }, { name = "B" } }) ~= base).to.beTrue()
+                expect(key({ { name = "A", card = "default" }, { name = "B", card = "default" } }) ~= base).to.beTrue()
+                expect(key({ { name = "A", card = "default" }, { name = "B" },
+                    { name = "Bot", bot = true, card = "level_20" } })).to.equal(base)
+            end
+        },
+        {
             name = "Lobby row slots: the card sits left of the HOST badge and the name ends before it",
             func = function()
                 local slots = must(ui().PlayerRowSlots)

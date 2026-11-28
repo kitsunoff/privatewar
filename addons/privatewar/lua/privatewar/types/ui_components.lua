@@ -149,6 +149,7 @@
 ---@field Tabs? PW.UITabsLib
 ---Pure: player list sections (LOBBY: one PARTY section; later phases: one section per team).
 ---@field PlayerList fun(players: PW.UIPlayerInfo[], opts: PW.UIPlayerListOptions): PW.UIPlayerSection[]
+---@field PartyCardsKey fun(players: PW.UIPlayerInfo[]): string order-independent key of the humans' cards
 ---@field PlayerRowSlots fun(w: number, h: number, px: PW.UIPx, hostW: number, hasCard: boolean): PW.UIPlayerRowSlots
 ---Pure: badge text of a mode: MODE.Short (upper case), else the initials of Name (at most 3), else "?".
 ---@field Monogram fun(mode: PW.UIModeLike): string
