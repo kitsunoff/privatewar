@@ -24,7 +24,10 @@ remaining cause of the carrier walking back and forth was that ordinary combat b
 position, `third_party`). While carrying the bomb in S&D the carrier no longer runs `search` or `third_party`, uses
 only route-local cover (cover and peek within 350 units, at most 300 units of detour toward the site) for at most 5 s
 and 1 hide and peek cycle, and does not flank back after a reload. Contract: `docs/api/bots-blackboard.md` ("Carrier
-focus"); suite `bots_snd_carrier_focus.lua`.
+focus"); suite `bots_snd_carrier_focus.lua`. Agent smoke on the Deck (gm_construct S&D, bots only, a 1 Hz log of the
+carrier's behaviour and 2D distance to the attack site over 4 rounds): no carrier ran `search` or `third_party`; carrier
+`take_cover` runs lasted at most about 5 s; one plant (site B); in the other rounds the carrier was killed in fights
+near or inside the site. Not a human checkpoint.
 
 Deviations from the step text, as implemented: `CornerPreaim` returns a ground point (the glue adds the eye height);
 `WatchPoints` and `PickGlance` take one input table; the "already seen" cone is a fixed 45 degrees. The defender
