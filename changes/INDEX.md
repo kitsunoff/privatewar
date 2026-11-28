@@ -22,6 +22,8 @@ unresolved choices and unimplemented work. [Approved contracts](../docs/api/feat
 human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
+- [Objective modes and spawns on Counter-Strike: Source maps](planned/css-map-objectives.md): draft research
+  proposal; design revisions await the maintainer's approval.
 
 ## In progress
 
