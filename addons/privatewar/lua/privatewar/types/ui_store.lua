@@ -176,8 +176,8 @@
 ---@field Weapons fun(weapons: table<string, table<string, any>>, xp: table<string, number>,
 ---levelOf: fun(xp: number, id: string): integer, number, number, integer?): PW.UIProgressWeapon[]
 ---@field WeaponCards fun(rows: PW.UIProgressWeapon[]): PW.UICard[]
----Rows of the last match summary; nil without one.
----@field SummaryRows fun(summary?: PW.ProgressionSummary, nameOf?: fun(class: string): string):
+---Rows of the last match summary; nil without one. sourceName names score event sources.
+---@field SummaryRows fun(summary?: PW.ProgressionSummary, nameOf?: PW.UINameOf, sourceName?: PW.UINameOf):
 ---{ [1]: string, [2]: string }[]?
 
 ---@class PW.UILib

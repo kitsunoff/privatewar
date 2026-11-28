@@ -1,9 +1,9 @@
 -- Progression, local pacing log (06-progression.md d.4 "Measurement first"; record
 -- changes/planned/progression-rebalance.md step 1, Q4 and Q5). One JSON file on the player's machine,
--- data/privatewar/pacing.json, with a record per match (XP of the account and per weapon, levels before and after,
--- unlocks gained, length, mode, map, result) and per session (matches, XP, unlocks, the quit point). It is written
--- only by the client, only in dev builds (the privatewar-dev addon is installed) or with the client setting
--- progression.pacinglog, and it is never sent anywhere: the recorder has no network edge at all.
+-- data/privatewar/pacing.json, with a record per match (XP of the account and per weapon, the rested bonus included in
+-- that XP, levels before and after, unlocks gained, length, mode, map, result) and per session (matches, XP, unlocks,
+-- the quit point). It is written only by the client, only in dev builds (the privatewar-dev addon is installed) or
+-- with the client setting progression.pacinglog, and it is never sent anywhere: the recorder has no network edge.
 --
 -- Pure record building and the recorder over injected edges (PW.PacingIO) live here so the server-side test runner
 -- covers them; cl_pacing.lua is the thin client glue (hooks, file, engine facts).
@@ -92,6 +92,7 @@ function lib._PacingMatch(facts)
     return {
         at = count(facts.now), session = count(facts.session), seconds = count(math.floor((facts.seconds or 0) + 0.5)),
         mode = facts.mode or "", map = facts.map or "", result = facts.result or "none", xp = count(summary.xp),
+        rested = count(summary.rested),
         levelBefore = count(summary.levelBefore), levelAfter = count(summary.levelAfter), weapons = weaponsOf(facts),
         unlocks = gained, unlockCount = total
     }

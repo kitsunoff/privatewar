@@ -10,15 +10,17 @@
 -- sh_wallet.lua); a v1 file loads with 0 currency. The progression rebalance (step 3) added floor, the migration
 -- marker (the version stays 2, the T-4.12 entitlement cases pin it): a file without floor was earned under the legacy
 -- curve, so loading it computes the levels it had there (levels are never lowered, 06-progression.md d.4 "Existing
--- players"); a file with floor keeps it.
+-- players"); a file with floor keeps it. Step 3b added rested: { "pool": units, "seen": Unix time } (sh_rested.lua); a
+-- file without it starts with an empty pool.
 --
 -- Wire (bits): upload xp u32, count u16, count x (class string, xp u32), currency u32, owned (sh_wallet.lua), floor
--- level u16, count u16, count x (class, level u16); delta
--- session u32, seq u32, xp u32, count u16, count x (class, xp u32), earned u32, spent u32, owned, then the
--- entitlement extension (sh_entitlements.lua); levels level u16,
+-- level u16, count u16, count x (class, level u16), rested pool u16; delta
+-- session u32, seq u32, xp u32, count u16, count x (class, xp u32), earned u32, spent u32, owned, rested drain u16,
+-- then the entitlement extension (sh_entitlements.lua); levels level u16,
 -- unlockAll bool, maxAttachments u8, count u16, count x (class, level u16); summary xp u32, levelBefore u16,
 -- levelAfter u16, count u16, count x (class, before u16, after u16), medals u8,
--- medals x (id string, count u16). Counts are capped at MaxWeapons (MaxMedals for medals) on both sides.
+-- medals x (id string, count u16), mode string, rested bonus u32, sources u8, sources x (id string, count u16,
+-- xp u32). Counts are capped at MaxWeapons (MaxMedals for medals, MaxSources for sources) on both sides.
 
 local lib = PW.Progression --[[@as PW.ProgressionLib]]
 local unlocks = PW.Unlocks --[[@as PW.UnlocksLib]]
@@ -31,9 +33,10 @@ lib.MaxDeltaXP = 10000000
 lib.MaxWeapons = 256
 lib.MaxClassLength = 64
 lib.MaxMedals = 64
+lib.MaxSources = 32
 lib.UploadMaxBytes = 4 + 2 + lib.MaxWeapons * (lib.MaxClassLength + 1 + 4)
     + 4 + 2 + lib.MaxOwned * (lib.MaxKeyLength + 1)
-    + 2 + 2 + lib.MaxWeapons * (lib.MaxClassLength + 1 + 2)
+    + 2 + 2 + lib.MaxWeapons * (lib.MaxClassLength + 1 + 2) + 2
 
 local maxU32 = 2 ^ 32 - 1
 
@@ -115,8 +118,19 @@ function lib._CheckState(raw, maxWeapons)
     return {
         xp = lib._CheckXP(source.xp, lib.MaxXP) or 0, weapons = weapons,
         currency = lib._CheckXP(source.currency, lib.MaxCurrency) or 0,
-        owned = lib._CheckOwned(source.owned, lib.MaxOwned), floor = lib._CheckFloor(source.floor, weapons)
+        owned = lib._CheckOwned(source.owned, lib.MaxOwned), floor = lib._CheckFloor(source.floor, weapons),
+        rested = lib._CheckRested(source.rested)
     }
+end
+
+---The rested pool of a file after a delta drained it (a new table; nil stays nil).
+---@param rested PW.ProgressionRested?
+---@param drain any
+---@return PW.ProgressionRested?
+local function drained(rested, drain)
+    if rested == nil then return nil end
+    local units = lib._CheckRested(drain)
+    return { pool = math.max(0, lib._CheckRested(rested.pool) - units), seen = rested.seen }
 end
 
 function lib._ApplyDelta(current, delta)
@@ -133,7 +147,7 @@ function lib._ApplyDelta(current, delta)
         v = lib.FileVersion, xp = xp, weapons = weapons, batch = { session = delta.session, seq = delta.seq },
         currency = lib._CurrencyAfter(current.currency, delta.earned, delta.spent),
         owned = lib._MergeOwned(current.owned or {}, lib._CheckOwned(delta.owned, lib.MaxOwned)),
-        floor = current.floor
+        floor = current.floor, rested = drained(current.rested, delta.rested)
     }, true
 end
 
@@ -143,9 +157,11 @@ function lib._FileFromJson(decoded, legacy)
     local batch = istable(source.batch) and source.batch --[[@as table<string, any>]] or {}
     local floor = state.floor
     if not istable(source.floor) then floor = lib._LegacyFloors(state.xp, state.weapons, legacy) end
+    local rested = istable(source.rested) and source.rested --[[@as table<string, any>]] or {}
+    local seen = lib._CheckXP(rested.seen, maxU32)
     return {
         v = lib.FileVersion, xp = state.xp, weapons = state.weapons, currency = state.currency, owned = state.owned,
-        floor = floor,
+        floor = floor, rested = { pool = state.rested or 0, seen = seen ~= nil and seen > 0 and seen or nil },
         batch = { session = lib._CheckXP(batch.session, maxU32) or 0, seq = lib._CheckXP(batch.seq, maxU32) or 0 }
     }
 end
@@ -158,9 +174,11 @@ function lib._FileToJson(stored)
     ---@type table<string, integer>
     local floors = {}
     for class, level in pairs(floor.weapons) do floors[class] = level end
+    local rested = stored.rested
     return {
         v = lib.FileVersion, xp = stored.xp, weapons = weapons, currency = stored.currency or 0,
         owned = lib._SortedOwned(stored.owned or {}), floor = { level = floor.level, weapons = floors },
+        rested = rested ~= nil and { pool = lib._CheckRested(rested.pool), seen = rested.seen } or nil,
         batch = { session = stored.batch.session, seq = stored.batch.seq }
     }
 end
@@ -236,6 +254,7 @@ function lib._EncodeState(state, writer)
     local floor = state.floor or { level = 1, weapons = {} }
     writeUInt(writer, floor.level, 16)
     writeMap(writer, floor.weapons, 16)
+    writeUInt(writer, lib._CheckRested(state.rested), 16)
 end
 
 function lib._DecodeState(reader)
@@ -244,8 +263,9 @@ function lib._DecodeState(reader)
     local currency = lib._CheckXP(reader.uint(32), lib.MaxCurrency) or 0
     local owned = lib._ReadOwned(reader)
     local level = reader.uint(16)
+    local floorWeapons = readMap(reader, 16)
     return { xp = xp, weapons = weapons, currency = currency, owned = owned,
-        floor = { level = level, weapons = readMap(reader, 16) } }
+        floor = { level = level, weapons = floorWeapons }, rested = lib._CheckRested(reader.uint(16)) }
 end
 
 function lib._EncodeDelta(delta, writer)
@@ -256,6 +276,7 @@ function lib._EncodeDelta(delta, writer)
     writeUInt(writer, delta.earned or 0, 32)
     writeUInt(writer, delta.spent or 0, 32)
     lib._WriteOwned(writer, delta.owned or {})
+    writeUInt(writer, delta.rested or 0, 16)
     unlocks._EncodeDeltaPart(delta, writer)
 end
 
@@ -266,9 +287,10 @@ function lib._DecodeDelta(reader)
     local weapons = readMap(reader, 32)
     local earned, spent = reader.uint(32), reader.uint(32)
     local owned = lib._ReadOwned(reader)
+    local rested = lib._CheckRested(reader.uint(16))
     local part = unlocks._DecodeDeltaPart(reader)
     return { session = session, seq = seq, xp = xp, weapons = weapons, earned = earned, spent = spent,
-        owned = owned, granted = part.granted, revoked = part.revoked, claims = part.claims }
+        owned = owned, rested = rested, granted = part.granted, revoked = part.revoked, claims = part.claims }
 end
 
 function lib._EncodeLevels(levels, writer)
@@ -304,6 +326,15 @@ function lib._EncodeSummary(summary, writer)
         writeUInt(writer, summary.medals[index].count, 16)
     end
     writer.string(summary.mode or "")
+    writeUInt(writer, summary.rested or 0, 32)
+    local sources = summary.sources or {}
+    local count = math.min(#sources, lib.MaxSources)
+    writer.uint(count, 8)
+    for index = 1, count do
+        writer.string(sources[index].id)
+        writeUInt(writer, sources[index].count, 16)
+        writeUInt(writer, sources[index].xp, 32)
+    end
 end
 
 function lib._DecodeSummary(reader)
@@ -319,5 +350,13 @@ function lib._DecodeSummary(reader)
         summary.medals[index] = { id = reader.string(), count = reader.uint(16) }
     end
     summary.mode = reader.string()
+    summary.rested = reader.uint(32)
+    ---@type PW.ProgressionSource[]
+    local sources = {}
+    local count = reader.uint(8)
+    for index = 1, math.min(count, lib.MaxSources) do
+        sources[index] = { id = reader.string(), count = reader.uint(16), xp = reader.uint(32) }
+    end
+    summary.sources = sources
     return summary
 end

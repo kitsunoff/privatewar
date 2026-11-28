@@ -168,7 +168,7 @@ function lib._SetState(store, ply, state)
         xp = sane(source.xp), weapons = weapons,
         currency = lib._CheckXP(source.currency, lib.MaxCurrency) or 0,
         owned = lib._CheckOwned(source.owned, lib.MaxOwned), grants = current.grants, claims = current.claims,
-        floor = lib._CheckFloor(source.floor, weapons)
+        floor = lib._CheckFloor(source.floor, weapons), rested = lib._CheckRested(source.rested)
     }
     publishLevel(store, ply)
 end
@@ -198,6 +198,7 @@ function lib._StageClaimXP(store, ply, scaled, params)
     local state = stateOf(store, ply)
     local before = playerLevel(params, state)
     lib._Track(store, ply, scaled, nil, before)
+    lib._TrackSource(store, ply, lib.SourceRewards, scaled)
     state.xp = state.xp + scaled
     return before
 end
@@ -210,20 +211,26 @@ function lib._NotifyClaimXP(store, ply, scaled, before, params)
     if after > before then lib._LevelsChanged(store, ply) end
 end
 
----Adds scaled XP to the player and, with a class, to the weapon. The gain joins the next delta and this match's
----record; a level change resends the levels and re-checks the classes (T-4.10).
+---Adds scaled XP to the player and, with a class, to the weapon. While the rested pool lasts the account part is
+---doubled (sh_rested.lua; the weapon part is not) and the pool drains by the bonus. The gain joins the next delta and
+---this match's record under its source; a level change resends the levels and re-checks the classes (T-4.10).
 ---@param store PW.ProgressionStore
 ---@param ply Player
 ---@param amount number
 ---@param weaponClass string?
-local function gain(store, ply, amount, weaponClass)
+---@param source string score event id or lib.SourceOther
+local function gain(store, ply, amount, weaponClass, source)
     local scaled, params = lib._PrepareXP(store, amount)
     if scaled <= 0 then return end
     lib._Track(store, ply, scaled, weaponClass)
+    lib._TrackSource(store, ply, source, scaled)
     local state = stateOf(store, ply)
+    local bonus, drain = lib._RestedBonus(state.rested or 0, scaled, params.matchXp)
+    state.rested = (state.rested or 0) - drain
+    lib._TrackRested(store, ply, bonus, drain)
     local before = playerLevel(params, state)
-    state.xp = state.xp + scaled
-    store.notify("PW_ProgressionXP", ply, scaled, weaponClass)
+    state.xp = state.xp + scaled + bonus
+    store.notify("PW_ProgressionXP", ply, scaled + bonus, weaponClass)
     local after = playerLevel(params, state)
     if after > before then store.notify("PW_ProgressionLevelUp", ply, after, before) end
     local weaponUp = weaponClass ~= nil and addWeapon(store, ply, weaponClass, scaled, params)
@@ -245,7 +252,7 @@ function lib._OnScoreEvent(store, ply, eventId, _, xp, weapon)
     -- Only a real Player earns: other score receivers (stand-ins without IsBot) are ignored.
     if not IsValid(ply) or not isfunction(ply.IsBot) or ply:IsBot() then return end
     if isstring(eventId) and store.isMedal(eventId) then lib._CountMedal(store, ply, eventId) end
-    gain(store, ply, xp, classOf(weapon))
+    gain(store, ply, xp, classOf(weapon), isstring(eventId) and eventId ~= "" and eventId or lib.SourceOther)
 end
 
 function lib.GetState(ply)
@@ -257,7 +264,7 @@ function lib.SetState(ply, state)
 end
 
 function lib.AddXP(ply, amount, weaponClass)
-    gain(PW._Progression, ply, amount, weaponClass)
+    gain(PW._Progression, ply, amount, weaponClass, lib.SourceOther)
 end
 
 -- Unlock checks (the public IsUnlocked, LockedOptions, AttachmentLimit and GetWeaponLevel are in shared.lua) --------

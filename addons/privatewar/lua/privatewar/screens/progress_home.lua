@@ -1,6 +1,7 @@
 -- Progress, root of the PROGRESS tab (T-7.5; 06-progression.md d.1, d.4; 10-frontend.md d.1 "PROGRESS: player level,
 -- weapon levels, unlocks"). Left: the player level with the XP bar (NW2 pw_level, pw_xpin, pw_xpneed) and the last
--- match summary when one arrived (PW.Progression.MatchSummary). Centre: the weapon levels list (every weapon of the
+-- match summary when one arrived (PW.Progression.MatchSummary), and the rested XP pool as a bar (06-progression.md
+-- d.10; the local file's pool, plain match count wording). Centre: the weapon levels list (every weapon of the
 -- registry and every class with XP in the local file, highest level first; the selected one shows its XP to the next
 -- level). Right: the next unlocks (entities whose Unlock level is above the player's, the closest first). Thin glue
 -- over PW.UI.Progress (ui_kit/sh_progress.lua); it shows data only and sends nothing.
@@ -16,6 +17,7 @@ local unlockCount = 8
 ---@class PWProgressHomeView : Panel
 ---@field level PWInfoCard
 ---@field bar PWProgressBar
+---@field rested PWProgressBar
 ---@field summary PWInfoCard
 ---@field challenges PWButton
 ---@field weaponList PWCardList
@@ -99,6 +101,9 @@ local function showLevel(view, lib, catalogue)
     view.level:SetTitle(card.title)
     view.level:SetRows({ { "XP", card.xpText }, { "CREDITS", store().PriceText(lib.GetCurrency(me)) } })
     view.bar:SetProgress(card.fraction, card.maxed and "MAX" or string.format("%d%%", math.floor(card.fraction * 100)))
+    local file = lib.GetLocalFile()
+    local rested = progress().RestedView(file ~= nil and file.rested ~= nil and file.rested.pool or 0)
+    view.rested:SetProgress(rested.fraction, rested.label)
     local unlocks = progress().NextUnlocks(catalogue, level, unlockCount)
     view.unlocks:SetTitle("Next unlocks")
     view.unlocks:SetRows(progress().UnlockRows(unlocks))
@@ -106,6 +111,14 @@ local function showLevel(view, lib, catalogue)
     local rows = progress().SummaryRows(lib.MatchSummary(me), function(class)
         local weapon = (catalogue.weapons or {})[class]
         return display(weapon ~= nil and weapon.Name or nil, class)
+    end, function(id)
+        local event = (catalogue.score_events or {})[id]
+        local name = display(event ~= nil and event.Name or nil, id)
+        -- An untranslated "#phrase" comes back as its key: show the id in words instead.
+        if event ~= nil and isstring(event.Name) and "#" .. name == event.Name then
+            name = string.gsub(string.gsub(id, "_", " "), "^%l", string.upper)
+        end
+        return name
     end)
     view.summary:SetTitle("Last match")
     view.summary:SetRows(rows or {})
@@ -159,7 +172,10 @@ local function layout(view, w, h)
     view.level:SetSize(left.w, levelH)
     view.bar:SetPos(left.x, left.y + levelH + px(8))
     view.bar:SetSize(left.w, px(36))
-    local entryY = left.y + levelH + px(8) + px(36) + gap
+    local restedY = left.y + levelH + px(8) + px(36) + px(8)
+    view.rested:SetPos(left.x, restedY)
+    view.rested:SetSize(left.w, px(36))
+    local entryY = restedY + px(36) + gap
     view.challenges:SetPos(left.x, entryY)
     view.challenges:SetSize(left.w, px(64))
     local summaryY = entryY + px(64) + gap
@@ -177,6 +193,7 @@ function SCREEN:Build(ctx)
     view.nextTick = 0
     view.level = vgui.Create("PWInfoCard", view) --[[@as PWInfoCard]]
     view.bar = vgui.Create("PWProgressBar", view) --[[@as PWProgressBar]]
+    view.rested = vgui.Create("PWProgressBar", view) --[[@as PWProgressBar]]
     view.challenges = vgui.Create("PWButton", view) --[[@as PWButton]]
     view.challenges:SetAlignLeft(true)
     PW.UI.Focusable(view.challenges, "progress_challenges_entry", "weekly_challenges")

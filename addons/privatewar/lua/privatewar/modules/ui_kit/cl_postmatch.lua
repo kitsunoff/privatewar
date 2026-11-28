@@ -144,6 +144,35 @@ local function weaponName(class)
     return text ~= class and text or class
 end
 
+---The display name of an unlock key part from the live catalogue (attachments: the curated name, else the option id).
+---@param catalogue PW.EconomyCatalogue
+---@return fun(kind: string, id: string): string
+local function unlockNamer(catalogue)
+    return function(kind, id)
+        if kind == "weapons" then
+            local entity = (catalogue.weapons or {})[id]
+            return entity ~= nil and phrase(entity.Name, id) or weaponName(id)
+        end
+        if kind == "attachments" then return humanise(id) end
+        local entity = (catalogue[kind] or {})[id]
+        return phrase(entity ~= nil and entity.Name or nil, id)
+    end
+end
+
+---Unlocks opened in the match, then the next unlocks of the account level (neutral levels, 06 d.10).
+---@param summary PW.ProgressionSummary
+---@return PW.UIPostmatchLine[]
+local function unlockLines(summary)
+    local store, progress = lib.Store, lib.Progress
+    if store == nil or progress == nil or store.LiveCatalogue == nil then return {} end
+    local catalogue = store.LiveCatalogue()
+    local lines = pm.UnlockLines(summary.unlocks or {}, unlockNamer(catalogue))
+    for _, line in ipairs(pm.NextLines(progress.NextUnlocks(catalogue, summary.levelAfter, 2))) do
+        lines[#lines + 1] = line
+    end
+    return lines
+end
+
 ---@param prog PW.ProgressionLib
 ---@param summary PW.ProgressionSummary
 ---@return PW.UILevelStep[]
@@ -180,6 +209,8 @@ function pm.Gather()
         data.steps = levelSteps(prog, summary)
         data.medals = pm.Medals(summary.medals, medals ~= nil and medals.Ids or nil, medalName)
         data.weapons = pm.Weapons(summary.weapons, weaponName)
+        data.xpLines = pm.XpLines(summary, medalName)
+        data.unlockLines = unlockLines(summary)
     end
     PW.Notify("PW_PostmatchGathered", data, me:UserID())
     return data
