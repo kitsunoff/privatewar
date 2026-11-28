@@ -186,9 +186,14 @@ return {
         {
             name = "CS:S map data: de_ bomb site labels match the map's A and B bomb targets",
             func = function()
+                local checked = 0
                 for _, item in ipairs(entries("snd")) do
-                    if expected[item.name].snd == "de" then checkLabels(item.name, item.data) end
+                    if expected[item.name].snd == "de" then
+                        checkLabels(item.name, item.data)
+                        checked = checked + 1
+                    end
                 end
+                expect(checked).to.equal(12)
             end
         }
     }
