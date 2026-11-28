@@ -2,12 +2,12 @@
 -- changes/planned/progression-rebalance.md step 1). "After N matches the player has level X and these unlocks", for
 -- two models over one plain content description:
 --   current:   the curves in force (sh_curves.lua) and the 2026-11-07 autounlock spread (per category over 1..55,
---              per slot over weapon levels 1..30), or the levels the content already carries;
+--              per slot over weapon levels 1..30; the baseline before step 2), or the levels the content carries;
 --   rebalance: the approved model, which lives only here until step 3: a content-driven core of at least ~96 levels
 --              that always costs ~120 matches (m(L) rises smoothly from 0.5 to 2), a flat tail of 1.5 matches per
 --              level up to 500, K = 5 weapons per category in the core (evenly across the ranking), the rest in the
 --              tail, weapon cap = option count bounded 10..40, ~20 matches per weapon (front-loaded), options opened
---              round-robin across slots with the starter at weapon level 2.
+--              by the autounlock cross-slot spread (shared with the runtime since step 2), starter at weapon level 2.
 -- Curves are in match-equivalents; XP per match only converts them. Loaded by shared.lua; sh_simulate_plan.lua holds
 -- the placement of the rebalance model.
 
