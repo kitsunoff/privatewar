@@ -6,7 +6,7 @@
 -- sh_wallet.lua, sv_wallet.lua) is T-4.12, the economy module (modules/economy/) sells and rotates.
 --
 -- Settings (server scope; the coefficients let a host speed progression up without unlockall):
---   unlockall, maxlevel, maxweaponlevel, matchxp, weaponmatchxp, xpscale, autounlock; the legacy curve xpbase, xpexp,
+--   unlockall, levelcap, weaponlevelcap, matchxp, weaponmatchxp, xpscale, autounlock; the legacy curve xpbase, xpexp,
 --   weaponxpbase, weaponxpexp (the level floor of old saves only).
 -- Client setting: pacinglog (opt-in local pacing log, sh_pacing.lua). The pacing simulation is sh_simulate*.lua.
 -- To the owner (HUD): NW2 Int on the player, "pw_level", "pw_xpin" (XP into the level) and "pw_xpneed" (XP for the
@@ -24,8 +24,10 @@ MODULE.Settings = {
     unlockall = { scope = "server", type = "bool", default = false, label = "Unlock everything (XP still counts)" },
     -- Curves of 06 d.4 (rewritten 2026-11-28): one account counter with a content-driven core and a flat tail,
     -- per-weapon caps; costs in match-equivalents times the XP of one match.
-    maxlevel = { scope = "server", type = "int", default = 500, min = 1, max = 1000, label = "Max player level" },
-    maxweaponlevel = { scope = "server", type = "int", default = 40, min = 1, max = 1000,
+    -- New ids, not maxlevel and maxweaponlevel: those server ConVars are archived, so installs keep their old values
+    -- (55, 30) after an update; the old ids are dropped.
+    levelcap = { scope = "server", type = "int", default = 500, min = 1, max = 1000, label = "Max player level" },
+    weaponlevelcap = { scope = "server", type = "int", default = 40, min = 1, max = 1000,
         label = "Max weapon level (weapon caps follow the attachment count, at least 10)" },
     matchxp = { scope = "server", type = "float", default = 9900, min = 1, max = 1000000,
         label = "Player XP of one average match (curve unit)" },

@@ -17,7 +17,7 @@
 --   4. The host setting progression.autounlock (declared by the progression module) is read once per run: a change
 --      takes effect at the next map or pw_reload.
 --   5. Core and tail (progression rebalance step 3): with the progression module the weapons are placed by its
---      rebalance placement over the account levels 1..progression.maxlevel and each weapon gets its own level cap;
+--      rebalance placement over the account levels 1..progression.levelcap and each weapon gets its own level cap;
 --      the core length and the caps go to PW.Progression._SetCore, so both realms compute the same levels. The perks,
 --      streaks and equipment with a level above 1 (env.extras) take core places, their declared levels stay.
 
@@ -119,7 +119,7 @@ end
 ---@param env PW.AutoUnlockEnv
 ---@return PW.AutoUnlockCaps
 local function capsOf(env)
-    local maxLevel, maxWeaponLevel = env.setting("progression.maxlevel"), env.setting("progression.maxweaponlevel")
+    local maxLevel, maxWeaponLevel = env.setting("progression.levelcap"), env.setting("progression.weaponlevelcap")
     return {
         maxLevel = isnumber(maxLevel) and math.floor(maxLevel) or 500,
         maxWeaponLevel = isnumber(maxWeaponLevel) and math.floor(maxWeaponLevel) or 40

@@ -64,8 +64,8 @@ function lib._Params(read, core)
     local state = core or lib._CoreState()
     ---@type PW.ProgressionParams
     local params = {
-        maxLevel = math.max(1, math.floor(number(read("progression.maxlevel"), d.maxLevel))),
-        maxWeaponLevel = math.max(1, math.floor(number(read("progression.maxweaponlevel"), d.maxWeaponLevel))),
+        maxLevel = math.max(1, math.floor(number(read("progression.levelcap"), d.maxLevel))),
+        maxWeaponLevel = math.max(1, math.floor(number(read("progression.weaponlevelcap"), d.maxWeaponLevel))),
         matchXp = math.max(1, number(read("progression.matchxp"), d.matchXp)),
         weaponMatchXp = math.max(1, number(read("progression.weaponmatchxp"), d.weaponMatchXp)),
         xpBase = number(read("progression.xpbase"), d.xpBase),

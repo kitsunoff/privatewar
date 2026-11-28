@@ -20,7 +20,7 @@
 --      evenly up to the cap; more options than levels share levels evenly (at most ceil(n / levels) per level).
 --      PW.Progression.SimulateOptions (the rebalance model) uses the same _OptionOrder and _OptionLevels.
 --   6. Core and tail (step 3 of the record; 06 d.2 revision and d.4, 2026-11-28): with a placement plan, a weapon's
---      level cap is its option count bounded by the model (10..maxweaponlevel) and its options spread over 1..cap; the
+--      level cap is its option count bounded by the model (10..weaponlevelcap) and its options spread over 1..cap; the
 --      weapons of a category, ranked weakest first with the starters, are placed by PW.Progression.SimulatePlan (the
 --      simulation's rebalance placement: K = 5 per category in the core, starters counting toward K, the rest in the
 --      tail, 1-2 per category open at the start, at most one placed unlock per core level). Without a plan (no

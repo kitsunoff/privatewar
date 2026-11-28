@@ -175,7 +175,7 @@ return {
                 expect(d.xpScale).to.equal(1)
                 expect(d.unlockAll).to.beFalse()
                 local custom = lib()._Params(reader({
-                    ["progression.maxlevel"] = 10, ["progression.xpbase"] = 200, ["progression.unlockall"] = true,
+                    ["progression.levelcap"] = 10, ["progression.xpbase"] = 200, ["progression.unlockall"] = true,
                     ["progression.xpscale"] = 2
                 }))
                 expect(custom.maxLevel).to.equal(10)

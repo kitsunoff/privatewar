@@ -132,7 +132,7 @@ return {
                 expect(p.weaponMatchXp).to.equal(1800)
                 expect(p.coreLevels).to.equal(96)
                 local custom = params(96, { ["progression.matchxp"] = 5000, ["progression.weaponmatchxp"] = 900,
-                    ["progression.maxweaponlevel"] = 30 })
+                    ["progression.weaponlevelcap"] = 30 })
                 expect(custom.matchXp).to.equal(5000)
                 expect(custom.weaponMatchXp).to.equal(900)
                 expect(lib()._RuntimeModel(custom).weaponMax).to.equal(30)
@@ -316,7 +316,7 @@ return {
             end
         },
         {
-            name = "Weapon cap: the option count bounded 10..40 (maxweaponlevel); a full track is about 20 matches",
+            name = "Weapon cap: the option count bounded 10..40 (weaponlevelcap); a full track is about 20 matches",
             func = function()
                 local result = compute({ weapon("a", "ar", 20, { 1, 2 }), weapon("b", "ar", 30, { 5, 5, 5, 10 }),
                     weapon("c", "ar", 40, { 20, 20, 20 }), weapon("d", "ar", 50) })
@@ -326,7 +326,7 @@ return {
                 expect(caps.c).to.equal(40)
                 expect(caps.d).to.equal(10)
                 expect(must(compute({ weapon("c", "ar", 40, { 20, 20, 20 }) },
-                    { ["progression.maxweaponlevel"] = 30 }).caps).c).to.equal(30)
+                    { ["progression.weaponlevelcap"] = 30 }).caps).c).to.equal(30)
                 for _, level in pairs(result.attachments.b) do expect(level >= 1 and level <= 25).to.beTrue() end
                 local p = params(96, nil, caps)
                 expect(lib()._WeaponCap(p, "b")).to.equal(25)
