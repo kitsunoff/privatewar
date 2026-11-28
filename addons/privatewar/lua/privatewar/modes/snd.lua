@@ -1,5 +1,5 @@
 -- Search and Destroy (02-modes.md d.8). The generic base owns the round loop; SND owns one round's facts only.
-MODE.Name = "Search and Destroy"
+MODE.Name = "(BETA) Search and Destroy"
 MODE.Short = "S&D"
 MODE.Description = "Plant or defuse one bomb. One life per round."
 MODE.Base = "round_base"
