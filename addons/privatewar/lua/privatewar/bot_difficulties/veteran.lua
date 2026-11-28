@@ -43,3 +43,6 @@ DIFFICULTY.teamwork = 0.95
 -- Manoeuvres (bots_tactics)
 DIFFICULTY.strafe_chance = 0.9
 DIFFICULTY.slide_chance = 0.6 -- 07 d.15; only with the Quick Slide addon
+
+-- Walking view (bots_goal): how often the bot looks into openings and around corners, 0..1 (07 d.15)
+DIFFICULTY.corner_check = 0.9

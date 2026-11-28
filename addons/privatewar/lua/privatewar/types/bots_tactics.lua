@@ -34,9 +34,16 @@
 ---@field standOpen? boolean standing at pos the threat can be seen
 ---@field open? boolean crouched at pos the threat can be seen (a peek point for a neighbour)
 
+---A zone a travelling bot walks near (Search and Destroy, changes/planned/snd-bot-behaviour.md step 4c).
+---@class PW.BotWalkZone
+---@field pos Vector
+---@field radius number
+
 ---Facts of a bot the combat behaviours read (blackboard field `tactics`, writer: bots_tactics).
 ---@class PW.BotCombatFacts
 ---@field at number CurTime() of the refresh
+---@field travelSprint? boolean the current sprint came from Travel (WalkGuard may drop it)
+---@field walkZones? PW.BotWalkZone[] the walk zones of that travel leg
 ---@field pos Vector the bot's position
 ---@field health number
 ---@field maxHealth number
@@ -191,6 +198,14 @@
 ---@field Run fun(ctx: PW.BotBrainCtx, on: boolean)
 ---T-11.6: a travel leg toward a point: a sprint by SprintWanted (the profile's mobility), else a walk; true: sprint.
 ---@field Travel fun(ctx: PW.BotBrainCtx, point: Vector): boolean
+---Pure: the zones (pos, radius) of objectives with a zone in Search and Destroy; nil in other modes or without any.
+---@field WalkZones fun(isSnd: boolean, objectives: PW.BotObjective[]?): PW.BotWalkZone[]?
+---Pure: whether pos is within a zone's radius plus margin (2D).
+---@field NearZone fun(pos: Vector, zones: PW.BotWalkZone[]?, margin: number): boolean
+---Whether a mode id is Search and Destroy or derives from it.
+---@field IsSnd fun(modeId: string?): boolean
+---Pure: drops a travel sprint (intent.sprint) once the bot is near a walk zone; true when it did.
+---@field WalkGuard fun(intent: PW.BotIntent, f: PW.BotCombatFacts): boolean
 ---T-11.6: a direct move relative to the view (intent.drive); 0, 0 clears it.
 ---@field Drive fun(ctx: PW.BotBrainCtx, forward: number, side: number)
 ---T-11.6: whether a point is on the navmesh (the ctx api in tests).

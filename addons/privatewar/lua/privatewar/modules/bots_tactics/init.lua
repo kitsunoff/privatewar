@@ -8,6 +8,7 @@
 --   Damage: PostEntityTakeDamage remembers the time and the attacker of the last damage from an enemy (07 d.7).
 --   Weapon guard: after each facts refresh PW.BotTactics.WeaponGuard (sh_weapons.lua) keeps the bot off a grenade or
 --     a weapon with no rounds left, outside a running melee and a bot throw window.
+--   Walk guard: then PW.BotTactics.WalkGuard drops a travel sprint near a Search and Destroy site (sh_moves.lua).
 
 local lib = PW.BotTactics --[[@as PW.BotTacticsLib]]
 local cfg = lib.Config
@@ -274,6 +275,7 @@ local function tickBot(bot, board)
         local throwing = equipment ~= nil and equipment.BotThrowing ~= nil and equipment.BotThrowing(bot) or false
         local running = board.behavior
         lib.WeaponGuard(intent, f, running ~= nil and running.id == "melee", throwing)
+        lib.WalkGuard(intent, f)
     end
 end
 

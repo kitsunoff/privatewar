@@ -3,7 +3,8 @@
 --     blacklist, then a path request through PW.BotNav.RequestPath. The goal lives on the blackboard (`goal`, `path`).
 --   Follower: one scheduler tick per bot with an active goal (period 0.1 s; the follower state table is the id). It
 --     writes intent.move (relative to the current eye yaw), intent.viewTarget (the view toward a point 160 units
---     ahead) with intent.viewSpeed (the difficulty's turn_max_speed, 07 d.15) and its own IN_* bits in
+--     ahead, a corner pre-aim or a glance into an opening: sv_watch.lua)
+--     with intent.viewSpeed (the difficulty's turn_max_speed, 07 d.15) and its own IN_* bits in
 --     intent.buttons (stuck rungs, +use on doors); the bits it added last tick are removed first. Not while the brain
 --     has a target: then the aim owns the view (it writes intent.view and clears viewTarget). bots_input turns the
 --     view toward viewTarget every tick by at most viewSpeed * tick interval, so the 10 Hz follower gives a smooth
@@ -107,27 +108,6 @@ local function finish(st, board, status, reason, blacklist)
     unregister(st)
 end
 
----The waypoints of a finished path handle.
----@param handle PW.NavHandle
----@param final Vector
----@return Vector[]
-local function waypoints(handle, final)
-    local ids = handle.path or {}
-    ---@type PW.BotGoalStep[]
-    local steps = {}
-    for i = 2, #ids do
-        local prev, area = navmesh.GetNavAreaByID(ids[i - 1]), navmesh.GetNavAreaByID(ids[i])
-        if prev ~= nil and area ~= nil then
-            steps[#steps + 1] = { entry = area:GetClosestPointOnArea(prev:GetCenter()), center = area:GetCenter() }
-        end
-    end
-    if handle.partial then
-        local last = navmesh.GetNavAreaByID(ids[#ids] or -1)
-        final = last ~= nil and last:GetCenter() or final
-    end
-    return lib.Waypoints(steps, final)
-end
-
 ---@param st PW.BotGoalState
 ---@param token table
 ---@param handle PW.NavHandle
@@ -141,8 +121,9 @@ local function onPath(st, token, handle)
         finish(st, board, "unreachable", "no path", true)
         return
     end
-    local points = waypoints(handle, goal.projected or goal.point)
-    board.path = { points = points, index = 1, partial = handle.partial }
+    local points = assert(lib._PathWaypoints)(handle, goal.projected or goal.point, st.bot:UserID())
+    board.path = { points = points, index = 1, partial = handle.partial, watch = assert(lib._PathWatch)(handle) }
+    st.view = nil
     if st.repathed then
         lib.StuckRestartWindow(st.stuck, lib.Remaining(points, 1, st.bot:GetPos()))
     else
@@ -236,6 +217,7 @@ end
 ---Buttons, move, view (ladder only) and walking view target of one follower tick; both are nil when the aim owns the
 ---view.
 ---@param st PW.BotGoalState
+---@param board PW.BotBoard
 ---@param path PW.BotPath
 ---@param pos Vector
 ---@param now number
@@ -243,7 +225,7 @@ end
 ---@return Vector move
 ---@return Angle? view
 ---@return Angle? target
-local function legsFor(st, path, pos, now)
+local function legsFor(st, board, path, pos, now)
     local bot = st.bot
     local target = path.points[path.index]
     local look = lib.LookAhead(path.points, path.index, pos, lookAhead)
@@ -252,7 +234,7 @@ local function legsFor(st, path, pos, now)
     if bot:GetMoveType() == MOVETYPE_LADDER then
         view = lib.LadderView(pos, target)
     elseif lib.FollowerOwnsView(rawget(PW, "BotAim") --[[@as PW.BotAimLib?]], bot) then
-        viewTarget = viewTargetToward(st, look)
+        viewTarget = viewTargetToward(st, assert(lib._WalkViewPoint)(st, board, path, pos, look, now))
     end
     local yaw = (view or bot:EyeAngles()).y
     local speed = bot:GetRunSpeed()
@@ -297,7 +279,7 @@ local function follow(st, board, goal, path, now)
         repath(st, board, now)
         return
     end
-    local buttons, move, view, viewTarget = legsFor(st, path, pos, now)
+    local buttons, move, view, viewTarget = legsFor(st, board, path, pos, now)
     writeLegs(board, st, move, view, buttons, viewTarget, turnSpeed(board))
     goal.status = "moving"
 end
@@ -437,3 +419,4 @@ PW.HookFor(MODULE, "PlayerDisconnected", function(_, ply)
 end)
 
 include("privatewar/modules/bots_goal/sv_command.lua")
+include("privatewar/modules/bots_goal/sv_watch.lua")
