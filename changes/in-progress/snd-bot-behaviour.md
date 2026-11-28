@@ -1,12 +1,20 @@
 # Search and Destroy bot behaviour: site choice, route variety, corner checks, empty grenade
 
-Status: `planned`
+Status: `in-progress`
 
 Recorded: 2026-11-22
 
-Progress (2026-11-28): steps 1 and 2 are implemented on branch `fix/snd-bots-grenade-site` (weapon guard, bounded
-grenade switch-back poll, per-round attack site); steps 3 and 4 are not started. Status unchanged: human
-checkpoint and game gates pending.
+Progress (2026-11-28): all steps (1, 2, 2e, 3a to 3d, 4a to 4d) are implemented on the local integration branch
+`integration/overnight-2026-11-28` (the step 1 and 2 work came from `fix/snd-bots-grenade-site`, steps 2e, 3 and 4 from
+`fix/snd-bots-routes-corners`). Contracts are in `docs/api/bots-blackboard.md` ("Route variety and corner checks") and
+`docs/api/modes.md` (S&D). Human checkpoint and the maintainer's in-game verification are pending; this is not a
+completed verification. Open for the maintainer: the `round_noise` amplitude `PW.BotNav.NoiseAmplitude` is 0.10
+instead of this record's 0.25 (pending maintainer confirmation; 0.25 measured about +48 % mean A* iterations per
+found path on the Deck, above the +30 % budget of decision 4, 0.10 about +24 %; one constant, reversible).
+
+Deviations from the step text, as implemented: `CornerPreaim` returns a ground point (the glue adds the eye height);
+`WatchPoints` and `PickGlance` take one input table; the "already seen" cone is a fixed 45 degrees. The defender
+split (step 2e) is `PW.SND.SplitDefenders` / `AssignDefenders` with the server-only field `state.defendSites`.
 
 ## Goal and scope
 

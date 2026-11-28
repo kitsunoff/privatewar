@@ -100,7 +100,7 @@ consume a newer pending request or write to a replaced board/facts generation. O
 request writes its owner's `tactics.cover`. This is not a bot teleport or an alternative damage path.
 Tests: `bots_tactics_reset.lua`; no optional addon is required for these cases.
 
-Weapon guard (`changes/planned/snd-bot-behaviour.md` step 1): after each facts refresh (and a safety net for the
+Weapon guard (`changes/in-progress/snd-bot-behaviour.md` step 1): after each facts refresh (and a safety net for the
 `melee` behaviour) `bots_tactics` also writes `intent.weapon`, only when the active weapon is unusable (a grenade SWEP,
 a throwable, or a gun with no rounds in the magazine and no reserve). It selects the previous usable gun, else the first
 gun with ammo, else the melee weapon, never a grenade. It leaves the field alone while the `melee` behaviour runs, while
@@ -246,11 +246,14 @@ writers want it, the intent for equipment and streak use.
   ladder gave up), `"died"`, `"no navmesh"`, `"off navmesh"`, `"no path"` (the path service proved it), `"retries"`
   (four path requests without a path), `"blacklisted"`.
 - `board.goal` is `{ point, radius, priority, status, since, projected?, reason?, repaths? }` (`PW.BotGoal`);
-  `board.path` is `{ points, index, partial }` (`PW.BotPath`): waypoints, the one the bot walks to, and whether the
-  search ended short of the goal (a partial path ends at the closest expanded area, then the follower asks again).
+  `board.path` is `{ points, index, partial, watch? }` (`PW.BotPath`): waypoints, the one the bot walks to, whether the
+  search ended short of the goal (a partial path ends at the closest expanded area, then the follower asks again), and
+  `watch`, the plain list of watch points of the path (`{ pos, index, key }`: the centres of areas next to the path
+  but not on it and the first hiding spot of each path area, tagged with the waypoint index they belong to, at most
+  24; computed once when the path arrives, see "Route variety and corner checks").
   `bots_goal` is their only writer. A dead bot (death hook) ends its goal as `failed`, `"died"`; a disconnect drops the state.
 - Follower: one scheduler job per bot with an active goal (period 0.1 s). It writes `intent.move`, `intent.viewTarget` and
-  `intent.viewSpeed` (the view toward a point 160 units ahead on the path and the turn speed; `bots_input` steps the
+  `intent.viewSpeed` (the view toward the point `PW.BotGoal.WalkView` chooses, by default 160 units ahead on the path, and the turn speed; `bots_input` steps the
   view toward it on every StartCommand tick by at most `viewSpeed` x tick interval, then stores the result in
   `intent.view`; not written while `PW.BotAim.OwnsView` is true, the aim then clears both, see "View ownership") and its own `IN_*` bits of
   `intent.buttons` (removed again when the goal ends). The stuck ladder, in the order of `07 d.6`: jump, crouch, back
@@ -294,6 +297,95 @@ PW.BotNav.UnregisterCostLayer(id)         -- returns boolean
   slice is at most 150 expansions or 1 ms; each slice is one job of the scheduler FIFO.
 - Removing the layers of a disabled module automatically is not done: the module calls `UnregisterCostLayer`
   (item 5, remainder).
+
+## Route variety and corner checks
+
+Changes of `changes/in-progress/snd-bot-behaviour.md` steps 2e, 3 and 4 (decisions of 2026-11-28). All rules are pure
+over plain data; the engine calls are in thin wrappers (`sv_watch.lua` of `bots_goal`, `bots_nav/init.lua`,
+`objective_actions/plant.lua`).
+
+### Round seed and the `round_noise` layer (`bots_nav`, `sh_noise.lua`)
+
+```lua
+PW.BotNav.NoiseAmplitude = 0.10                 -- amplitude of the round_noise layer
+PW.BotNav.Hash01(seed, key) -> number           -- seeded hash in [0, 1)
+PW.BotNav.SubSeed(seed, key) -> integer         -- a derived seed (for example per bot)
+PW.BotNav.RoundSeed() -> integer                -- the current route seed
+PW.BotNav.SetRoundSeed(seed)                    -- tests and replays
+PW.BotNav.NewRoundSeed(random?) -> integer      -- draws and stores a seed (default math.random)
+PW.BotNav.RoundNoiseLayer(opts?) -> layer       -- the cost layer; opts: seed fn, amplitude, span fallback
+PW.BotNav.Neighbours(id) -> integer[]           -- read-only adjacency of an area id from the cached graph
+```
+
+- `Hash01` is exact on LuaJIT (32-bit multiplication split into 16-bit halves, no `math.randomseed`): the same seed and
+  key give the same value on every machine. Number keys are used as integers, any other key by FNV-1a over its text.
+- The seed is drawn on `PW_MatchStart` and on `PW_RoundPrepared`, so it changes once per round in round modes and
+  once per match in respawn modes (decision 6). `PW._BotNavSeed` survives a reload.
+- Cost layer `round_noise` (registered by `bots_nav` next to `danger`): `amplitude x Hash01(seed, node) x span(node)`
+  (`graph.Span`), never negative (the heuristic stays admissible), identical for every bot, so it moves the corridor of
+  a round, not of a bot. A layer with amplitude 0 or no span answers 0.
+- **Amplitude 0.10 is pending maintainer confirmation.** The record suggested 0.25. Measured on the Deck
+  (`gm_construct`), 0.25 raised the mean A* iterations per found path by about 48 %, above the +30 % budget of
+  decision 4; 0.10 by about 24 %. The orchestrator chose 0.10 to fit the budget (reversible: one constant); via-point
+  lanes are the primary source of route variety.
+- `Neighbours` returns an empty list without a navmesh service or for an unknown id.
+
+### Portal offsets (`bots_goal`, `sh_follow.lua`, `sv_watch.lua`)
+
+| Function | Meaning |
+| --- | --- |
+| `PW.BotGoal.SharedEdge(a, b) -> { from, to }?` | The overlap segment of two axis-aligned area rectangles (`PW.BotAreaExtent`, `{ lo, hi }`); `nil` when they do not touch or differ in height by more than a step drop |
+| `PW.BotGoal.PortalPoint(from, to, t, margin?) -> Vector` | The point at fraction `t` of the segment, clamped at least `margin` (default 16, half a hull width) from both ends |
+| `PW.BotGoal.PortalT(seed, botId, areaId) -> number` | `0.2 + 0.6 x Hash01(SubSeed(seed, botId), areaId)` |
+
+Waypoints enter each next area at its portal point instead of the closest point. Fallback to the closest point when
+the shared edge is shorter than 48 units, on a drop or without an edge. The step count and the final point are
+unchanged. Cost: two extent reads per path step when a path arrives, nothing per tick.
+
+### Via-point lanes (`bots_objectives`, `sh_lanes.lua`; `objective_actions/plant.lua`)
+
+| Function | Meaning |
+| --- | --- |
+| `PW.BotObjectives.ViaCandidates(start, goal, project, opts?) -> Vector[]` | Points beside the midpoint of `start -> goal` (offsets -0.35, 0, 0.35 of the distance), projected on the navmesh by the injected `project`; dropped when off the navmesh, snapped farther than 256 units, or when the trip gets longer than 1.6 x the direct distance. Nothing for a trip shorter than 800 units. Defaults: `PW.BotObjectives.LaneConfig` |
+| `PW.BotObjectives.PickVia(candidates, seed, botId) -> Vector?` | One candidate or `nil` (the direct path), by `Hash01(seed, botId)`; deterministic |
+| `PW.BotObjectives.LaneStep(lane, pos, status, now) -> Vector?` | The via point while its leg runs; `nil` (and the lane cleared) once the bot is within `reach` (128), the leg ended, or `deadline` passed |
+
+The `plant` action draws a lane once per visit from `PW.BotNav.RoundSeed()` and the bot's UserID and walks it in two
+legs; its via goal lies outside the site zone.
+
+### Corner checks and the walking view (`bots_goal`, `sh_watch.lua`)
+
+| Function | Meaning |
+| --- | --- |
+| `PW.BotGoal.WatchPoints(input, opts?) -> PW.BotWatchPoint[]` | `input = { path = ids, neighbours = fn(id) -> ids, centres = id -> Vector, spots = id -> Vector[] }`; opts `max` (24), `spotsPerArea` (1) |
+| `PW.BotGoal.CornerPreaim(points, index, pos, opts?) -> Vector?, integer?` | When the path turns by more than `turn` (45 degrees) within `ahead` (250 units), a point `beyond` (200 units) past the turn on the next segment, and the index of the corner; `nil` otherwise. Deviation from the record: it returns a ground point and the glue adds the eye height |
+| `PW.BotGoal.PickGlance(input, opts?) -> PW.BotWatchPoint?` | `input = { watch, pos, heading, index, checked, now, random }`: an unchecked point near the current index at 30 to 120 degrees off the heading and 100 to 1200 units away, best by angle and distance, ties by `random`. Deviation from the record: it takes one input table, not positional arguments |
+| `PW.BotGoal.MarkSeen(watch, pos, facing, checked, now)` | Marks the points inside the central view cone (range 1200) as checked. Deviation from the record: the "already seen" cone is a fixed 45 degrees, not derived from the difficulty's `fov` |
+| `PW.BotGoal.GlanceEvery(cornerCheck) -> number?` | `8 - 6 x corner_check` seconds; `nil` for `corner_check <= 0` |
+| `PW.BotGoal.WalkView(input) -> Vector, "ahead"`, `"corner"` or `"glance"` | One follower tick over plain data (below) |
+
+- `WatchPoints` also differs from the record in taking one input table (`WatchPoints(input, opts)`).
+- Walking view order (`WalkView`): while sprinting, with an aim target (`board.target`) or with `corner_check = 0` the
+  view keeps the look-ahead point and a running glance is dropped. Otherwise: points in the view cone are marked
+  checked; a corner pre-aim (rolled once per corner with probability `corner_check`); an active glance (0.4 to 0.8 s);
+  a new glance when `glanceEvery` has passed and a candidate exists; else the look-ahead point. So the walking view is
+  forward, a corner pre-aim, or a side glance. "Intent" rule 3 (sprint faces the path) is kept.
+- `checked` is keyed by the rounded position of a point (32-unit cells) with a 10 s memory. No traces; at most 24 dot
+  products per follower tick.
+
+### Walking near likely contact (`bots_tactics`, `sh_moves.lua`)
+
+Search and Destroy only, for both teams (decision 8): a travelling bot does not sprint within an objective zone's radius
+plus `cfg.walkMargin` (900) units.
+
+| Function | Meaning |
+| --- | --- |
+| `PW.BotTactics.IsSnd(modeId) -> boolean` | True for `"snd"` and for an active mode whose chain contains `snd` |
+| `PW.BotTactics.WalkZones(isSnd, objectives) -> { pos, radius }[]?` | The zones of the objectives; `nil` outside S&D or without zones |
+| `PW.BotTactics.NearZone(pos, zones, margin) -> boolean` | 2D distance to any zone at most `radius + margin` |
+| `PW.BotTactics.WalkGuard(intent, f) -> boolean` | On the 5 Hz facts tick: drops a travel sprint that reached a walk zone (`intent.sprint` and `f.travelSprint` cleared); true when it did |
+
+`Travel` does not start a sprint inside a zone and records `tactics.travelSprint` and `tactics.walkZones` when it does.
 
 ## Aim API
 
@@ -565,10 +657,10 @@ One data file per tier in `lua/privatewar/bot_difficulties/` (`recruit`, `regula
 | `bots_brain` | `decision_screen`, `commitment_bonus` |
 | `bots_objectives` | `teamwork` (how likely a bot follows an order; scales the weight of `objective` with an order) |
 | `bots_tactics` | `strafe_chance`, `slide_chance` (T-11.6; 07 d.15: 0 / 0.2 / 0.4 / 0.6) |
-| `bots_goal` | `corner_check` (approved 2026-11-28; contract below; consumer id `"goal"`; added by the bots lane, tests first) |
+| `bots_goal` | `corner_check` (approved 2026-11-28; contract below; consumer id `"goal"`) |
 
-`corner_check` (approved design change, 2026-11-28; `07 d.6`, `07 d.15`, record `changes/planned/snd-bot-behaviour.md`
-step 4d). Not implemented yet: until the bots lane lands it, a tier has 26 fields (the earlier count of 25 in this section was stale).
+`corner_check` (approved design change, 2026-11-28; `07 d.6`, `07 d.15`, record `changes/in-progress/snd-bot-behaviour.md`
+step 4d). Implemented: a tier has 27 fields (26 before this field landed).
 
 - Type and range: number in `0..1`, present in every tier file; default (when a board has no difficulty copy) is the
   `regular` value 0.4.
@@ -600,7 +692,7 @@ that they can declare their reads at load time). Pure glue around the two data k
 
 | Function | Contract |
 | --- | --- |
-| `PW.BotProfiles.Reads(kind, consumer, fields)` | A consumer declares the fields it reads: `kind` is `"difficulty"` or `"personality"`, `consumer` an id (`"aim"`, `"perception"`, `"brain"`, `"objectives"`, `"tactics"`, and `"goal"` once `corner_check` lands), `fields` a list of data field names. Called at load time; a second call by the same consumer replaces the first. The declarations survive a reload |
+| `PW.BotProfiles.Reads(kind, consumer, fields)` | A consumer declares the fields it reads: `kind` is `"difficulty"` or `"personality"`, `consumer` an id (`"aim"`, `"perception"`, `"brain"`, `"objectives"`, `"tactics"`, `"goal"`), `fields` a list of data field names. Called at load time; a second call by the same consumer replaces the first. The declarations survive a reload |
 | `PW.BotProfiles.Pick(fields, difficulty?, tier?) -> table` | The values of the listed fields: from `difficulty` (a board's difficulty copy) when it has a field of the same type, else from the tier `tier` (`PW.BotProfiles.Tier`, the `regular` tier for `nil` or an unknown id). Consumers read their data only through it |
 | `PW.BotProfiles.Audit(kind, entities) -> string[]` | The problems of a set of files against the declared reads: `<id>.<field> is read by nobody` and `<id> lacks <field> (read by <consumers>)`; empty when they agree. The T-5.12 test calls it |
 | `PW.BotProfiles.Readers(kind)`, `Fields(entity)`, `Entities(kind)`, `Tier(id)`, `TierExists(id)` | Declared field to its consumers; the sorted data fields of an entity (without `ClassName`, `BaseClass`, `Base`, `Abstract`, `Name`, `Description`, functions and `_` names); the enabled entities of a kind; the tier entity |

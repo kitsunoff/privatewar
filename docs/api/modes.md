@@ -435,6 +435,12 @@ missing id falls back to the first site). `PickAttackSite(sites, random)` is pur
 was drawn for (a pickup of the dropped bomb), it draws again and returns true. `state.attackSite` and
 `state.siteCarrier` are server-only: they are never in snapshots and the attackers' plant objective is the only
 consumer; defenders hold every site.
+`SplitDefenders(state, random) -> table<userId, siteId>` is pure: with two or more defending bots and two sites, one
+bot per site (drawn with `random(n) -> 1..n`, `math.random`) is pinned to hold only that site; every other bot keeps the
+nearest-site rule; with fewer than two bots it returns an empty table. `AssignDefenders(state, random)` stores the result
+in `state.defendSites` (once per round, in `PrepareRound`) and returns it. `state.defendSites` (defender bot UserID to
+site id) is server-only like `attackSite`: it is never in snapshots, and `Objectives` removes a pinned bot from the
+eligible list of the other site's `hold` objective.
 `Step` returns the round verdict and explicit planted-timeout deferral; it never awards rewards or damages players.
 
 The server roster binds a stable participant identity to the current connection UserID and a once-only life ticket.

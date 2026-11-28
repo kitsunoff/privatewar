@@ -75,7 +75,7 @@ checkpoint on representative `de_` maps. Human acceptance is separate.
   a useful reason instead of inventing a layout. Do not assume all ports preserve the same entity classes.
 - [ ] Implement deterministic A/B identifiers using the contract's group geometry order, independent of enumeration,
   `MapCreationID` and nav place names. Document that labels can differ from Counter-Strike. Existing
-  bots attacking the first site is covered by [S&D bot behaviour](../planned/snd-bot-behaviour.md).
+  bots attacking the first site is covered by [S&D bot behaviour](../in-progress/snd-bot-behaviour.md).
 - [ ] Derive grounded, hull-clear, mutually reachable site and approach points, radius and vertical limits with a
   bounded search. Select a safe attacker-side bomb recovery point. Keep all values finite and make the result pass
   `PW.SND.Validate`; approximate circles may extend outside the original brush.

@@ -1,6 +1,6 @@
 # 38 - Search and Destroy bot behaviour: site choice, routes, corner checks, empty grenade
 
-Research for [the change record](../changes/planned/snd-bot-behaviour.md). It reports code inspection
+Research for [the change record](../changes/in-progress/snd-bot-behaviour.md). It reports code inspection
 on `main` (2026-11-22) and external reading only. No Deck, in-game, GLuaTest or performance run was made. Research
 explains why; it is not a decision. When this note and `design/` disagree, `design/` wins.
 
