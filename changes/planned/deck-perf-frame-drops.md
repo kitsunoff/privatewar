@@ -28,5 +28,5 @@ without turning the picture into a potato where that is avoidable.
    rendering of other players' ARC9 hands.
 3. Apply cuts in order of measured effect; record before/after numbers in `docs/perf-report.md`.
 
-Related: [Disappearing hands after a bot uses a stim](stim-hands-arc9.md);
+Related: [Disappearing hands with ARC9 weapons while bots carry MW Base weapons](../done/stim-hands-arc9.md);
 [Bot-only simplified weapons](potato-bot-weapons.md) (follow-up option if bot-held base logic dominates).
