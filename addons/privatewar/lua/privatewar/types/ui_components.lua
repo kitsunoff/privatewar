@@ -80,6 +80,16 @@
 ---@field bot? boolean
 ---@field host? boolean listen server host
 ---@field team? integer
+---@field card? string the shown calling card id (humans; nil shows no card)
+
+---Design units to pixels at the current scale.
+---@alias PW.UIPx fun(value: number): number
+
+---Pixel slots of one lobby player row.
+---@class PW.UIPlayerRowSlots
+---@field nameX number
+---@field nameW number
+---@field card? PW.UIRect nil when there is no card or no room for one
 
 ---@class PW.UIPlayerListOptions
 ---@field phase PW.PhaseName
@@ -139,6 +149,7 @@
 ---@field Tabs? PW.UITabsLib
 ---Pure: player list sections (LOBBY: one PARTY section; later phases: one section per team).
 ---@field PlayerList fun(players: PW.UIPlayerInfo[], opts: PW.UIPlayerListOptions): PW.UIPlayerSection[]
+---@field PlayerRowSlots fun(w: number, h: number, px: PW.UIPx, hostW: number, hasCard: boolean): PW.UIPlayerRowSlots
 ---Pure: badge text of a mode: MODE.Short (upper case), else the initials of Name (at most 3), else "?".
 ---@field Monogram fun(mode: PW.UIModeLike): string
 ---Pure: seconds as M:SS (rounded up, never negative).

@@ -33,6 +33,7 @@
 ---@field bot boolean
 ---@field me boolean the local player
 ---@field spectator? boolean held out of the match (not listed)
+---@field card? string the shown calling card id (live scoreboard only)
 ---@field place? integer set by Board: the position in its section (tied players share it)
 
 ---@alias PW.UIBoardRelation "friendly"|"enemy"|"neutral"
