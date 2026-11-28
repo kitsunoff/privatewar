@@ -1126,6 +1126,12 @@ and host/client agreement as listed in that note. This row neither freezes these
 8. DOM flag tiles may move up to y≈20 now that the top centre is free (needs a user decision).
 9. Done (`fix/client-include-errors`): "Couldn't include file" on the client at every map load. Five bot modules (`bots_brain`, `bots_nav` with its `binaryheap.lua`, `bots_objectives`, `bots_commander`, `bots_perception`) included `sh_` files from `shared.lua` without `AddCSLuaFile`. Fixed, and `scripts/check/rules.sh` rule 4 now fails a top-level include in a shared file that has no matching `AddCSLuaFile`.
 10. Vendor Fira Sans (OFL 1.1, GPL-compatible as a font) now that D4 is decided: the font files, `resource.AddFile` / `AddWorkshop`, the family names in `PW.UI.Style` (`design/10-frontend.md` d.4) and an entry in `THIRD_PARTY_NOTICES.md`. Not started.
+11. ARC9 Zeus as a pistol: map the Zeus to the `pistol` category so it can be picked in a loadout (today it is in
+    `special` and never offered). User decision 2026-11-29. Not started.
+12. Scavenger and direct grenade-launcher hits: decide whether a direct impact kill from a launcher or underbarrel
+    grenade refills ammo (today grenades never count, `design/05-loadout.md` d.16). To do; needs a design change.
+13. Flaky GLuaTest case "Selection metadata: mounted ARC9": fails intermittently on the Deck. Low priority, not
+    scheduled.
 
 ### Done (historical pre-snapshot record, 2026-11-07)
 
