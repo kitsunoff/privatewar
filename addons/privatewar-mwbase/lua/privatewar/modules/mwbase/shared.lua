@@ -20,6 +20,7 @@ MODULE.Settings = {
     }
 }
 
+local module = MODULE
 local lib = (rawget(PW, "MwBase") or {}) --[[@as PW.MwBaseLib]]
 PW.MwBase = lib
 
@@ -292,3 +293,52 @@ function lib.Customization(class)
     local customization = stored ~= nil and stored.Customization or nil
     return istable(customization) and customization --[[@as table<any, any>]] or nil
 end
+
+-- Stat modifiers (04-weapons.md d.6; notes/12 section 3), both realms for prediction. Every build starts from the
+-- class values (MW Base copies the class table and its Animations back first), so scaling after each build is
+-- idempotent and removal is a rebuild with multipliers of 1. Only hook.Add listeners run on this hook (MW Base calls
+-- it with a nil gamemode table), hence a named listener that checks the module itself.
+local statKeys = { "reload_time", "draw_time", "ads_time", "sprint_to_fire", "recoil", "spread" }
+
+---@param wep Weapon
+hook.Add("OnBuildCustomizedGun", "PW.MwBase.StatMods", function(wep)
+    if not module:IsValid() or not IsValid(wep) then return end
+    local owner = wep:GetOwner()
+    if not IsValid(owner) or not owner:IsPlayer() then return end
+    ---@type table<string, number>
+    local mults = {}
+    local any = false
+    for _, key in ipairs(statKeys) do
+        local mult = PW.GetStatMod(owner --[[@as Player]], key --[[@as PW.StatModKey]])
+        if mult ~= 1 then
+            mults[key] = mult
+            any = true
+        end
+    end
+    if any then lib._ScaleStats(wep:GetTable() --[[@as table<string, any>]], mults) end
+end)
+
+-- Weapons whose stat-mod rebuild waits for the end of a reload (a rebuild resets the reload's timers). Weak keys: a
+-- removed weapon leaves on its own.
+---@type table<PW.MwBaseWeapon, boolean>
+local pending = setmetatable({}, { __mode = "k" })
+
+function lib.DeferRefresh(wep)
+    wep.pwMwStatModsPending = true
+    pending[wep] = true
+end
+
+function lib.RetryPending()
+    if next(pending) == nil then return end
+    for wep in pairs(pending) do
+        if not IsValid(wep) then
+            pending[wep] = nil
+        elseif not wep:HasFlag("Reloading") then
+            pending[wep] = nil
+            wep.pwMwStatModsPending = nil
+            wep:BuildCustomizedGun()
+        end
+    end
+end
+
+PW.HookFor(MODULE, "Think", function() lib.RetryPending() end)
