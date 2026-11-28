@@ -2,7 +2,7 @@
 
 Research for integrating MW Base into Private War and for a `deck` performance profile that cuts its frame-time
 cost hard. Research explains why; it is not a decision. The plan is
-[`changes/planned/mwbase-integration.md`](../changes/planned/mwbase-integration.md). Earlier adapter research:
+[`changes/in-progress/mwbase-integration.md`](../changes/in-progress/mwbase-integration.md). Earlier adapter research:
 [`08-weapon-adapters.md`](08-weapon-adapters.md) §3 and §6.3, stat modifiers:
 [`12-weapon-stat-modifiers.md`](12-weapon-stat-modifiers.md) §3. Nothing here was run in game; no device was
 accessed.

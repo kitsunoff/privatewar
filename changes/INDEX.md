@@ -22,7 +22,6 @@ unresolved choices and unimplemented work. [Approved contracts](../docs/api/feat
 human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
-- [MW Base integration and Deck performance profile (T-3.8)](planned/mwbase-integration.md)
 - [Progression rebalance: pacing, attachment spread and long tail](planned/progression-rebalance.md) (decisions
   recorded 2026-11-28)
 - [Score events: assist and match win](planned/score-assist-matchwin.md) (must land before the pacing baseline)
@@ -38,13 +37,17 @@ human-acceptance evidence; planned status is retained.
 - [Scheduled events (T-11.16)](in-progress/scheduled-events.md): Lua infrastructure/content candidate; game gates pending.
 - [TFA Base integration with attachments (T-3.7)](in-progress/tfa-integration.md): implemented on a branch; human
   checkpoint pending.
+- [MW Base integration and Deck performance profile (T-3.8)](in-progress/mwbase-integration.md): implemented on the
+  local integration branch; human checkpoint pending.
 
 ## Blocked
 
-- [Additional weapon-base integrations (T-3.7 and T-3.8)](blocked/weapon-integrations.md)
+None.
 
 ## Done
 
+- [Additional weapon-base integrations (T-3.7 and T-3.8)](done/weapon-integrations.md): device blocker resolved
+  (both bases installed, in-game smoke 2026-11-28); the integrations' own records stay in progress.
 - [Lambda-compatible bot voices, names and chat](done/lambda-bot-voice.md): merged and game-tested;
   manual acceptance remains separate.
 - [After-match rotation by default for playlists](done/aftermatch-rotation-default.md): local overnight integration;

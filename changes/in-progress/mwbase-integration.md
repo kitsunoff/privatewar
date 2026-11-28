@@ -1,8 +1,15 @@
 # MW Base integration and Steam Deck performance profile (T-3.8)
 
-Status: `planned`
+Status: `in-progress`
 
 Recorded: 2026-11-21
+
+Progress (2026-11-28): implemented on the local integration branch `integration/overnight-2026-11-28` (branch
+`feat/mwbase-integration`). Verified with the installed MW Base packs: the conflicting-build case finds a blocked
+attachment pair through the base's blocker rules on the installed packs. The `deck` profile was measured on the
+Deck (`docs/perf-report.md`, "MW Base"): penetration and bot tracers were the measure-then-decide levers and were
+measured and not cut, so no extra levers joined the profile. Contracts: `docs/api/adapter.md` "MW Base session
+ConVars". Human checkpoint is pending; this is not a completed verification.
 
 Approval (2026-11-22): the user approved every design change proposed in this record and the recommended
 default of every open question, except where an answer below says otherwise. This approves the design
@@ -16,7 +23,7 @@ Research: [MW Base research](../../notes/29-mwbase-research.md) (cited below as 
 [`notes/08`](../../notes/08-weapon-adapters.md) §3 and §6.3 and [`notes/12`](../../notes/12-weapon-stat-modifiers.md)
 §3. This record is tracking, not authorization: it does not authorize implementation, design changes, installing
 Workshop items, Steam Deck access, pushing or publication. It replaces the MW Base half of
-[`changes/blocked/weapon-integrations.md`](../blocked/weapon-integrations.md) once the orchestrator updates that
+[`changes/done/weapon-integrations.md`](../done/weapon-integrations.md) once the orchestrator updates that
 record and [`changes/INDEX.md`](../INDEX.md); this record does not edit them.
 
 Rails for the implementing agent: every name, path, value and order below is decided here or listed as an open

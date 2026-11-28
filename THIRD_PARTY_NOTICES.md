@@ -43,6 +43,12 @@ The TFA integration addon (`addons/privatewar-tfa/`) talks to TFA Base only thro
 tables and methods, attachment registry, hooks and console variables) at run time. It includes no TFA code or assets;
 TFA Base and its weapon packs must be installed separately and keep their own licences.
 
+## MW Base integration
+
+The MW Base integration addon (`addons/privatewar-mwbase/`) talks to MW Base only through MW Base's public Lua API
+(its weapon tables and methods, attachment registry, hooks and console variables) at run time. It includes no MW Base
+code or assets; MW Base and its weapon packs must be installed separately and keep their own licences.
+
 ## Development tools (not shipped)
 
 GLuaTest (<https://github.com/CFC-Servers/GLuaTest>, GPL-3.0) runs the test suite during development. `flake.nix`

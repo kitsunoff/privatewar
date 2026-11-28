@@ -369,7 +369,7 @@ Not measured in this run:
 
 ## MW Base (T-3.8, 2026-11-28)
 
-`design/04-weapons.md` d.7 and `changes/planned/mwbase-integration.md` section 6: the host setting `mwbase.perf`,
+`design/04-weapons.md` d.7 and `changes/in-progress/mwbase-integration.md` section 6: the host setting `mwbase.perf`,
 `deck` by default, `off` restores the player's own MW Base values, through the shared helper `PW.WeaponConVars`; the
 per-weapon cuts (reverb, ricochet, other players' shells) are set on every build from the `OnBuildCustomizedGun`
 listener `PW.MwBase.Perf`. Penetration and bot tracers were the measure-then-decide levers (section 9.3).
@@ -419,7 +419,7 @@ Micro-benchmarks in the same match (`SysTime()` through the dev bridge):
   a weapon precache gains little on the server.
 - `Apply` costs one full build per attachment on the server (MW Base attaches one entity at a time), and every
   client repeats each build when the attachment entity arrives: a 5-attachment bot build is about 22 ms on the server
-  at spawn. Fewer bot attachments (`changes/planned/mwbase-integration.md` section 10 question 6) would cut it
+  at spawn. Fewer bot attachments (`changes/in-progress/mwbase-integration.md` section 10 question 6) would cut it
   linearly; that belongs to the generated-loadout change.
 - Reverb, estimated from the cycle cost: about 7 ms per second of server time per armed bot indoors (outdoors the
   loop ends early), so up to about 60 ms per second (0.9 ms per tick) with 9 armed bots; `deck` removes it on both

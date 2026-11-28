@@ -13,14 +13,14 @@ Approval (2026-11-22): the user approved every design change proposed in this re
 default of every open question, except where an answer below says otherwise. This approves the design
 direction for implementation; push, PR, merge to `main` and publication still need separate approval.
 
-Related: [MW Base integration](../planned/mwbase-integration.md) defines the shared `PW.WeaponConVars` helper; whichever change
+Related: [MW Base integration](../in-progress/mwbase-integration.md) defines the shared `PW.WeaponConVars` helper; whichever change
 lands first creates it.
 
 Research: [TFA Base research](../../notes/33-tfa-research.md) (cited below as `notes/33 §N`), with
 [`notes/08`](../../notes/08-weapon-adapters.md) §4 and §6.4 (corrected by `notes/33 §11`) and
 [`notes/12`](../../notes/12-weapon-stat-modifiers.md) §4. This record is tracking, not authorization: it does not
 authorize implementation, design changes, installing Workshop items, Steam Deck access, pushing or publication. It
-replaces the TFA half of [`changes/blocked/weapon-integrations.md`](../blocked/weapon-integrations.md) once the
+replaces the TFA half of [`changes/done/weapon-integrations.md`](../done/weapon-integrations.md) once the
 orchestrator updates that record and [`changes/INDEX.md`](../INDEX.md); this record does not edit them.
 
 Rails for the implementing agent: every name, path, value and order below is decided here or listed as an open
@@ -28,7 +28,7 @@ question (§10). Do not invent a different name, add a ConVar, or change a value
 report when the installed TFA differs from `notes/33`. Implementation must not start before the user approves §12
 items 1 and 2. Paths without a prefix are relative to the repository root; `T/` and `TM/` are the TFA paths of
 `notes/33 §0`. The structure mirrors `addons/privatewar-arc9/` and the parallel MW Base plan
-([`changes/planned/mwbase-integration.md`](../planned/mwbase-integration.md)); the shared ConVar helper is the one specified
+([`changes/in-progress/mwbase-integration.md`](../in-progress/mwbase-integration.md)); the shared ConVar helper is the one specified
 there (§6.5 of that record) and is reused, not duplicated.
 
 ## 1. User request

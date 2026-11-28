@@ -792,6 +792,8 @@ Lane `weapons`. Can run in parallel with Phase 2. Contract to freeze first: `doc
 T-3.7 status note: implemented on feat/tfa-integration; verified with an installed IW3-style TFA pack instead of the record's recommended packs (base API matched); deck profile measured, no extra levers joined; human checkpoint pending. Record: [changes/in-progress/tfa-integration.md](changes/in-progress/tfa-integration.md).
 | T-3.8 MW Base integration addon | T-3.3–T-3.5 | In-game | `notes/08` §3, §6.3; `notes/12` |
 
+T-3.8 status note: implemented on the local integration branch `integration/overnight-2026-11-28`; the conflicting-build case was verified on the installed packs; the `deck` profile was measured and no extra levers joined it (penetration and bot tracers measured, not cut); human checkpoint pending. Record: [changes/in-progress/mwbase-integration.md](changes/in-progress/mwbase-integration.md).
+
 - T-3.6, T-3.7 and T-3.8 can run as three parallel worktrees (still at most 3 agents total).
 
 ### CP-3 — weapons in real packs
@@ -1137,4 +1139,4 @@ and host/client agreement as listed in that note. This row neither freezes these
 
 ### Blocked on the user
 
-- T-3.7 TFA and T-3.8 MW Base integrations: the weapon bases are not installed on the Deck.
+- T-3.7 TFA and T-3.8 MW Base integrations: the weapon bases were not installed on the Deck. Historical: both are installed now (2026-11-28) and both integrations are implemented; see [changes/done/weapon-integrations.md](changes/done/weapon-integrations.md) and the in-progress records.

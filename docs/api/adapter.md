@@ -688,14 +688,49 @@ same apply, restore and crash-safe rules as `arc9.perf`: the replaced values are
 `data/privatewar/tfa_perf_server.json` and `data/privatewar/tfa_perf_client.json` (`PW.Tfa.PerfBackupPath`), and the
 first apply of a session restores a backup left by a session without `ShutDown`.
 
+#### MW Base session ConVars
+
+The MW Base integration (`addons/privatewar-mwbase/`, module `mwbase`, adapter `mwbase`;
+`changes/in-progress/mwbase-integration.md`) sets these for the session and restores them on `ShutDown`; MW Base
+archives its ConVars, so the restore matters.
+
+| Set | Realm | ConVars | Restored on `ShutDown` |
+| --- | --- | --- | --- |
+| Customization lock (`PW.MwBase.LockConVars`) | server | `mgbase_sv_customization 0`, `mgbase_sv_customization_limit 0` | yes |
+| HUD (`ClientHudConVars`) | client | `mgbase_hud_firemode 0`, `mgbase_hud_controls 0` (the crosshair is kept) | yes |
+| Performance profile `deck` (`PerfConVars.client`) | client | `mgbase_fx_blur 0`, `mgbase_fx_debris 0` | yes |
+| Performance profile `deck` (`PerfConVars.server`) | server | `mgbase_sv_full_penetration 0`, `mgbase_debug_range 0`, `mgbase_debug_reverb 0`, `mgbase_debug_projectiles 0` | yes |
+
+The lock closes MW Base's own customization menu and its `mgbase_customize_att` receiver; a host limit above 0 would
+silently revert gamemode builds, so it is set to 0. The adapter's own `Apply` spawns attachment entities directly.
+The performance profile follows the host setting `mwbase.perf` (`deck` default, `off`) with the same apply, restore
+and crash-safe rules as `arc9.perf` and `tfa.perf`, through `PW.WeaponConVars`: the replaced values are backed up in
+`data/privatewar/mwbase_perf_server.json` and `data/privatewar/mwbase_perf_client.json` (`PW.MwBase.PerfBackupPath`),
+and the first apply of a session restores a backup left by a session without `ShutDown`.
+
+MW Base has no ConVar for reverb, ricochet, shell effects, tracers or penetration, so the `deck` profile also cuts
+them per weapon: the listener `PW.MwBase.Perf` on MW Base's own `OnBuildCustomizedGun` hook runs after every build
+(both realms) and sets public per-instance fields and method overrides (`PW.MwBase.PerfWeaponCuts`, table
+`deck`). These are not ConVars, so nothing is saved; with `off` the next build leaves the class behaviour.
+
+| Cut | Realm | Effect |
+| --- | --- | --- |
+| `reverb` | both | The per-weapon reverb job is never started (the outdoor sound layer stays) |
+| `ricochet` | both | `Bullet.Ricochet` (and the secondary's) is false |
+| `tp_shells` | client | No shell ejection effect for a weapon another player carries; the local player's own weapon keeps it |
+
+`penetration` and `bot_tracers` are implemented as cuts but stay off in `deck` (`PerfWeaponCuts.deck.penetration` and
+`bot_tracers` are `false`): both were measured on the Deck (`docs/perf-report.md`, "MW Base") and neither met the
+decision threshold, so they are not cut. The profile was measured and no extra levers joined it.
+
 #### Shared helper `PW.WeaponConVars`
 
 Module `weapons_core` (`modules/weapons_core/sh_convars.lua`, types `types/weapon_convars.lua`) provides the ConVar
 swap and the crash-safe performance profile for the weapon-base integrations: `Swap(swap, values, on, io)`,
 `PerfAction`, `PerfValues`, `ApplyPerf`, `RestorePerf`, `RecoverPerf`, `FileBackup(path)` and
 `InstallPerf(module, opts)`. It is pure over an injected `io` (get and set a ConVar) and a backup, so tests use plain
-tables. The TFA module uses it; it has the same semantics as the ARC9 module's own functions, which are not migrated.
-Tests: `weapons_convars.lua`, `tfa_perf.lua`.
+tables. The TFA and MW Base modules use it; it has the same semantics as the ARC9 module's own functions, which are not migrated.
+Tests: `weapons_convars.lua`, `tfa_perf.lua`, `mwbase_perf.lua`.
 
 ## Differences from `notes/08` §5
 
