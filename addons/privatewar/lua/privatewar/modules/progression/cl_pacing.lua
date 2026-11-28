@@ -38,6 +38,7 @@ if recorder == nil then
 end
 recorder.io = edges
 
+---Unlock keys open now for the local player (also the summary's unlock diff, cl_init.lua).
 ---@return table<string, boolean>
 local function openUnlocks()
     ---@type table<string, boolean>
@@ -52,6 +53,8 @@ local function openUnlocks()
     end
     return set
 end
+
+lib._OpenUnlocks = openUnlocks
 
 ---@return string
 local function resultOf()
@@ -76,6 +79,9 @@ end)
 
 ---@param phase string
 function module:PW_PhaseChanged(phase)
+    -- The summary's unlocks count from the start of the match (before any gain).
+    local localState = rawget(lib, "_Local") --[[@as PW.ProgressionLocal?]]
+    if phase == "PREMATCH" and localState ~= nil then localState.unlocksBefore = openUnlocks() end
     lib._PacingPhase(recorder, { phase = phase, map = game.GetMap(), level = levelNow(), unlocked = openUnlocks })
 end
 

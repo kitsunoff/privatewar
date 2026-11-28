@@ -9,6 +9,7 @@
 --   unlockall, levelcap, weaponlevelcap, matchxp, weaponmatchxp, xpscale, autounlock; the legacy curve xpbase, xpexp,
 --   weaponxpbase, weaponxpexp (the level floor of old saves only).
 -- Client setting: pacinglog (opt-in local pacing log, sh_pacing.lua). The pacing simulation is sh_simulate*.lua.
+-- Rested XP (06 d.10): sh_rested.lua; the pool lives in the client file and doubles account XP on the server.
 -- To the owner (HUD): NW2 Int on the player, "pw_level", "pw_xpin" (XP into the level) and "pw_xpneed" (XP for the
 -- next level, 0 at the cap). The storage messages (pw_progression_*) are listed in sv_storage.lua.
 --
@@ -60,6 +61,7 @@ PW.Unlocks = unlocks
 if SERVER then
     AddCSLuaFile("privatewar/modules/progression/cl_entitlements.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_curves.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_rested.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_unlock_spec.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_entitlements.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_unlocks.lua")
@@ -72,6 +74,7 @@ if SERVER then
     AddCSLuaFile("privatewar/modules/progression/cl_pacing.lua")
 end
 include("privatewar/modules/progression/sh_curves.lua")
+include("privatewar/modules/progression/sh_rested.lua")
 include("privatewar/modules/progression/sh_wallet.lua")
 include("privatewar/modules/progression/sh_unlock_spec.lua")
 include("privatewar/modules/progression/sh_unlocks.lua")
