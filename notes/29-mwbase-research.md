@@ -410,6 +410,33 @@ edicts, `math.randomseed`.
    on the Steam Deck (`scripts/check/test.sh` delegates to `scripts/deck/test.sh`), and a dedicated-server runner
    would also hit the `mgbase_tacsprint` server read (§3).
 
+## 10. Installed version check (2026-11-28, T-3.8 step 0)
+
+Read on the Steam Deck through the dev bridge (`lua` prints of the live game and `file.Read` of the mounted Lua), with
+MW Base and its packs mounted. Evidence label: **[deck]**. Line numbers are those of the installed files.
+
+| Item | Found | Against sections 1 to 6 |
+| --- | --- | --- |
+| Installed content | `MW_ATTS` holds 1460 attachments; 56 classes based on `mg_base`: `Assault Rifles` 14, `Submachine Guns` 10, `Pistols` 7, `Shotguns` 6, `Marksman Rifles` 6, `Lightmachine Guns` 8, `Sniper Rifles` 4, `Specials` 1 (`mg_dblmg`, "Minigun") | every optional pack of section 1.1 is installed too; `Specials` is a `SubCategory` the change record's table does not list |
+| ConVars of section 4 used by the integration | `mgbase_sv_customization` (1), `mgbase_sv_customization_limit` (0), `mgbase_fx_blur` (0), `mgbase_fx_debris` (1), `mgbase_sv_full_penetration` (0), `mgbase_debug_range` (0), `mgbase_debug_reverb` (0), `mgbase_debug_projectiles` (0), `mgbase_hud_firemode` (1), `mgbase_hud_controls` (1), `mgbase_hud_xhair` (1), `mgbase_precacheatts` (0), `mgbase_sv_recoil` (1), `mgbase_sv_aimassist` (1), `mgbase_tacsprint` (1) exist with these defaults; the `mgbase_sv_*` and `mgbase_debug_*` ones are replicated | matches |
+| `OnBuildCustomizedGun` | `hook.Call("OnBuildCustomizedGun", nil, self)` at the end of `BuildCustomizedGun` (`sh_customization.lua:508`), after the firemode is applied; no listener before the integration | matches |
+| `BuildCustomizedGun` reset | `DeepObjectCopy(weapons.Get(class), self)` first (`:235`), `Customization` and `Animations` copied from the stored class (`:256-257`), disallowed attachments reverted to index 1 (`:294-298`) | matches; a field the class leaves `nil` is not copied back, so a per-weapon cut of such a field (`HandleEjection`, often `Bullet.Ricochet`) is undone by the integration itself |
+| `CreateAttachmentEntity` | `shared.lua:337`; scans `Customization` with `pairs`, first match wins | matches |
+| `mg_attachment` | the server `Initialize` removes other attachment entities of the slot and calls `weapon:Attach(slot, index)`; each client retries with a 0 s timer | matches |
+| `CreateAndResumeReverbJob`, `FireTracer` | `mw_reverb.lua:176` (resumes the coroutine from `SWEP:Think`, `sh_think.lua:58`), `sh_primaryattack_behaviour.lua:557` (reliable `mgbase_fire_tracer` with `SendOmit(owner)` from the bullet callback) | matches |
+| `HandleEjection` lookup | `mg_viewmodel` client `FireAnimationEvent` returns `weapon:HandleEjection(name)` when the weapon defines one, else the viewmodel's own (`cl_events.lua:281-285`); no installed weapon defines one | matches |
+| `Bullet.Ricochet`, `Bullet.Penetration` | `tbl.Ricochet` read per world hit (`:196`); `Penetration.MaxCount` copied into the networked penetration count on every shot (`:359`, `:521`); the CR-56 AMAX (`mg_galima`) has `Penetration.MaxCount` 4 and no `Ricochet` field | matches |
+| Flags | `Reloading`, `Aiming`, `Lowered`, `Rechambered`, `Meleeing` are task flags | matches |
+| `GetMaxClip1WithChamber`, `ApplyFiremode`, `TrySetTask` | `sh_reload_behaviour.lua:3`; `sh_firemode_behaviour.lua:11` (rebuilds under `IsFirstTimePredicted`); `sh_tasks.lua:29` (by task name) | matches; `GetFiremode` is a networked accessor that exists only on an instance |
+| Blocker rules | `GetBlockerAttachment` refuses an attachment through the `ExcludedAttachments` or `ExcludedCategories` of an attachment in use (17 and 27 registered attachments use them) or its own `ExcludedByAttachments` or `ExcludedByCategories` | section 2.3 names only the `ExcludedBy*` side; the tests use all four rules |
+| Lock paths | the `Customize` task's `CanBeSet` needs `mgbase_sv_customization`; the `mgbase_customize_att` receiver returns at its ConVar check (`init.lua:51`) | matches |
+| Melee reach | the melee task reads `Range` and `Size` from the weapon's `Melee` animation table (`task_melee.lua:21-22`; `mg_galima`: 40 and 15); there is no `SWEP.Melee` table | the change record's `Melee.Range` / `Melee.Size` are read from that animation table |
+| `Projectile.Speed` | HU per second (`mg_sniper_bullet` moves `Speed * FrameTime()` per Think; `mg_arrow` sets `Forward * Speed` as velocity) | matches the `PW.FireInfo` unit |
+| `Projectile.Gravity` | not HU/s²: `mg_sniper_bullet` adds it to an accumulated drop speed on every Think (per tick), `mg_arrow` uses it as a pitch step clamped to ±90 | differs from the `PW.FireInfo` unit; the adapter passes the raw value as the change record says, and no consumer in the tree reads `projectileGravity` (bots aim with `projectileSpeed` only) |
+
+Consequences for the integration: `Specials` gets no category (`kind = "gun"`, `slot = 1`), the bot melee reach uses the
+`Melee` animation's `Range` and `Size`, and the tests find a blocked attachment pair at run time.
+
 ## Sources
 
 - Steam Web API, `GetPublishedFileDetails` for the IDs in §1.1 (queried 2026-11-21).
