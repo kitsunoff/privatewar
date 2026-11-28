@@ -139,6 +139,7 @@ mandatory case changed.
 | Attack site | `bots_snd_site_choice.lua` | Uniform `PickAttackSite`, plant objective from `state.attackSite`, re-pick on a new carrier, no `attackSite` in snapshots |
 | Defender split | `bots_snd_defender_split.lua` | One defender bot per site for teams of 2 to 5, determinism, eligibility, information safety, once per round |
 | Route variety | `bots_route_variety.lua` | `Hash01`, `round_noise`, portal points, via lanes, and the real-navmesh A* measurement |
+| Carrier lane | `bots_snd_carrier_lane.lua` | One plant lane per bot, round and site: an interrupted visit resumes it, a finished via leg goes straight to the site, a new round or re-picked site draws again, no site re-pick for the same carrier |
 | Corner checks | `bots_corner_check.lua` | `corner_check` in every tier (T-5.12), watch points, pre-aim, glances, walking view, S&D walk rule |
 
 ## Progression rebalance and score events (2026-11-28)

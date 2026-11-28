@@ -6,6 +6,7 @@
 --     than maxDetour x the direct distance is dropped. Nothing for a short trip.
 --   PickVia: one candidate or the direct path, by the route seed of the round and the bot id (deterministic).
 --   LaneStep: the via point while its leg is running; done once the bot is near it, the leg ended, or the time ran out.
+--   LaneKey, RememberLane: the lane is drawn once per bot, round and objective, not once per objective visit.
 
 local lib = PW.BotObjectives --[[@as PW.BotObjectivesLib]]
 
@@ -52,4 +53,24 @@ function lib.LaneStep(lane, pos, status, now)
         return nil
     end
     return via
+end
+
+-- One lane per bot, round and objective (S&D playtest 2026-11-28): a lane drawn per objective visit, from the bot's
+-- position at that moment, sent the carrier toward a new lateral point after every interruption (fight, cover,
+-- reload), also after it had walked its via leg, so it veered away from the site and wandered. A new visit reuses
+-- the remembered lane; a finished lane stays finished. The key changes with the round seed, the objective id (a
+-- re-picked site) and its revision (a new round), so a new round or site draws again.
+
+lib._Lanes = lib._Lanes or {}
+
+function lib.LaneKey(seed, target)
+    return string.format("%d:%s:%s", seed, tostring(target.id), tostring(target.revision))
+end
+
+function lib.RememberLane(memory, botId, key, make)
+    local entry = memory[botId]
+    if entry ~= nil and entry.key == key then return entry.lane end
+    local lane = make()
+    memory[botId] = { key = key, lane = lane }
+    return lane
 end

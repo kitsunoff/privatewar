@@ -12,6 +12,12 @@ completed verification. Open for the maintainer: the `round_noise` amplitude `PW
 instead of this record's 0.25 (pending maintainer confirmation; 0.25 measured about +48 % mean A* iterations per
 found path on the Deck, above the +30 % budget of decision 4, 0.10 about +24 %; one constant, reversible).
 
+Playtest fix (2026-11-28, branch `fix/snd-carrier-wander`): the carrier headed to plant, then veered away and could
+wander between rooms without planting. The `plant` action drew its via lane once per objective visit from the bot's
+current position, so each interruption (fight, cover, reload, re-rank) started a new lateral detour, also after the
+via leg was done. The lane is now drawn once per bot, round and objective (`PW.BotObjectives.RememberLane`,
+`LaneKey`); suite `bots_snd_carrier_lane.lua`.
+
 Deviations from the step text, as implemented: `CornerPreaim` returns a ground point (the glue adds the eye height);
 `WatchPoints` and `PickGlance` take one input table; the "already seen" cone is a fixed 45 degrees. The defender
 split (step 2e) is `PW.SND.SplitDefenders` / `AssignDefenders` with the server-only field `state.defendSites`.
