@@ -175,10 +175,12 @@ local function layout(view, w, h)
     local xpH = px(260)
     view.xp:SetPos(right.x, right.y)
     view.xp:SetSize(right.w, xpH)
+    ---@type number
     local y = right.y + xpH + gap
     -- A card without room for its header and one row is hidden rather than cut to a stub (1280x800).
     local least = px(56 + 40 + 20)
     for _, card in ipairs({ view.sourcesCard, view.unlocksCard, view.medalsCard }) do
+        ---@type number
         local height = math.min(card:WantedHeight(right.w), math.max(0, right.y + right.h - y))
         card:SetVisible(height >= least)
         card:SetPos(right.x, y)
