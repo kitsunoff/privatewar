@@ -22,8 +22,6 @@ unresolved choices and unimplemented work. [Approved contracts](../docs/api/feat
 human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
-- [Progression rebalance: pacing, attachment spread and long tail](planned/progression-rebalance.md) (decisions
-  recorded 2026-11-28)
 - [Score events: assist and match win](planned/score-assist-matchwin.md) (must land before the pacing baseline)
 
 ## In progress
@@ -37,6 +35,8 @@ human-acceptance evidence; planned status is retained.
 - [Scheduled events (T-11.16)](in-progress/scheduled-events.md): Lua infrastructure/content candidate; game gates pending.
 - [TFA Base integration with attachments (T-3.7)](in-progress/tfa-integration.md): implemented on a branch; human
   checkpoint pending.
+- [Progression rebalance: pacing, attachment spread and long tail](in-progress/progression-rebalance.md): steps 1, 2,
+  3a and 3b implemented on the local integration branch; human checkpoint and mandatory-case rewordings pending.
 - [MW Base integration and Deck performance profile (T-3.8)](in-progress/mwbase-integration.md): implemented on the
   local integration branch; human checkpoint pending.
 

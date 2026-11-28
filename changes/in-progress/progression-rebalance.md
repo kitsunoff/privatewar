@@ -1,6 +1,6 @@
 # Progression rebalance: pacing, attachment spread and long tail
 
-Status: `planned`
+Status: `in-progress`
 
 Recorded: 2026-11-22
 
@@ -17,8 +17,8 @@ simulation. Out of scope (separate records, built on `unlock-entitlements` and `
 challenges, a season pass framework.
 
 The maintainer answered every question on 2026-11-28; the answers are in "Decisions" and are approvals, including
-the rewrite of `design/06-progression.md` (Q13), which is done in the same change set. This record stays `planned`:
-it is tracking, not authorization to implement, access the Deck or publish. Implementation follows "Step plan".
+the rewrite of `design/06-progression.md` (Q13), which is done in the same change set. The record is tracking, not
+authorization to implement, access the Deck or publish. Implementation follows "Step plan".
 
 ## Research
 
@@ -202,7 +202,7 @@ Order approved 2026-11-28; each step is TDD with pure functions in `sh_` files.
 
 1. Pacing log and pure simulation (Q4, Q5). Mandatory cases: the simulation reproduces the current curve numbers in
    "Current state"; the log records match length, XP and unlocks. Before the baseline is trusted, the missing assist
-   and match win score events land ([score-assist-matchwin.md](score-assist-matchwin.md)), because they change the
+   and match win score events land ([score-assist-matchwin.md](../planned/score-assist-matchwin.md)), because they change the
    average XP per match.
 2. Cross-slot attachment spread (Q14 to Q18, Q20). Mandatory cases: one option per level across slots; starter at
    weapon level 1 or 2; no level receives more than the configured number of options; unranked options are spread;
@@ -212,10 +212,43 @@ Order approved 2026-11-28; each step is TDD with pure functions in `sh_` files.
    while the core grows; the per-category K = 5 rule; tail milestones through `PW.Unlocks.Grant` or the
    entitlements API; rested XP accrual, cap and doubling; the summary text has no near-miss wording.
 
-Implementation status: step 1 is implemented on branch `feat/progression-pacing-log` (not merged): the local pacing
-log, the pure simulation of the current and the rebalance model, and the dev command `pw_progression_simulate`
-([API](../../docs/api/progression.md#pacing-log-and-simulation-rebalance-step-1)). Runtime curves, caps, autounlock
-placement and XP amounts are unchanged. Steps 2 and 3 are not started.
+Implementation status (2026-11-28): steps 1, 2, 3a and 3b are implemented on the local integration branch
+`integration/overnight-2026-11-28`; the Steam Deck human checkpoint and the maintainer's acceptance are pending, so this is
+not a completed verification.
+
+- Step 1: the local pacing log, the pure simulation of the current and the rebalance model, and the dev command
+  `pw_progression_simulate` ([API](../../docs/api/progression.md#pacing-log-and-simulation-rebalance-step-1)).
+- Step 2: cross-slot attachment spread (Q14 to Q18, Q20), cache version 3.
+- Step 3a: core and tail curves, per-weapon caps, save floors (levels never lowered), K = 5 core selection, core-relative
+  level calling cards, and the cap settings `levelcap` and `weaponlevelcap` that replaced `maxlevel` and
+  `maxweaponlevel` (archived ConVars would have clamped the new caps on an updated install).
+- Step 3b: rested XP, the end-of-match summary by source, and its postmatch screen.
+- The calling card in the scoreboard and the lobby (part of step 3, Q27) is recorded in
+  [calling-card-scoreboard-lobby.md](calling-card-scoreboard-lobby.md).
+- Contracts: [docs/api/progression.md](../../docs/api/progression.md) ("Automatic unlock levels", "Curves", "Rested XP",
+  "Storage and deltas", "Match summary").
+
+Interpretations awaiting maintainer confirmation: weapon XP and claimed reward XP are not doubled by rested XP (the
+pool is measured in account match-equivalents); the weapon cap bound is `weaponlevelcap` (40) with 10 as the lower
+bound.
+
+### Mandatory-case rewordings awaiting maintainer approval
+
+The agents did not change the wording of any `TASKS.md` mandatory test case. They kept the old per-slot helper and the
+legacy curve helpers so that the existing cases stay green, and propose these rewordings for the maintainer to approve:
+
+- T-4.9 (XP curve values at levels 1, 10, 55; `unlockall`): the values at levels 10 and 55 no longer describe the
+  runtime curve (account levels count to 500 with a core and a tail, weapon caps follow the option count). Proposal:
+  state the checks against the core and tail curves (level 1, a core level, the core end, the tail, the cap) and keep the
+  legacy values as the migration-floor check.
+- T-11.7 (stat-based unlock levels: weapons over 1..55, attachments over 1..30 within a slot, an option without stats
+  gets the middle level of its slot): the runtime placement is now cross-slot with the starter at weapon level 2,
+  front-loaded levels, options without stats spread between ranked ones, K = 5 per category in the core, the rest in
+  the tail. Proposal: reword to these rules; the old per-slot cases remain valid only for the fallback without a
+  placement plan.
+
+Until the maintainer approves them, the old wording stays authoritative in `TASKS.md` and the old cases keep passing
+through the legacy paths.
 
 ## Human checkpoints (to be filled when implementation starts)
 

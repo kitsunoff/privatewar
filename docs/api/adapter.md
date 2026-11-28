@@ -260,7 +260,7 @@ integration module still registers its own curation with `soft` registrations.
 ### Option stats (optional; T-11.7)
 
 Added on 2026-11-07 for the stat-based unlock levels (`06-progression.md` d.2 revision; `progression.md`, "Automatic
-unlock levels"). Both have no default: an adapter without them gives every option the middle level of its slot, and
+unlock levels"). Both have no default: an adapter without them opens the options one per level across slots without stat ranking, and
 its cache key covers only the weapon set.
 
 | Method | Realm | Contract |
