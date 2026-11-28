@@ -96,3 +96,58 @@ function lib.LadderView(pos, target)
     local yaw = math.deg(math.atan2(dir.y, dir.x))
     return Angle(dir.z >= 0 and -ladderPitch or ladderPitch, yaw, 0)
 end
+
+-- Portal offsets (changes/planned/snd-bot-behaviour.md step 3b): a path enters each area at a point along the edge
+-- it shares with the previous area, chosen per bot and per round, instead of the closest point to the previous centre.
+
+local edgeTolerance, dropHeight = 8, 20
+
+---The overlap of [a1, a2] and [b1, b2]; nil when it is empty.
+---@param a1 number
+---@param a2 number
+---@param b1 number
+---@param b2 number
+---@return number?, number?
+local function overlap(a1, a2, b1, b2)
+    local lo, hi = math.max(a1, b1), math.min(a2, b2)
+    if hi <= lo then return nil, nil end
+    return lo, hi
+end
+
+---The coordinate of the touching sides of a and b along axis, nil when they do not touch there.
+---@param a PW.BotAreaExtent
+---@param b PW.BotAreaExtent
+---@param axis "x"|"y"
+---@return number?
+local function touching(a, b, axis)
+    if math.abs(a.hi[axis] - b.lo[axis]) <= edgeTolerance then return (a.hi[axis] + b.lo[axis]) / 2 end
+    if math.abs(b.hi[axis] - a.lo[axis]) <= edgeTolerance then return (b.hi[axis] + a.lo[axis]) / 2 end
+    return nil
+end
+
+function lib.SharedEdge(a, b)
+    local gap = math.max(a.lo.z, b.lo.z) - math.min(a.hi.z, b.hi.z)
+    if gap > dropHeight then return nil end
+    local z = (a.lo.z + a.hi.z + b.lo.z + b.hi.z) / 4
+    local atX = touching(a, b, "x")
+    local lo, hi = overlap(a.lo.y, a.hi.y, b.lo.y, b.hi.y)
+    if atX ~= nil and lo ~= nil and hi ~= nil then return { from = Vector(atX, lo, z), to = Vector(atX, hi, z) } end
+    local atY = touching(a, b, "y")
+    lo, hi = overlap(a.lo.x, a.hi.x, b.lo.x, b.hi.x)
+    if atY ~= nil and lo ~= nil and hi ~= nil then return { from = Vector(lo, atY, z), to = Vector(hi, atY, z) } end
+    return nil
+end
+
+function lib.PortalPoint(from, to, t, margin)
+    local edge = to - from
+    local length = edge:Length()
+    if length <= 0 then return Vector(from.x, from.y, from.z) end
+    local m = math.min(margin or 16, length / 2)
+    local along = math.Clamp(math.Clamp(t, 0, 1) * length, m, length - m)
+    return from + edge * (along / length)
+end
+
+function lib.PortalT(seed, botId, areaId)
+    local nav = PW.BotNav
+    return 0.2 + 0.6 * nav.Hash01(nav.SubSeed(seed, botId), areaId)
+end
