@@ -522,6 +522,11 @@ Spawn-only `Give` and delayed base-default-ammo suppression remain unchanged.
   unrelated held gun is never substituted for world/projectile/streak damage. The active
   weapon fallback is allowed only when the inflictor is the player and the damage is a
   direct weapon hit, not an autonomous or delayed nonweapon effect.
+- `PW.WeaponAmmo.DamageWeapon(owner, dmg, { projectiles = true })` (Scavenger only,
+  `design/05-loadout.md` d.16, 2026-11-28): `DMG_SNIPER` also counts as direct damage, and a
+  projectile inflictor owned by `owner` credits the gun stored in its `Weapon` field when that
+  gun is owned, active and not a grenade. Without the option the behaviour above is unchanged.
+  Test seam: `_DamageSource` in `sh_resupply.lua`.
 - `PW.Streaks.IsDamage()` exposes only whether execution is inside the authoritative
   `StreakDamage` callback. Provenance rejects that origin before attributing a weapon;
   score events and player XP still occur normally, without unrelated held-weapon XP.

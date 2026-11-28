@@ -1038,7 +1038,7 @@ support deployment/receipts remain T-11.18-owned. The frozen twelve-perk balance
 | Fleet Foot | `perk_player_effects.lua`: both "Fleet Foot:" cases, including 400 HP/1.15 role composition and no refresh heal/compounding |
 | Quick Draw / Sightline | `perk_candidates.lua`: "Stats:" composition; `perk_support_ui.lua`: "Support:" adapter UI |
 | Recoil Control | stats composition; `perk_support_ui.lua`: "Recoil fairness:"; mounted ARC9 recoil/input agreement remains required |
-| Scavenger | all `ammo_resupply.lua`, `kill_weapon_provenance.lua`; `perk_rewards.lua`: both "Scavenger:" cases |
+| Scavenger | all `ammo_resupply.lua`, `kill_weapon_provenance.lua`, `scavenger_bases.lua`, `scavenger_projectiles.lua`; `perk_rewards.lua`: both "Scavenger:" cases |
 | Quiet Steps | `perk_knowledge.lua`: both "Quiet steps:" cases; lifecycle disable/revoke and accurate support description |
 | Ghost | `perk_knowledge.lua`: both "Ghost:" disclosure/CUAV cases; lifecycle revoke |
 | Retaliation | knowledge eligibility and both reward event cases; ordinary Reveal filtering |
