@@ -1,8 +1,27 @@
 # Objective modes and spawns on Counter-Strike: Source maps
 
-Status: `planned`
+Status: `in-progress`
 
 Recorded: 2026-11-28
+
+## Authored map data (2026-11-29)
+
+The maintainer chose the route without a design change: authored, static map files measured in game by an agent
+(`design/03-mapdata.md` d.2 to d.4, the same kind as `maps/gm_construct.lua`). Branch `feat/css-map-data` adds
+`lua/privatewar/maps/<map>.lua` for the 18 CS:S maps and the GLuaTest suite `maps_css_data.lua`; no runtime code,
+`design/` or `docs/api/` change. Method, cover and dead-end thresholds and the per-map table:
+[notes/39 section 12](../../notes/39-css-map-objectives.md#12-authored-map-data-from-the-measurements-2026-11-29).
+
+- Domination on 18 of 18 maps; Hardpoint on 15 (not on de_inferno, de_tides, cs_militia); S&D on all 12 `de_` maps
+  with the real bomb sites and Counter-Strike labels, and as beta on 5 `cs_` maps (not on cs_militia).
+- Respawn points for TDM/FFA/KC are **not** written: the map schema has no respawn pool that stays out of the first
+  spawn (notes/39 section 12.5). Needs a maintainer decision.
+- Evidence (2026-11-29): in-game validators, `PW.Map.ModeFits` and the world checks per map on the Deck after
+  deployment; `make check` green; full Deck `make test`: 2680 passed, 1 failed (the known `bots.tickbudget`
+  baseline case), 1 skipped, including all `maps_css_data.lua` cases. Human checkpoint pending.
+- The generated-layout proposal below (R1 to R7) is unchanged and still awaits approval.
+
+## Original proposal (2026-11-28)
 
 Draft for the maintainer's review. Nothing here is approved or authorized: it proposes design revisions that need
 explicit approval before any implementation, and it does not grant device or publication permissions.

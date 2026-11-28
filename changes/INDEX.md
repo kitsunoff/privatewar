@@ -22,11 +22,12 @@ unresolved choices and unimplemented work. [Approved contracts](../docs/api/feat
 human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
-- [Objective modes and spawns on Counter-Strike: Source maps](planned/css-map-objectives.md): draft research
-  proposal; design revisions await the maintainer's approval.
 
 ## In progress
 
+- [Objective modes and spawns on Counter-Strike: Source maps](in-progress/css-map-objectives.md): authored map data
+  for 18 CS:S maps on a branch; respawn pool decision, game test run and human checkpoint pending; generated-layout
+  revisions still await approval.
 - [Weekly challenges](in-progress/weekly-challenges.md): core feature and PLAY preview locally integrated;
   guarded dev commands, API documentation, and manual acceptance remain open.
 - [Automatic Search and Destroy support for `de_` maps](in-progress/snd-de-autodetect.md): runtime merged into
