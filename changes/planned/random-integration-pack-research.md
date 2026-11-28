@@ -12,13 +12,16 @@ or milsim style.
 ## Scope of the research
 
 1. Categories: maps (objective modes and team deathmatch), player models usable as operators, weapon skins or
-   camos, props or decals for map dressing, sounds, and ready-made playlists built from the found maps.
+   camos, props or decals for map dressing, and sounds. Ready-made Workshop playlists are out of scope.
 2. Style filter: vanilla-like (HL2 / Source look) or milsim; no meme, anime or off-theme content.
 3. Per candidate record: Workshop ID and link, author, size, last update, rating and subscriber count, licence or
    redistribution terms stated by the author, Steam Deck performance risk (map size, entity count, texture budget),
    and the integration work needed in Private War (map data for objective modes and spawns, operator registration,
    playlist entry).
-4. Output: a research note in `notes/` (research, not a decision) and a ranked shortlist for the maintainer.
+4. Playlists: compose our own Private War playlists from the shortlisted maps (and maps already supported) that
+   share the pack's vibe; propose them with the shortlist (clarified by the maintainer 2026-11-29).
+5. Output: a research note in `notes/` (research, not a decision), a ranked shortlist and the proposed playlists
+   for the maintainer.
 
 ## Constraints
 
