@@ -545,7 +545,7 @@ One data file per tier in `lua/privatewar/bot_difficulties/` (`recruit`, `regula
 
 - Kind: `KIND.Folder = "bot_difficulties"`, `KIND.Global = "DIFFICULTY"`, `KIND.Subscribe = "never"`,
   `KIND.Required = { Name = "string" }`. Per-entry ConVar `pw_difficulty_<id>_enabled`.
-- Fields: 25 per tier besides `Name` and `Description`, all numbers except `headshot_allowed` (`"no"`, `"rifles"`,
+- Fields: 27 per tier besides `Name` and `Description`, all numbers except `headshot_allowed` (`"no"`, `"rifles"`,
   `"yes"`). Every field is read by a module that declared it with `PW.BotProfiles.Reads`; a field nobody reads, or a
   declared field a file lacks, fails the T-5.12 test.
 
@@ -556,6 +556,23 @@ One data file per tier in `lua/privatewar/bot_difficulties/` (`recruit`, `regula
 | `bots_brain` | `decision_screen`, `commitment_bonus` |
 | `bots_objectives` | `teamwork` (how likely a bot follows an order; scales the weight of `objective` with an order) |
 | `bots_tactics` | `strafe_chance`, `slide_chance` (T-11.6; 07 d.15: 0 / 0.2 / 0.4 / 0.6) |
+| `bots_goal` | `corner_check` (approved 2026-11-28; contract below; consumer id `"goal"`; added by the bots lane, tests first) |
+
+`corner_check` (approved design change, 2026-11-28; `07 d.6`, `07 d.15`, record `changes/planned/snd-bot-behaviour.md`
+step 4d). Not implemented yet: until the bots lane lands it, a tier has 26 fields (the earlier count of 25 in this section was stale).
+
+- Type and range: number in `0..1`, present in every tier file; default (when a board has no difficulty copy) is the
+  `regular` value 0.4.
+- Meaning: how often a walking bot looks into openings and angles near its path (side doorways, hiding spots, the
+  point past an upcoming corner, `notes/38` step 4) instead of straight ahead. `0` means the bot never glances and
+  never pre-aims a corner; above `0`, the pause between new glances is `glanceEvery = 8 - 6 * corner_check`
+  seconds (6.5 s at 0.25, 2 s at 1) and a corner pre-aim happens with probability `corner_check` when a turn of more
+  than 45 degrees is within 250 units. A bot that is sprinting, or has an aim target, never glances.
+- Values (initial tunable values, tuned in game without code changes): recruit 0.1, regular 0.4, hardened 0.7,
+  veteran 0.9; non-decreasing from recruit to veteran like `strafe_chance`.
+- Reader: `bots_goal` through `PW.BotProfiles.Reads("difficulty", "goal", { "corner_check" })`, so the `T-5.12`
+  audit fails when the field is unread or missing from a tier file. `"goal"` joins the consumer ids of
+  `PW.BotProfiles.Reads`.
 
 - Values: the table of the local manual checklist (not published) section 7, items 18, 21 and 29. They are starting points, tuned in game
   without code changes. Fairness (`07 d.2`): difficulty changes only human parameters; a dynamic adjustment may only
@@ -574,7 +591,7 @@ that they can declare their reads at load time). Pure glue around the two data k
 
 | Function | Contract |
 | --- | --- |
-| `PW.BotProfiles.Reads(kind, consumer, fields)` | A consumer declares the fields it reads: `kind` is `"difficulty"` or `"personality"`, `consumer` an id (`"aim"`, `"perception"`, `"brain"`, `"objectives"`, `"tactics"`), `fields` a list of data field names. Called at load time; a second call by the same consumer replaces the first. The declarations survive a reload |
+| `PW.BotProfiles.Reads(kind, consumer, fields)` | A consumer declares the fields it reads: `kind` is `"difficulty"` or `"personality"`, `consumer` an id (`"aim"`, `"perception"`, `"brain"`, `"objectives"`, `"tactics"`, and `"goal"` once `corner_check` lands), `fields` a list of data field names. Called at load time; a second call by the same consumer replaces the first. The declarations survive a reload |
 | `PW.BotProfiles.Pick(fields, difficulty?, tier?) -> table` | The values of the listed fields: from `difficulty` (a board's difficulty copy) when it has a field of the same type, else from the tier `tier` (`PW.BotProfiles.Tier`, the `regular` tier for `nil` or an unknown id). Consumers read their data only through it |
 | `PW.BotProfiles.Audit(kind, entities) -> string[]` | The problems of a set of files against the declared reads: `<id>.<field> is read by nobody` and `<id> lacks <field> (read by <consumers>)`; empty when they agree. The T-5.12 test calls it |
 | `PW.BotProfiles.Readers(kind)`, `Fields(entity)`, `Entities(kind)`, `Tier(id)`, `TierExists(id)` | Declared field to its consumers; the sorted data fields of an entity (without `ClassName`, `BaseClass`, `Base`, `Abstract`, `Name`, `Description`, functions and `_` names); the enabled entities of a kind; the tier entity |
