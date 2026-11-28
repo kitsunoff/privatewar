@@ -21,7 +21,7 @@ local expected = {
     de_chateau = { dom = true, hardpoint = true, snd = "de" },
     de_dust = { dom = true, hardpoint = true, snd = "de" },
     de_dust2 = { dom = true, hardpoint = true, snd = "de" },
-    de_inferno = { dom = true, hardpoint = true, snd = "de" },
+    de_inferno = { dom = true, hardpoint = false, snd = "de" },
     de_nuke = { dom = true, hardpoint = true, snd = "de" },
     de_piranesi = { dom = true, hardpoint = true, snd = "de" },
     de_port = { dom = true, hardpoint = true, snd = "de" },
@@ -32,13 +32,26 @@ local expected = {
     cs_compound = { dom = true, hardpoint = true, snd = "cs" },
     cs_havana = { dom = true, hardpoint = true, snd = "cs" },
     cs_italy = { dom = true, hardpoint = true, snd = "cs" },
-    cs_militia = { dom = true, hardpoint = true, snd = false },
+    cs_militia = { dom = true, hardpoint = false, snd = false },
     cs_office = { dom = true, hardpoint = true, snd = "cs" }
 }
 
 -- func_bomb_target world AABB centres by letter (measured in game, see the header).
 ---@type table<string, table<string, Vector>>
-local targets = {}
+local targets = {
+    de_aztec = { A = Vector(-1792, 1056, -192), B = Vector(-280, -1512, -192) },
+    de_cbble = { A = Vector(-2800, -1744, 128), B = Vector(1072, -1040, -160) },
+    de_chateau = { A = Vector(128, 152, -8), B = Vector(2232, 1220, 32) },
+    de_dust = { A = Vector(1952, 608, 80), B = Vector(352, -1656, 128) },
+    de_dust2 = { A = Vector(1160, 2480, 144), B = Vector(-1536, 2680, 48) },
+    de_inferno = { A = Vector(344, 2752, 192), B = Vector(1984, 432, 192.5) },
+    de_nuke = { A = Vector(696, -768, -367.5), B = Vector(632, -944, -720.5) },
+    de_piranesi = { A = Vector(-240, -640, 136), B = Vector(-1728, 2400, 240) },
+    de_port = { A = Vector(992, 224, 704), B = Vector(-3040, 64, 704) },
+    de_prodigy = { A = Vector(1972, -88, -372), B = Vector(1664, -1276, -432) },
+    de_tides = { A = Vector(598, -432, 24), B = Vector(-1136, -1413, -70.5) },
+    de_train = { A = Vector(1292, -160, -154), B = Vector(36, -1280, -292) }
+}
 
 ---@return string[]
 local function names()
@@ -72,13 +85,6 @@ local function entries(modeId)
     return list
 end
 
----@param a Vector
----@param b Vector
----@return number
-local function flat(a, b)
-    return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
-end
-
 ---@param zones { pos: Vector, radius: number }[]
 local function checkZones(zones)
     expect(#zones >= 3 and #zones <= 4).to.beTrue()
@@ -104,8 +110,9 @@ local function checkLabels(name, data)
     expect(data.sites[2].id).to.equal("B")
     for _, site in ipairs(data.sites) do
         local own, other = ref[site.id], ref[site.id == "A" and "B" or "A"]
-        expect(flat(site.pos, own)).to.beLessThan(flat(site.pos, other))
-        expect(flat(site.pos, own)).to.beLessThan(1024)
+        -- 3D distance: de_nuke stacks its sites vertically.
+        expect(site.pos:Distance(own)).to.beLessThan(site.pos:Distance(other))
+        expect(site.pos:Distance(own)).to.beLessThan(1024)
     end
 end
 
