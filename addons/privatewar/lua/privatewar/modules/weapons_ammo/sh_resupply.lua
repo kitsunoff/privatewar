@@ -41,5 +41,8 @@ end
 function lib._DamageSource(facts)
     if facts.weapon and facts.owned then return "weapon", facts.direct == true and not facts.grenade end
     if facts.playerInflictor and facts.active and facts.direct then return "active", true end
+    if facts.projectile and facts.firingOwned and facts.firingActive and not facts.firingGrenade then
+        return "projectile", facts.direct == true
+    end
     return nil, false
 end
