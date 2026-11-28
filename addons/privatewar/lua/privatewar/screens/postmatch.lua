@@ -23,8 +23,7 @@ SCREEN.Hints = {
 ---@field board PWMatchBoard
 ---@field xp Panel
 ---@field sourcesCard PWInfoCard
----@field unlocksCard PWInfoCard
----@field weaponsCard PWInfoCard
+---@field unlocksCard PWInfoCard weapon levels gained, unlocks opened, then the next unlocks
 ---@field medalsCard PWInfoCard
 ---@field started number RealTime when the bar animation started
 ---@field xpText string
@@ -152,8 +151,11 @@ local function fill(view)
     view.started, view.shownLevel, view.levelText = RealTime(), -1, ""
     view.earnedText = data.earned ~= nil and "+" .. kit().Postmatch.Number(data.earned) or nil
     fillCard(view.sourcesCard, "XP earned", data.xpLines or {}, "No XP this match.")
-    fillCard(view.unlocksCard, "Unlocks", data.unlockLines or {}, kit().Postmatch.EmptyUnlocks)
-    fillCard(view.weaponsCard, "Weapon levels", data.weapons, "No weapon levelled up this match.")
+    ---@type { name: string, text: string }[]
+    local progressRows = {}
+    for _, entry in ipairs(data.weapons) do progressRows[#progressRows + 1] = entry end
+    for _, entry in ipairs(data.unlockLines or {}) do progressRows[#progressRows + 1] = entry end
+    fillCard(view.unlocksCard, "Levels and unlocks", progressRows, kit().Postmatch.EmptyUnlocks)
     fillCard(view.medalsCard, "Medals", data.medals, "No medals this match.")
 end
 
@@ -174,8 +176,11 @@ local function layout(view, w, h)
     view.xp:SetPos(right.x, right.y)
     view.xp:SetSize(right.w, xpH)
     local y = right.y + xpH + gap
-    for _, card in ipairs({ view.sourcesCard, view.unlocksCard, view.weaponsCard, view.medalsCard }) do
+    -- A card without room for its header and one row is hidden rather than cut to a stub (1280x800).
+    local least = px(56 + 40 + 20)
+    for _, card in ipairs({ view.sourcesCard, view.unlocksCard, view.medalsCard }) do
         local height = math.min(card:WantedHeight(right.w), math.max(0, right.y + right.h - y))
+        card:SetVisible(height >= least)
         card:SetPos(right.x, y)
         card:SetSize(right.w, height)
         y = y + height + gap
@@ -228,7 +233,6 @@ function SCREEN:Build(ctx)
     view.xp = painted(view, "PWPostmatchXp", paintXp)
     view.sourcesCard = vgui.Create("PWInfoCard", view) --[[@as PWInfoCard]]
     view.unlocksCard = vgui.Create("PWInfoCard", view) --[[@as PWInfoCard]]
-    view.weaponsCard = vgui.Create("PWInfoCard", view) --[[@as PWInfoCard]]
     view.medalsCard = vgui.Create("PWInfoCard", view) --[[@as PWInfoCard]]
     fill(view)
     local hooks = view --[[@as PANEL]]

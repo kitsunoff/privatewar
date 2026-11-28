@@ -113,7 +113,12 @@ local function showLevel(view, lib, catalogue)
         return display(weapon ~= nil and weapon.Name or nil, class)
     end, function(id)
         local event = (catalogue.score_events or {})[id]
-        return display(event ~= nil and event.Name or nil, id)
+        local name = display(event ~= nil and event.Name or nil, id)
+        -- An untranslated "#phrase" comes back as its key: show the id in words instead.
+        if event ~= nil and isstring(event.Name) and "#" .. name == event.Name then
+            name = string.gsub(string.gsub(id, "_", " "), "^%l", string.upper)
+        end
+        return name
     end)
     view.summary:SetTitle("Last match")
     view.summary:SetRows(rows or {})
