@@ -1,5 +1,5 @@
 -- Progression, client (T-4.10; 06-progression.md d.5). The player's progression lives here, in
--- data/privatewar/progression.json ({ v, xp, weapons, batch }, sh_storage.lua). On join the client uploads it
+-- data/privatewar/progression.json ({ v, xp, weapons, floor, batch }, sh_storage.lua). On join the client uploads it
 -- (pw_progression_upload, the top MaxWeapons weapons by XP); the server answers with the levels it computed
 -- (pw_progression_levels, read by the client-side IsUnlocked), sends 10 s deltas (pw_progression_delta: applied with
 -- the pure _ApplyDelta, a duplicate batch is ignored, the file is written after each applied delta) and the match
@@ -22,7 +22,9 @@ include("privatewar/modules/progression/cl_pacing.lua")
 ---@return PW.ProgressionFile
 local function loadFile()
     if localState.file == nil then
-        localState.file = lib._FileFromJson(util.JSONToTable(file.Read(lib.FilePath, "DATA") or "") or {})
+        -- A file without a floor keeps its levels under the host's legacy curve as a floor (sh_storage.lua).
+        local decoded = util.JSONToTable(file.Read(lib.FilePath, "DATA") or "") or {}
+        localState.file = lib._FileFromJson(decoded, lib._LegacyParams(function(id) return PW.Setting(id) end))
     end
     return localState.file --[[@as PW.ProgressionFile]]
 end

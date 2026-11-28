@@ -1,9 +1,11 @@
 -- Progression, the pacing simulation dev command (record changes/planned/progression-rebalance.md step 1). Server.
 --   pw_progression_simulate [xp per match] [weapon xp per match] [weapon class]
 -- prints "after N matches: level, unlocks" for N = 10, 40, 120 and 300 in the current and the rebalance model over
--- the installed content: enabled weapons (category, current unlock level, non-cosmetic options per slot from the
--- adapter, current option levels), perks, streaks and equipment. Privilege pw_progression_debug (default superadmin;
--- the listen host); the server console and the Deck bridge always may. Included by init.lua.
+-- the installed content: the placement input of the last autounlock run (weapons ranked by power score, option counts
+-- per slot, the extras) when there is one, else the enabled weapons (category, current unlock level, non-cosmetic
+-- options per slot from the adapter, current option levels), perks, streaks and equipment. Privilege
+-- pw_progression_debug (default superadmin; the listen host); the server console and the Deck bridge always may.
+-- Included by init.lua.
 
 local lib = PW.Progression --[[@as PW.ProgressionLib]]
 
@@ -59,8 +61,20 @@ local function slotLevels(entity)
     return out
 end
 
+---The placement input of the last autounlock run (the categories ranked by power score, the extras): since step 3
+---of the record the registry holds the rebalance levels, so the current model gets the ranking, not those levels.
+---@return PW.SimContent?
+local function placedContent()
+    local store = rawget(PW, "_AutoUnlock") --[[@as PW.AutoUnlockStore?]]
+    local last = store ~= nil and store.last or nil
+    local result = last ~= nil and last.result or nil
+    return result ~= nil and result.content or nil
+end
+
 ---@return PW.SimContent
 local function installedContent()
+    local placed = placedContent()
+    if placed ~= nil then return placed end
     local registry = PW.Registries.weapons
     local list = registry ~= nil and registry.GetEnabledList() or {}
     ---@type table<string, PW.Entity>

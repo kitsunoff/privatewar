@@ -13,6 +13,7 @@
 ---@field v integer file version (2)
 ---@field xp number total player XP
 ---@field weapons table<string, number> total XP per weapon class
+---@field floor? PW.ProgressionFloor legacy levels of a migrated save; its presence marks the file as migrated
 ---@field batch PW.ProgressionBatch
 
 ---XP earned since the last delta (server).
@@ -94,6 +95,7 @@
 ---@field isMedal fun(eventId: string): boolean whether a score event is a medal (the fallback count)
 ---@field medalsOf fun(ply: Player): table<string, integer>? this match's medals (PW.Medals.Get), nil without it
 ---@field modeOf fun(): string id of the running mode for the summary ("" without one)
+---@field core? fun(): PW.ProgressionCore the core the levels use (tests); nil = the core of this realm
 
 ---@class PW.ProgressionStoreOpts
 ---@field medalsOf? fun(ply: Player): table<string, integer>?
@@ -103,6 +105,7 @@
 ---@field sendSummary? fun(ply: Player, summary: PW.ProgressionSummary)
 ---@field refresh? fun(ply: Player)
 ---@field isMedal? fun(eventId: string): boolean
+---@field core? fun(): PW.ProgressionCore
 
 ---Storage and transfer (T-4.10). Net: pw_progression_upload (client -> server, once per connection),
 ---pw_progression_delta, pw_progression_levels, pw_progression_summary (server -> owner). Client notification
@@ -128,7 +131,13 @@
 ---@field _CheckState fun(raw: any, maxWeapons?: integer): PW.ProgressionState
 ---Internal, pure: adds a delta to a file (a new table); the same file and false for a duplicate batch.
 ---@field _ApplyDelta fun(current: PW.ProgressionFile, delta: PW.ProgressionDelta): PW.ProgressionFile, boolean
----@field _FileFromJson fun(decoded: any): PW.ProgressionFile
+---Internal, pure: the file from decoded JSON; without a stored floor the floor is the legacy levels (legacy curve
+---given or the default one).
+---@field _FileFromJson fun(decoded: any, legacy?: PW.ProgressionLegacyCurve): PW.ProgressionFile
+---Internal, pure: a sane floor (level 1..65535, weapon levels above 1, only classes of weapons when given).
+---@field _CheckFloor fun(raw: any, weapons?: table<string, number>): PW.ProgressionFloor
+---Internal: the parameters of a store (its settings reader and core).
+---@field _StoreParams fun(store: PW.ProgressionStore): PW.ProgressionParams
 ---@field _FileToJson fun(stored: PW.ProgressionFile): table
 ---@field _ViewFromLevels fun(levels: PW.ProgressionLevels, lookup: PW.LoadoutLookup,
 ---owned?: PW.UnlockKeyCheck, granted?: PW.UnlockKeyCheck): PW.ProgressionView

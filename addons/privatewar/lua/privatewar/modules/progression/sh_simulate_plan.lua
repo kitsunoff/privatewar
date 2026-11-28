@@ -2,13 +2,15 @@
 -- (sh_simulate.lua holds the curves). Loaded by shared.lua after sh_simulate.lua.
 --
 -- Rebalance placement (06-progression.md d.2 revision and d.4, 2026-11-28):
---   1. Per category (weakest first): K = perCategory weapons evenly across the ranking (the weakest, the strongest,
---      the rest evenly between) plus the starters form the core; a category with K or fewer weapons is all core.
---      Starters open at level 1, then the weakest core weapons until 1-2 per category are open.
+--   1. Per category (weakest first): K = perCategory weapons form the core. The starters count toward K; the other
+--      places go evenly across the ranking of the remaining weapons (the weakest, the strongest, the rest evenly
+--      between); a category with K or fewer weapons is all core. Starters open at level 1, then the weakest core
+--      weapons until 1-2 per category are open.
 --   2. Extras (perks, streaks, equipment) are always core; an item open now (level <= 1) stays open.
 --   3. The placed core items are interleaved round-robin over the groups (categories by name, then the extra kinds by
 --      name) and spread evenly over levels 2..core with at most perLevel per level; the core length is
---      max(minCoreLevels, 1 + ceil(placed / perLevel)). Tail weapons are interleaved the same way over core+1..500.
+--      max(minCoreLevels, 1 + ceil(placed / perLevel)). Tail weapons are interleaved the same way over
+--      core+1..maxLevel; no level exceeds maxLevel. The runtime placement of autounlock is this function (step 3).
 --   4. Options: the autounlock cross-slot spread itself (PW.AutoUnlock._OptionOrder and _OptionLevels, so the
 --      simulation and the runtime cannot drift): round-robin across slots (option 1 of every slot, then option 2,
 --      ...), one per level from the starter level (2) to fastUntil, then evenly up to the cap; weapon cap = option
@@ -60,15 +62,33 @@ local function interleave(groups)
     return out
 end
 
+function lib._SimCoreSet(list, k)
+    ---@type table<integer, boolean>
+    local core = {}
+    ---@type integer[]
+    local rest = {}
+    local starters = 0
+    for i, weapon in ipairs(list) do
+        if weapon.starter then
+            core[i] = true
+            starters = starters + 1
+        else
+            rest[#rest + 1] = i
+        end
+    end
+    if k - starters > 0 then
+        for _, j in ipairs(lib._SimPickEven(#rest, k - starters)) do core[rest[j]] = true end
+    end
+    return core
+end
+
 ---Core, start-open and tail weapons of one category (rebalance rule 1).
 ---@param list PW.SimWeapon[]
 ---@param model PW.SimModel
 ---@param plan PW.SimPlan
 ---@return PW.SimWeapon[] placed, PW.SimWeapon[] tail
 local function splitCategory(list, model, plan)
-    ---@type table<integer, boolean>
-    local core = {}
-    for _, index in ipairs(lib._SimPickEven(#list, model.perCategory or 5)) do core[index] = true end
+    local core = lib._SimCoreSet(list, model.perCategory or 5)
     local open = lib._SimOpenCount(#list, model)
     for i, weapon in ipairs(list) do
         if weapon.starter then
@@ -118,12 +138,13 @@ local function rebalancePlan(model, content)
     local placed, tail = interleave(coreGroups), interleave(tailGroups)
     local perLevel = math.max(1, model.perLevel or 1)
     local coreLevels = math.max(model.minCoreLevels or 96, 1 + math.ceil(#placed / perLevel))
-    for i, level in ipairs(lib._SimSpreadEven(#placed, 2, coreLevels)) do
-        local item = placed[i]
+    local top = math.max(1, model.maxLevel)
+    for i, spread in ipairs(lib._SimSpreadEven(#placed, 2, coreLevels)) do
+        local item, level = placed[i], math.min(spread, top)
         if item.kind ~= nil then plan.extras[item.kind][item.index] = level else plan.weapons[item.id] = level end
     end
-    for i, level in ipairs(lib._SimSpreadEven(#tail, coreLevels + 1, model.maxLevel)) do
-        plan.weapons[tail[i].id] = level
+    for i, level in ipairs(lib._SimSpreadEven(#tail, coreLevels + 1, math.max(top, coreLevels + 1))) do
+        plan.weapons[tail[i].id] = math.min(level, top)
     end
     plan.coreLevels = coreLevels
     plan.steps = lib._SimAccountSteps(coreLevels, model)

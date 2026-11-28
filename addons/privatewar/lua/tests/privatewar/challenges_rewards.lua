@@ -145,7 +145,7 @@ local function fixture(stub, reward, bonus, economy)
     stub(p, "_RegistryLookup").with(function(kind, itemId)
         if f.granting and f.refusal == "unknown" then return nil end
         if kind == "perks" and (itemId == locked.id or itemId == owned.id) then
-            return { ClassName = itemId, Name = itemId, Unlock = 99 } --[[@as PW.Entity]]
+            return { ClassName = itemId, Name = itemId, Unlock = 999 } --[[@as PW.Entity]] -- above the level cap (500)
         end
         return nil
     end)

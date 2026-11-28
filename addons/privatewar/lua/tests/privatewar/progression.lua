@@ -48,6 +48,16 @@ end
 ---@field published table[]
 ---@field notes table[]
 
+-- Fixture curve of the server cases (core and tail curves since the 2026-11-28 rebalance): 2 000 XP per account
+-- match-equivalent and 500 per weapon match-equivalent over a 2-level core, so level 2 starts at 1 000 XP (0.5 match)
+-- and lasts to 3 999, weapon level 2 starts at 500 XP; the cases keep their XP amounts.
+local fixtureCurve = { ["progression.matchxp"] = 2000, ["progression.weaponmatchxp"] = 500 }
+
+---@return PW.ProgressionCore
+local function fixtureCore()
+    return { coreLevels = 2, caps = {} }
+end
+
 ---@param settings? table<string, any>
 ---@return PW.ProgressionTestRig
 local function rig(settings)
@@ -55,8 +65,11 @@ local function rig(settings)
     local published = {}
     ---@type table[]
     local notes = {}
+    ---@type table<string, any>
+    local values = table.Copy(fixtureCurve)
+    for id, value in pairs(settings or {} --[[@as table<string, any>]]) do values[id] = value end
     local store = lib()._NewStore({
-        read = reader(settings),
+        read = reader(values), core = fixtureCore,
         publish = function(ply, level, into, need) published[#published + 1] = { ply, level, into, need } end,
         notify = function(name, ...) notes[#notes + 1] = { name, ... } end
     })
@@ -105,7 +118,9 @@ return {
         {
             name = "XP curve: XP to next level at levels 1, 10 and 55, and the level cap",
             func = function()
-                local p = lib().Defaults
+                -- The pre-rebalance curve stays as the legacy curve: the level floor of saves migrated from file
+                -- version 2 is computed with it (the curves in force: progression_core_tail.lua).
+                local p = lib().LegacyCurve
                 expect(lib()._XpToNext(1, p.xpBase, p.xpExp)).to.equal(1000)
                 expect(lib()._XpToNext(10, p.xpBase, p.xpExp)).to.equal(math.floor(1000 * 10 ^ 1.2))
                 expect(lib()._XpToNext(10, p.xpBase, p.xpExp)).to.equal(15848)
@@ -119,36 +134,40 @@ return {
         {
             name = "XP curve: level from XP at the boundaries; the maximum level is a full bar",
             func = function()
-                local p = lib().Defaults
-                local level, into, need = lib()._PlayerLevel(p, 0)
+                -- Legacy curve (migration floor); the curves in force round-trip in progression_core_tail.lua.
+                local p = lib().LegacyCurve
+                ---@param xp number
+                ---@return integer, integer, integer
+                local function playerLevel(xp) return lib()._LevelOf(xp, p.xpBase, p.xpExp, p.maxLevel) end
+                local level, into, need = playerLevel(0)
                 expect(level).to.equal(1)
                 expect(into).to.equal(0)
                 expect(need).to.equal(1000)
-                level, into = lib()._PlayerLevel(p, 999)
+                level, into = playerLevel(999)
                 expect(level).to.equal(1)
                 expect(into).to.equal(999)
-                level, into, need = lib()._PlayerLevel(p, 1000)
+                level, into, need = playerLevel(1000)
                 expect(level).to.equal(2)
                 expect(into).to.equal(0)
                 expect(need).to.equal(lib()._XpToNext(2, p.xpBase, p.xpExp))
                 local toTen = lib()._XpForLevel(10, p.xpBase, p.xpExp)
-                expect(lib()._PlayerLevel(p, toTen - 1)).to.equal(9)
-                expect(lib()._PlayerLevel(p, toTen)).to.equal(10)
+                expect(playerLevel(toTen - 1)).to.equal(9)
+                expect(playerLevel(toTen)).to.equal(10)
                 local toMax = lib()._XpForLevel(55, p.xpBase, p.xpExp)
-                expect(lib()._PlayerLevel(p, toMax - 1)).to.equal(54)
-                level, into, need = lib()._PlayerLevel(p, toMax * 3)
+                expect(playerLevel(toMax - 1)).to.equal(54)
+                level, into, need = playerLevel(toMax * 3)
                 expect(level).to.equal(55)
                 expect(need).to.equal(0)
                 expect(lib()._Fraction(into, need)).to.equal(1)
                 expect(lib()._Fraction(250, 1000)).to.equal(0.25)
-                expect(lib()._WeaponLevel(p, 500)).to.equal(2)
+                expect(lib()._LevelOf(500, p.weaponBase, p.weaponExp, p.maxWeaponLevel)).to.equal(2)
             end
         },
         {
             name = "Settings: the coefficients and unlockall come from the reader, the design defaults fill the rest",
             func = function()
                 local d = lib()._Params(reader())
-                expect(d.maxLevel).to.equal(55)
+                expect(d.maxLevel).to.equal(500)
                 expect(d.xpBase).to.equal(1000)
                 expect(d.xpExp).to.equal(1.2)
                 expect(d.weaponBase).to.equal(500)

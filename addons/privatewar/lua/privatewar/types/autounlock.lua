@@ -52,10 +52,19 @@
 ---Options open one per weapon level from optionStart up to this level (front-loading), then sparser up to the cap.
 ---@field optionDense integer
 
+---A weapon level cap, or a function of the option count that gives it (the per-weapon cap of the core and tail model).
+---@alias PW.AutoUnlockCap integer|fun(count: integer): integer
+
 ---Level caps of the spreading.
 ---@class PW.AutoUnlockCaps
 ---@field maxLevel integer player levels 1..maxLevel for weapons
 ---@field maxWeaponLevel integer weapon levels 1..maxWeaponLevel for attachments
+
+---The core and tail placement (progression rebalance step 3): the runtime model of the progression module and the
+---current levels of the perks, streaks and equipment (each above 1 takes a core place; its declared level stays).
+---@class PW.AutoUnlockPlan
+---@field model PW.SimModel
+---@field extras table<string, integer[]>
 
 ---@class PW.AutoUnlockReport
 ---@field weapons integer weapons that got a level
@@ -96,6 +105,9 @@
 ---@field weapons table<string, integer> class -> player level
 ---@field attachments table<string, table<string, integer>> class -> option id -> weapon level
 ---@field report PW.AutoUnlockReport
+---@field caps? table<string, integer> with a plan: class -> weapon level cap
+---@field coreLevels? integer with a plan: the length of the content-driven core
+---@field content? PW.SimContent with a plan: the placement input (categories ranked weakest first, extras)
 
 ---The engine edges of a run; the tests pass fakes.
 ---@class PW.AutoUnlockEnv
@@ -108,6 +120,7 @@
 ---@field clock fun(): number seconds
 ---@field log fun(message: string)
 ---@field starters? fun(): table<string, boolean> classes open at level 1 (the weapons of the preset classes)
+---@field extras? fun(): table<string, integer[]> current levels of the perks, streaks and equipment
 
 ---What a run did.
 ---@class PW.AutoUnlockRun
@@ -148,9 +161,23 @@
 ---option without stats at the middle; kept for the T-11.7 cases until their wording follows the 2026-11-28 revision.
 ---@field _SlotLevels fun(s: PW.AutoUnlockSlot, b: PW.Stats, w: PW.AutoUnlockWeights, n: integer): PW.AutoUnlockSlotRes
 ---Pure: weapon levels (1..cap) of the options of one weapon (the cross-slot spread), and how many had no stats.
----@field _WeaponOptions fun(item: PW.AutoUnlockWeapon, w: PW.AutoUnlockWeights, cap: integer): PW.AutoUnlockOptionRes
----Pure: the whole computation.
----@field _Compute fun(list: PW.AutoUnlockWeapon[], w: PW.AutoUnlockWeights, c: PW.AutoUnlockCaps): PW.AutoUnlockResult
+---The cap may be a function of the option count (the per-weapon cap of the core and tail model).
+---@field _WeaponOptions fun(item: PW.AutoUnlockWeapon, w: PW.AutoUnlockWeights, cap: PW.AutoUnlockCap):
+---PW.AutoUnlockOptionRes
+---Pure: the cross-slot unlock order of one weapon's non-cosmetic options.
+---@field _WeaponOrder fun(item: PW.AutoUnlockWeapon, w: PW.AutoUnlockWeights): PW.AutoUnlockOrderItem[]
+---Pure: the whole computation; with a plan the core and tail placement and per-weapon caps, without one the
+---2026-11-07 spread (kept for the T-11.7 cases).
+---@field _Compute fun(list: PW.AutoUnlockWeapon[], w: PW.AutoUnlockWeights, c: PW.AutoUnlockCaps,
+---plan?: PW.AutoUnlockPlan): PW.AutoUnlockResult
+---Pure: option levels of one weapon (nil without a non-cosmetic option) and the option count; adds to the report.
+---@field _WeaponOptionLevels fun(item: PW.AutoUnlockWeapon, w: PW.AutoUnlockWeights, cap: PW.AutoUnlockCap,
+---report: PW.AutoUnlockReport): table<string, integer>?, integer
+---Pure: the core and tail placement (sh_place.lua): weapon levels, caps, options, core length and placement content.
+---@field _Placed fun(list: PW.AutoUnlockWeapon[], w: PW.AutoUnlockWeights, plan: PW.AutoUnlockPlan):
+---PW.AutoUnlockResult
+---Internal: the current levels (at least 1) of the perks, streaks and equipment with a level path, per kind.
+---@field _ExtraLevels fun(registries: table<string, PW.Registry>): table<string, integer[]>
 ---Pure: a text with sorted keys for any plain value (the input of the cache key).
 ---@field _Canonical fun(value: any): string
 ---Pure: the cache key of a weapon set, attachment sets, weights and caps.

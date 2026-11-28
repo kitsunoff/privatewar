@@ -1,13 +1,14 @@
 -- Progression, pure pacing simulation (06-progression.md d.4, d.2 revision 2026-11-28; record
 -- changes/planned/progression-rebalance.md step 1). "After N matches the player has level X and these unlocks", for
 -- two models over one plain content description:
---   current:   the curves in force (sh_curves.lua) and the 2026-11-07 autounlock spread (per category over 1..55,
---              per slot over weapon levels 1..30; the baseline before step 2), or the levels the content carries;
---   rebalance: the approved model, which lives only here until step 3: a content-driven core of at least ~96 levels
---              that always costs ~120 matches (m(L) rises smoothly from 0.5 to 2), a flat tail of 1.5 matches per
---              level up to 500, K = 5 weapons per category in the core (evenly across the ranking), the rest in the
---              tail, weapon cap = option count bounded 10..40, ~20 matches per weapon (front-loaded), options opened
---              by the autounlock cross-slot spread (shared with the runtime since step 2), starter at weapon level 2.
+--   current:   the pre-rebalance curves (the legacy curve of sh_curves.lua) and the 2026-11-07 autounlock spread
+--              (per category over 1..55, per slot over weapon levels 1..30), or the levels the content carries;
+--   rebalance: the approved model, in force since step 3 (sh_curves.lua and the autounlock placement call these
+--              functions): a content-driven core of at least ~96 levels that always costs ~120 matches (m(L)
+--              rises smoothly from 0.5 to 2), a flat tail of 1.5 matches per level up to 500, K = 5 weapons per
+--              category in the core (starters count, evenly across the ranking), the rest in the tail, weapon
+--              cap = option count bounded 10..40, ~20 matches per weapon (front-loaded), options opened by the
+--              autounlock cross-slot spread (shared with the runtime since step 2), starter at weapon level 2.
 -- Curves are in match-equivalents; XP per match only converts them. Loaded by shared.lua; sh_simulate_plan.lua holds
 -- the placement of the rebalance model.
 
