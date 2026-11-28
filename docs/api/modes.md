@@ -422,6 +422,13 @@ recover at `bomb`. Loaded-world validation remains mandatory for both sources.
 The concrete `snd` child uses `round_base` and the approved preset in `design/02-modes.md` d.8. Its module
 `snd` separates shared plain-data rules (`Validate`, `NewRound`, `Step`, `Death`, `Disconnect`, `Admit`,
 `Snapshot`, `Objectives`, `HudText`) from world/input/replication wrappers. Types are in `types/snd.lua`.
+`NewRound(map, actors, now, generation, carrierId, attackSite?)` takes an optional `attackSite` id (an unknown or
+missing id falls back to the first site). `PickAttackSite(sites, random)` is pure: it draws one site id uniformly with
+`random(n) -> 1..n` (`math.random`), nil without sites, no memory of earlier rounds; the mode calls it once per round.
+`RefreshAttackSite(state, random)` is pure: when the bomb is carried by a different attacker than the one the site
+was drawn for (a pickup of the dropped bomb), it draws again and returns true. `state.attackSite` and
+`state.siteCarrier` are server-only: they are never in snapshots and the attackers' plant objective is the only
+consumer; defenders hold every site.
 `Step` returns the round verdict and explicit planted-timeout deferral; it never awards rewards or damages players.
 
 The server roster binds a stable participant identity to the current connection UserID and a once-only life ticket.

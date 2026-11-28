@@ -100,6 +100,15 @@ consume a newer pending request or write to a replaced board/facts generation. O
 request writes its owner's `tactics.cover`. This is not a bot teleport or an alternative damage path.
 Tests: `bots_tactics_reset.lua`; no optional addon is required for these cases.
 
+Weapon guard (`changes/planned/snd-bot-behaviour.md` step 1): after each facts refresh (and a safety net for the
+`melee` behaviour) `bots_tactics` also writes `intent.weapon`, only when the active weapon is unusable (a grenade SWEP,
+a throwable, or a gun with no rounds in the magazine and no reserve). It selects the previous usable gun, else the first
+gun with ammo, else the melee weapon, never a grenade. It leaves the field alone while the `melee` behaviour runs, while
+`PW.Equipment.BotThrowing` is true, and when another writer's usable switch is pending; it clears its own entry
+(`tactics.guardWeapon`) once that class is active. Extra `board.tactics` fields: `weapons`, `activeGrenade`,
+`lastUsable`, `guardWeapon`. Pure rules: `PW.BotTactics.WeaponUsable`, `UsableWeapon`, `WeaponGuard`
+(`modules/bots_tactics/sh_weapons.lua`). Tests: `bots_grenade_empty.lua`.
+
 Cover search separately asks `PW_CanSearchBotCover(bot)` before enqueue and before execution. Exactly false
 opts out; absent/nil/true retains legacy behavior. This does not infer eligibility from a mode id, role,
 weapon or behavior filter. All non-cover facts continue refreshing. A denied live callback consumes only

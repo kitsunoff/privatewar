@@ -4,6 +4,10 @@ Status: `planned`
 
 Recorded: 2026-11-22
 
+Progress (2026-11-28): steps 1 and 2 are implemented on branch `fix/snd-bots-grenade-site` (weapon guard, bounded
+grenade switch-back poll, per-round attack site); steps 3 and 4 are not started. Status unchanged: human
+checkpoint and game gates pending.
+
 ## Goal and scope
 
 Fix four bot problems the maintainer observed in Search and Destroy (S&D) playtests on 2026-11-22. Bots play
