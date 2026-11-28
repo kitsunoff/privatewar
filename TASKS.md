@@ -789,10 +789,10 @@ Lane `weapons`. Can run in parallel with Phase 2. Contract to freeze first: `doc
 | T-3.6 ARC9 integration addon (module + adapter): lock customization, `nocustomize`, catalogue, `Apply`, stat mods, bot shims | T-3.3–T-3.5 | In-game | `04` d.2, d.4, d.6; `notes/08` §2, §6.2 |
 | T-3.7 TFA integration addon | T-3.3–T-3.5 | In-game | `notes/08` §4, §6.4; `notes/12` |
 
-T-3.7 status note: implemented on feat/tfa-integration; verified with an installed IW3-style TFA pack instead of the record's recommended packs (base API matched); deck profile measured, no extra levers joined; human checkpoint pending. Record: [changes/in-progress/tfa-integration.md](changes/in-progress/tfa-integration.md).
+T-3.7 status note: implemented on feat/tfa-integration; verified with an installed IW3-style TFA pack instead of the record's recommended packs (base API matched); deck profile measured, no extra levers joined; human checkpoint pending. Record: [changes/done/tfa-integration.md](changes/done/tfa-integration.md).
 | T-3.8 MW Base integration addon | T-3.3–T-3.5 | In-game | `notes/08` §3, §6.3; `notes/12` |
 
-T-3.8 status note: implemented on the local integration branch `integration/overnight-2026-11-28`; the conflicting-build case was verified on the installed packs; the `deck` profile was measured and no extra levers joined it (penetration and bot tracers measured, not cut); human checkpoint pending. Record: [changes/in-progress/mwbase-integration.md](changes/in-progress/mwbase-integration.md).
+T-3.8 status note: implemented on the local integration branch `integration/overnight-2026-11-28`; the conflicting-build case was verified on the installed packs; the `deck` profile was measured and no extra levers joined it (penetration and bot tracers measured, not cut); human checkpoint pending. Record: [changes/done/mwbase-integration.md](changes/done/mwbase-integration.md).
 
 - T-3.6, T-3.7 and T-3.8 can run as three parallel worktrees (still at most 3 agents total).
 

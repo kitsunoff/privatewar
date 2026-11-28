@@ -1,8 +1,13 @@
 # Search and Destroy bot behaviour: site choice, route variety, corner checks, empty grenade
 
-Status: `in-progress`
+Status: `done`
 
 Recorded: 2026-11-22
+
+Completion (2026-11-29): merged into `main` through PR #17 (squash `fd0d74d`), with the carrier lane and carrier
+focus playtest fixes. The maintainer playtested S&D on the Steam Deck, kept the carrier's route-local reload cover and
+its fighting back under fire on the site, and labelled the mode as beta in the mode list. Still open for confirmation:
+the `round_noise` amplitude 0.10.
 
 Progress (2026-11-28): all steps (1, 2, 2e, 3a to 3d, 4a to 4d) are implemented on the local integration branch
 `integration/overnight-2026-11-28` (the step 1 and 2 work came from `fix/snd-bots-grenade-site`, steps 2e, 3 and 4 from

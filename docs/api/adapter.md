@@ -674,7 +674,7 @@ before applying the profile again (`_RecoverPerf`; one log line `[PW] arc9: rest
 
 #### TFA session ConVars
 
-The TFA integration (`addons/privatewar-tfa/`, module `tfa`, adapter `tfa`; `changes/in-progress/tfa-integration.md`)
+The TFA integration (`addons/privatewar-tfa/`, module `tfa`, adapter `tfa`; `changes/done/tfa-integration.md`)
 sets these for the session and restores them on `ShutDown`; TFA archives its ConVars, so the restore matters.
 
 | Set | Realm | ConVars | Restored on `ShutDown` |
@@ -696,7 +696,7 @@ first apply of a session restores a backup left by a session without `ShutDown`.
 #### MW Base session ConVars
 
 The MW Base integration (`addons/privatewar-mwbase/`, module `mwbase`, adapter `mwbase`;
-`changes/in-progress/mwbase-integration.md`) sets these for the session and restores them on `ShutDown`; MW Base
+`changes/done/mwbase-integration.md`) sets these for the session and restores them on `ShutDown`; MW Base
 archives its ConVars, so the restore matters.
 
 | Set | Realm | ConVars | Restored on `ShutDown` |

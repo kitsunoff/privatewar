@@ -1,5 +1,5 @@
 ---@meta
--- Types of the generated MW Base bot loadouts (changes/in-progress/mwbase-integration.md section 10 question 4).
+-- Types of the generated MW Base bot loadouts (changes/done/mwbase-integration.md section 10 question 4).
 -- Code: the module bots_mwbase_loadouts of the addon privatewar-mwbase, a mirror of the TFA provider
 -- (types/bots_tfa_generated.lua).
 

@@ -1,8 +1,12 @@
 # TFA Base integration with attachments and Steam Deck performance profile (T-3.7)
 
-Status: `in-progress`
+Status: `done`
 
 Recorded: 2026-11-21
+
+Completion (2026-11-29): merged into `main` through PR #17 (squash `fd0d74d`). The maintainer played with an
+installed CoD4-style TFA pack on the Steam Deck and accepted the merge. Formal human checkpoint items in section 9.4
+are not individually signed off.
 
 Progress (2026-11-28): implemented on branch `feat/tfa-integration`. The installed pack differs from the one
 recommended in section 2 (an IW3-style TFA pack was used; the base API matched). The `deck` profile was measured and no
@@ -13,7 +17,7 @@ Approval (2026-11-22): the user approved every design change proposed in this re
 default of every open question, except where an answer below says otherwise. This approves the design
 direction for implementation; push, PR, merge to `main` and publication still need separate approval.
 
-Related: [MW Base integration](../in-progress/mwbase-integration.md) defines the shared `PW.WeaponConVars` helper; whichever change
+Related: [MW Base integration](../done/mwbase-integration.md) defines the shared `PW.WeaponConVars` helper; whichever change
 lands first creates it.
 
 Research: [TFA Base research](../../notes/33-tfa-research.md) (cited below as `notes/33 §N`), with
@@ -28,7 +32,7 @@ question (§10). Do not invent a different name, add a ConVar, or change a value
 report when the installed TFA differs from `notes/33`. Implementation must not start before the user approves §12
 items 1 and 2. Paths without a prefix are relative to the repository root; `T/` and `TM/` are the TFA paths of
 `notes/33 §0`. The structure mirrors `addons/privatewar-arc9/` and the parallel MW Base plan
-([`changes/in-progress/mwbase-integration.md`](../in-progress/mwbase-integration.md)); the shared ConVar helper is the one specified
+([`changes/done/mwbase-integration.md`](../done/mwbase-integration.md)); the shared ConVar helper is the one specified
 there (§6.5 of that record) and is reused, not duplicated.
 
 ## 1. User request

@@ -1,12 +1,15 @@
 # Calling cards in the scoreboard and the lobby
 
-Status: `in-progress`
+Status: `done`
 
 Recorded: 2026-11-28
 
+Completion (2026-11-29): merged into `main` through PR #17 (squash `fd0d74d`) and accepted by the maintainer.
+The co-op human checkpoint below is still pending.
+
 ## Goal and scope
 
-Rebalance decision Q27 ([progression-rebalance.md](progression-rebalance.md), 2026-11-28): the calling card is also
+Rebalance decision Q27 ([progression-rebalance.md](../in-progress/progression-rebalance.md), 2026-11-28): the calling card is also
 visible to friends in the live scoreboard and in the lobby party list, not only in the kill banner. Bots are not an
 audience, but they show their session card like any player.
 

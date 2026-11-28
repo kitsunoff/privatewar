@@ -100,7 +100,7 @@ consume a newer pending request or write to a replaced board/facts generation. O
 request writes its owner's `tactics.cover`. This is not a bot teleport or an alternative damage path.
 Tests: `bots_tactics_reset.lua`; no optional addon is required for these cases.
 
-Weapon guard (`changes/in-progress/snd-bot-behaviour.md` step 1): after each facts refresh (and a safety net for the
+Weapon guard (`changes/done/snd-bot-behaviour.md` step 1): after each facts refresh (and a safety net for the
 `melee` behaviour) `bots_tactics` also writes `intent.weapon`, only when the active weapon is unusable (a grenade SWEP,
 a throwable, or a gun with no rounds in the magazine and no reserve). It selects the previous usable gun, else the first
 gun with ammo, else the melee weapon, never a grenade. It leaves the field alone while the `melee` behaviour runs, while
@@ -300,7 +300,7 @@ PW.BotNav.UnregisterCostLayer(id)         -- returns boolean
 
 ## Route variety and corner checks
 
-Changes of `changes/in-progress/snd-bot-behaviour.md` steps 2e, 3 and 4 (decisions of 2026-11-28). All rules are pure
+Changes of `changes/done/snd-bot-behaviour.md` steps 2e, 3 and 4 (decisions of 2026-11-28). All rules are pure
 over plain data; the engine calls are in thin wrappers (`sv_watch.lua` of `bots_goal`, `bots_nav/init.lua`,
 `objective_actions/plant.lua`).
 
@@ -683,7 +683,7 @@ One data file per tier in `lua/privatewar/bot_difficulties/` (`recruit`, `regula
 | `bots_tactics` | `strafe_chance`, `slide_chance` (T-11.6; 07 d.15: 0 / 0.2 / 0.4 / 0.6) |
 | `bots_goal` | `corner_check` (approved 2026-11-28; contract below; consumer id `"goal"`) |
 
-`corner_check` (approved design change, 2026-11-28; `07 d.6`, `07 d.15`, record `changes/in-progress/snd-bot-behaviour.md`
+`corner_check` (approved design change, 2026-11-28; `07 d.6`, `07 d.15`, record `changes/done/snd-bot-behaviour.md`
 step 4d). Implemented: a tier has 27 fields (26 before this field landed).
 
 - Type and range: number in `0..1`, present in every tier file; default (when a board has no difficulty copy) is the

@@ -3,7 +3,7 @@
 Date: 2026-11-21. Scope: what Private War needs to integrate TFA Base weapons on par with the ARC9 integration
 (catalogue, stats, full attachment support, customization lock, unlock levels, bots, Steam Deck performance profile).
 Research explains *why*; it is not a decision. Where it disagrees with `design/`, `design/` wins. The change record is
-`changes/in-progress/tfa-integration.md`.
+`changes/done/tfa-integration.md`.
 
 ## 0. Sources, versions and evidence labels
 
