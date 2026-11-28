@@ -13,7 +13,10 @@ local band, bxor, rshift, lshift, tobit = bit.band, bit.bxor, bit.rshift, bit.ls
 
 PW._BotNavSeed = rawget(PW, "_BotNavSeed") or { seed = 0 }
 
-lib.NoiseAmplitude = 0.25
+-- 0.10, not the record's suggested 0.25: on the Deck (gm_construct) 0.25 raised the mean A* iterations per found
+-- path by about 48 %, 0.10 by about 24 %, inside the +30 % budget of decision 4; via-point lanes are the primary
+-- source of route variety (orchestrator decision 2026-11-28, reversible).
+lib.NoiseAmplitude = 0.10
 
 ---a * b modulo 2^32 as a signed 32-bit integer, exact in doubles (each partial product stays below 2^33).
 ---@param a integer

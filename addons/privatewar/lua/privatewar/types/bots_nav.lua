@@ -102,7 +102,7 @@
 ---Options of PW.BotNav.RoundNoiseLayer.
 ---@class PW.NavNoiseOpts
 ---@field seed? fun(): integer the seed source, default PW.BotNav.RoundSeed
----@field amplitude? number share of the node span, default PW.BotNav.NoiseAmplitude (0.25)
+---@field amplitude? number share of the node span, default PW.BotNav.NoiseAmplitude (0.10)
 ---@field span? number span used when the graph has no Span, default 0 (no noise)
 
 ---Internal (shared): the round seed store.
@@ -117,7 +117,7 @@
 ---@field NewUnreachableCache fun(ttl: number, clock?: fun(): number): PW.NavUnreachableCache
 ---@field NewService fun(opts: PW.NavServiceOpts): PW.NavService
 ---@field NewDanger fun(opts?: PW.NavDangerOpts): PW.NavDanger
----Default amplitude of the round_noise layer (maintainer decision 4, 2026-11-28): 0.25.
+---Default amplitude of the round_noise layer: 0.10, chosen to keep A* within the +30 % budget of decision 4.
 ---@field NoiseAmplitude number
 ---Pure: a seeded hash of a key (integer or string) to [0, 1); exact and identical on every LuaJIT build.
 ---@field Hash01 fun(seed: integer, key: any): number

@@ -110,10 +110,11 @@ return {
                     expect(search(withLayer(corridors(), noise(seed)), "S", "G").path).to.deepEqual(path)
                     for _, node in ipairs({ "S", "L1", "L2", "R1", "R2", "G" }) do
                         local extra = noise(seed)(node, corridors())
-                        expect(extra >= 0 and extra <= 2.5).to.beTrue()
+                        expect(extra >= 0 and extra <= nav().NoiseAmplitude * 10).to.beTrue()
                     end
                 end
                 expect(seen.L1 == true and seen.R1 == true).to.beTrue()
+                expect(nav().NoiseAmplitude).to.equal(0.10)
                 expect(noise(3)("L1", { Neighbours = function() return {} end, Cost = function() return 0 end,
                     Heuristic = function() return 0 end })).to.equal(0)
             end
@@ -318,7 +319,7 @@ return {
                         sum / 5 / baseMean, worst / baseMean, basePartial, worstPartial, baseMs, noiseMs / 5))
                     return sum / 5, worst, worstPartial, noiseMs / 5
                 end
-                for _, amplitude in ipairs({ 0.1, 0.15, 0.2 }) do measure(amplitude) end
+                for _, amplitude in ipairs({ 0.15, 0.25 }) do measure(amplitude) end -- context only, not asserted
                 local mean, _, partial = measure(nav().NoiseAmplitude)
                 expect(baseFound > 0).to.beTrue()
                 expect(mean <= baseMean * 1.3).to.beTrue()
