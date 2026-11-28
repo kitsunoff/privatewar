@@ -7,6 +7,7 @@
 --
 -- Settings (server scope; the coefficients let a host speed progression up without unlockall):
 --   unlockall, maxlevel, xpbase, xpexp, maxweaponlevel, weaponxpbase, weaponxpexp, xpscale, autounlock.
+-- Client setting: pacinglog (opt-in local pacing log, sh_pacing.lua). The pacing simulation is sh_simulate*.lua.
 -- To the owner (HUD): NW2 Int on the player, "pw_level", "pw_xpin" (XP into the level) and "pw_xpneed" (XP for the
 -- next level, 0 at the cap). The storage messages (pw_progression_*) are listed in sv_storage.lua.
 --
@@ -32,7 +33,11 @@ MODULE.Settings = {
     xpscale = { scope = "server", type = "float", default = 1, min = 0, max = 100, label = "XP multiplier" },
     -- T-11.7: read by the module autounlock (06 d.2 revision); off = no automatic levels, attachments by count.
     autounlock = { scope = "server", type = "bool", default = true,
-        label = "Unlock levels from weapon stats (next map)" }
+        label = "Unlock levels from weapon stats (next map)" },
+    -- Pacing log (06 d.4 "Measurement first"): a local file on this machine, never sent anywhere; always on in dev
+    -- builds (the privatewar-dev addon is installed).
+    pacinglog = { scope = "client", type = "bool", default = false,
+        label = "Keep a local pacing log (data/privatewar/pacing.json, never sent)" }
 }
 
 local lib = (rawget(PW, "Progression") or {}) --[[@as PW.ProgressionLib]]
@@ -48,6 +53,11 @@ if SERVER then
     AddCSLuaFile("privatewar/modules/progression/sh_unlocks.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_wallet.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_storage.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_simulate.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_simulate_plan.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_simulate_run.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_pacing.lua")
+    AddCSLuaFile("privatewar/modules/progression/cl_pacing.lua")
 end
 include("privatewar/modules/progression/sh_curves.lua")
 include("privatewar/modules/progression/sh_wallet.lua")
@@ -55,6 +65,10 @@ include("privatewar/modules/progression/sh_unlock_spec.lua")
 include("privatewar/modules/progression/sh_unlocks.lua")
 include("privatewar/modules/progression/sh_entitlements.lua")
 include("privatewar/modules/progression/sh_storage.lua")
+include("privatewar/modules/progression/sh_simulate.lua")
+include("privatewar/modules/progression/sh_simulate_plan.lua")
+include("privatewar/modules/progression/sh_simulate_run.lua")
+include("privatewar/modules/progression/sh_pacing.lua")
 
 ---Whether purchases count right now: only while the economy module is active (06 d.6).
 ---@return boolean

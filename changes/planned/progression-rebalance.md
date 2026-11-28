@@ -212,6 +212,11 @@ Order approved 2026-11-28; each step is TDD with pure functions in `sh_` files.
    while the core grows; the per-category K = 5 rule; tail milestones through `PW.Unlocks.Grant` or the
    entitlements API; rested XP accrual, cap and doubling; the summary text has no near-miss wording.
 
+Implementation status: step 1 is implemented on branch `feat/progression-pacing-log` (not merged): the local pacing
+log, the pure simulation of the current and the rebalance model, and the dev command `pw_progression_simulate`
+([API](../../docs/api/progression.md#pacing-log-and-simulation-rebalance-step-1)). Runtime curves, caps, autounlock
+placement and XP amounts are unchanged. Steps 2 and 3 are not started.
+
 ## Human checkpoints (to be filled when implementation starts)
 
 - [ ] First weapon unlock arrives within the first match with a new weapon.

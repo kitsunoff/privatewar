@@ -1,0 +1,124 @@
+---@meta
+-- Types of the local pacing log (06-progression.md d.4 "Measurement first"; record
+-- changes/planned/progression-rebalance.md step 1, Q4 and Q5). Code: lua/privatewar/modules/progression/
+-- (sh_pacing.lua: rules and recorder; cl_pacing.lua: client glue).
+
+---One weapon of a match record.
+---@class PW.PacingWeapon
+---@field class string
+---@field xp integer
+---@field before integer weapon level at the start of the match
+---@field after integer
+
+---One match of the pacing log.
+---@class PW.PacingMatch
+---@field at integer Unix time at the end of the match
+---@field session integer id of the session (its start time)
+---@field seconds integer length of LIVE in seconds (0 when unknown)
+---@field mode string mode id ("" when unknown)
+---@field map string
+---@field result string "win", "loss", "draw" or "none"
+---@field xp integer account XP of the match
+---@field levelBefore integer
+---@field levelAfter integer
+---@field weapons PW.PacingWeapon[] by XP, highest first, at most PW.Progression.PacingMaxWeapons
+---@field unlocks string[] keys of the unlocks gained, sorted, at most PW.Progression.PacingMaxUnlocks
+---@field unlockCount integer all unlocks gained (also those cut from the list)
+
+---One session of the pacing log; the quit point is where the last update left it.
+---@class PW.PacingSession
+---@field id integer Unix start time
+---@field started integer
+---@field updated integer Unix time of the last update
+---@field ended boolean the session closed cleanly (false: still running, or the game stopped without a shutdown)
+---@field matches integer matches finished in the session
+---@field xp integer account XP of those matches
+---@field unlocks integer unlocks gained in those matches
+---@field levelStart integer
+---@field level integer the last known account level
+---@field phase string the last phase seen: the quit point
+---@field map string the map of the quit point
+---@field inMatch boolean the quit point is inside a match (PREMATCH or LIVE)
+
+---The file data/privatewar/pacing.json.
+---@class PW.PacingLog
+---@field v integer PW.Progression.PacingVersion
+---@field sessions PW.PacingSession[] oldest first, at most PacingMaxSessions
+---@field matches PW.PacingMatch[] oldest first, at most PacingMaxMatches
+
+---Facts for one match record. The recorder fills session, now, seconds, weaponXp and unlocksBefore.
+---@class PW.PacingMatchFacts
+---@field summary PW.ProgressionSummary
+---@field session? integer
+---@field now? integer Unix time
+---@field seconds? number
+---@field mode string
+---@field map string
+---@field result string
+---@field weaponXp? table<string, number> weapon XP gained in the match (from the deltas)
+---@field weaponLevel fun(class: string): integer the weapon level now
+---@field unlocksBefore? table<string, boolean> unlock keys open at the start of the match (nil: unknown, none counted)
+---@field unlocksAfter table<string, boolean> unlock keys open now
+
+---Facts of the match result as published by the match rules.
+---@class PW.PacingResultFacts
+---@field draw boolean
+---@field winner integer winning team index, or the winner's user id without teams (0 = none)
+---@field teams integer
+---@field ownTeam integer
+---@field ownId integer
+
+---Engine edges of the recorder; the tests pass fakes. The recorder never sends anything over the network.
+---@class PW.PacingIO
+---@field enabled fun(): boolean dev build or player opt-in
+---@field read fun(): string? the log file text
+---@field write fun(text: string)
+---@field now fun(): integer Unix time
+---@field clock fun(): number seconds for match length
+---@field encode fun(log: PW.PacingLog): string
+---@field decode fun(text: string): any
+
+---The recorder of the client (sh_pacing.lua): the open session and the running match.
+---@class PW.PacingRecorder
+---@field io PW.PacingIO
+---@field log? PW.PacingLog loaded on first use
+---@field session? PW.PacingSession
+---@field liveSince? number clock at LIVE
+---@field weaponXp table<string, number>
+---@field unlocksBefore? table<string, boolean>
+
+---Facts of a phase change for the recorder.
+---@class PW.PacingPhaseFacts
+---@field phase string
+---@field map string
+---@field level integer
+---@field unlocked? fun(): table<string, boolean> snapshot of open unlock keys (taken at LIVE)
+
+---@class PW.ProgressionLib
+---Client file of the pacing log ("privatewar/pacing.json", DATA), its version and caps.
+---@field PacingPath string
+---@field PacingVersion integer
+---@field PacingMaxMatches integer
+---@field PacingMaxSessions integer
+---@field PacingMaxWeapons integer
+---@field PacingMaxUnlocks integer
+---Seconds: a map load continues the last session when it was updated at most this long ago (a map change).
+---@field PacingSessionGap integer
+---Lua path whose presence marks a dev build (a file of the privatewar-dev addon).
+---@field PacingDevMarker string
+---@field _PacingEnabled fun(facts: { dev: boolean, optIn: any }): boolean
+---@field _IsDevBuild fun(exists: fun(path: string, root: string): boolean): boolean
+---@field _PacingResult fun(facts: PW.PacingResultFacts): string
+---@field _PacingDiff fun(before: table<string, boolean>, after: table<string, boolean>): string[]
+---@field _PacingMatch fun(facts: PW.PacingMatchFacts): PW.PacingMatch
+---@field _PacingSession fun(now: integer, map: string, level: integer): PW.PacingSession
+---@field _PacingAppend fun(list: table[], entry: table, cap: integer)
+---@field _PacingCheck fun(raw: any): PW.PacingLog
+---@field _PacingNew fun(io: PW.PacingIO): PW.PacingRecorder
+---@field _PacingBegin fun(rec: PW.PacingRecorder, map: string, level: integer): boolean
+---@field _PacingPhase fun(rec: PW.PacingRecorder, facts: PW.PacingPhaseFacts): boolean
+---@field _PacingDelta fun(rec: PW.PacingRecorder, weapons: table<string, number>)
+---@field _PacingSummary fun(rec: PW.PacingRecorder, facts: PW.PacingMatchFacts): PW.PacingMatch?
+---@field _PacingEnd fun(rec: PW.PacingRecorder): boolean
+---Client: the running recorder (nil on the server).
+---@field _PacingRecorder? PW.PacingRecorder

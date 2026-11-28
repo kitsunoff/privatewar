@@ -17,6 +17,7 @@ local unlocks = PW.Unlocks --[[@as PW.UnlocksLib]]
 local localState = rawget(lib, "_Local") or {}
 rawset(lib, "_Local", localState)
 include("privatewar/modules/progression/cl_entitlements.lua")
+include("privatewar/modules/progression/cl_pacing.lua")
 
 ---@return PW.ProgressionFile
 local function loadFile()
@@ -86,7 +87,9 @@ net.Receive("pw_progression_delta", function()
     if not IsValid(module) then return end
     loadFile()
     unlocks._LocalFile()
-    unlocks._ClientDelta(localState, lib._DecodeDelta(lib._NetReader()), LocalPlayer(), deltaIO)
+    local delta = lib._DecodeDelta(lib._NetReader())
+    unlocks._ClientDelta(localState, delta, LocalPlayer(), deltaIO)
+    lib._PacingDelta(lib._PacingRecorder --[[@as PW.PacingRecorder]], delta.weapons)
 end)
 
 net.Receive("pw_progression_levels", function()

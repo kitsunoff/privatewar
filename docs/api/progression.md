@@ -308,7 +308,7 @@ The wallet fields (currency, owned keys, the delta's `earned` and `spent`) are a
 | `pw_unlocks_upload` | client to server | `InitPostEntity`, after `pw_progression_upload`; accepted once per connection | `version` UInt(8) (1), grant count UInt(16) then key strings, claim count UInt(16) then grant id strings. No grant metadata |
 | `pw_progression_delta` | server to the owner | every 10 s, on every phase change (never empty) | `session` UInt(32), `seq` UInt(32), `xp` UInt(32), `count` UInt(16), `count` x (`class` string, `xp` UInt(32)) |
 | `pw_progression_levels` | server to the owner | after the upload, on every level change (player or weapon), on entering `PREMATCH` (one frame after, when the settings snapshot is taken) | `level` UInt(16), `unlockAll` bool, `maxAttachments` UInt(8), `count` UInt(16), `count` x (`class` string, `level` UInt(16)); only weapons above level 1 |
-| `pw_progression_summary` | server to the owner | at `POSTMATCH`, after the last flush | `xp` UInt(32), `levelBefore` UInt(16), `levelAfter` UInt(16), `count` UInt(16), `count` x (`class` string, `before` UInt(16), `after` UInt(16)), `medals` UInt(8), `medals` x (`id` string, `count` UInt(16)) |
+| `pw_progression_summary` | server to the owner | at `POSTMATCH`, after the last flush | `xp` UInt(32), `levelBefore` UInt(16), `levelAfter` UInt(16), `count` UInt(16), `count` x (`class` string, `before` UInt(16), `after` UInt(16)), `medals` UInt(8), `medals` x (`id` string, `count` UInt(16)), `mode` string (the running mode's id, `""` without one) |
 
 `pw_progression_delta` appends the following fields after the wallet's `owned` list, in order. They count toward
 the nonempty check (a claim alone can flush); counts are capped on both sides and the full delta stays below 64 KB.
@@ -362,7 +362,8 @@ last one received (`nil` before the first `POSTMATCH`).
     xp = 1250,                -- XP gained this match
     levelBefore = 3, levelAfter = 4,
     weapons = { { class = "weapon_smg1", before = 2, after = 3 } },   -- only weapons that levelled up, by class
-    medals = { { id = "first_blood", count = 1 } }                    -- by id; from PW.Medals.Get(ply)
+    medals = { { id = "first_blood", count = 1 } },                   -- by id; from PW.Medals.Get(ply)
+    mode = "tdm"                                                       -- id of the match's mode ("" without one)
 }
 ```
 
@@ -372,7 +373,7 @@ notification `PW_ProgressionSummary(summary)` (no return value). The postmatch s
 
 ## Settings
 
-Server scope, ids `progression.<name>`:
+Server scope unless noted, ids `progression.<name>`:
 
 | Name | Type | Default | Range | Meaning |
 | --- | --- | --- | --- | --- |
@@ -385,6 +386,7 @@ Server scope, ids `progression.<name>`:
 | `weaponxpexp` | float | 1.1 | 0 to 4 | Weapon curve exponent |
 | `xpscale` | float | 1 | 0 to 100 | Multiplier of every XP gain |
 | `autounlock` | bool | true | | Automatic unlock levels from weapon stats (T-11.7); read at the next map or reload |
+| `pacinglog` | bool | false | | Client scope. Keeps the local pacing log ("Pacing log and simulation"); dev builds keep it regardless |
 
 ## Curves
 
@@ -439,3 +441,64 @@ rotates; progression only keeps the numbers safe.
 Wallet ownership is purchases only. While economy is active, purchases and the price-only rule participate in the
 [unlock decision](#decision-order); disabling economy ignores both, but grants and the remaining sources still apply.
 Higher-priority rules, including Hidden and overrides, still apply to purchased items.
+
+## Pacing log and simulation (rebalance step 1)
+
+Source: `design/06-progression.md` d.4 ("Measurement first"), record `changes/planned/progression-rebalance.md` step 1
+(Q4, Q5). Files: `sh_pacing.lua` (pure records and the recorder), `cl_pacing.lua` (client glue), `sh_simulate.lua`,
+`sh_simulate_plan.lua`, `sh_simulate_run.lua` (pure simulation), `sv_pacing.lua` (dev command); types
+`lua/privatewar/types/progression_pacing.lua` and `progression_simulate.lua`. The runtime curves are unchanged: the
+rebalance model exists only in the simulation until step 3.
+
+### Pacing log
+
+The client writes `data/privatewar/pacing.json` (`PW.Progression.PacingPath`) when the game is a dev build (the
+`privatewar-dev` addon's `privatewar_dev/profile_stats.lua` exists in the Lua search path) or the client setting
+`progression.pacinglog` is on. It is a local file and is never sent anywhere; the recorder has no network edge.
+
+```json
+{ "v": 1,
+  "sessions": [ { "id": 1764300000, "started": 1764300000, "updated": 1764303600, "ended": true, "matches": 5,
+    "xp": 48000, "unlocks": 4, "levelStart": 12, "level": 15, "phase": "POSTMATCH", "map": "gm_construct",
+    "inMatch": false } ],
+  "matches": [ { "at": 1764300700, "session": 1764300000, "seconds": 598, "mode": "tdm", "map": "gm_construct",
+    "result": "win", "xp": 9800, "levelBefore": 12, "levelAfter": 13,
+    "weapons": [ { "class": "weapon_smg1", "xp": 3100, "before": 4, "after": 5 } ],
+    "unlocks": [ "perks:ghost" ], "unlockCount": 1 } ] }
+```
+
+- A match record is written when `pw_progression_summary` arrives: account XP and levels from the summary, weapon XP
+  summed from the deltas since `LIVE`, the length of `LIVE` in seconds, the mode from the summary, the map, the result
+  (`win`, `loss`, `draw`, `none`, from the match rules' result globals) and the unlock keys open at the summary but not
+  at `LIVE` (weapons, curated attachments, perks, streaks, equipment, wildcards).
+- A session starts at `InitPostEntity`; a map load continues the last session when it was updated at most
+  `PacingSessionGap` (600) seconds ago. Each phase change records the quit point (`phase`, `map`, `inMatch`); a clean
+  shutdown sets `ended`.
+- Caps: `PacingMaxMatches` (200) and `PacingMaxSessions` (100), oldest dropped first; per match at most
+  `PacingMaxWeapons` (16) weapons by XP and `PacingMaxUnlocks` (64) unlock keys (`unlockCount` keeps the total).
+  A missing or malformed file reads as empty.
+
+### Simulation
+
+| Function | Contract |
+| --- | --- |
+| `PW.Progression.Simulate(model, opts) -> PW.SimResult` | Shared, pure. Account level, the chosen weapon's level and cap, and the open weapons, perks, streaks, equipment and options after `opts.matches` matches (all with the chosen weapon). `opts`: `matches`, `xpPerMatch` (default 9 900), `weaponXpPerMatch` (current model, default 1 800), `content`, `weapon` |
+| `PW.Progression.SimulatePlan(model, content) -> PW.SimPlan` | Shared, pure. Account level of every unlock and the matches per level step |
+| `PW.Progression.SimulateOptions(model, weapon) -> PW.SimOptionPlan` | Shared, pure. Weapon levels of the weapon's options, their slots and the matches per weapon level step |
+| `PW.Progression.SimModels` | `current` (the curves in force and the 2026-11-07 spread) and `rebalance` (the approved model) |
+
+`PW.SimContent` is `{ categories = { [category] = PW.SimWeapon[] (weakest first) }, extras = { perks = { level, ... },
+streaks = ..., equipment = ... } }`; a weapon is `{ id, starter?, level?, slots = { options per slot }, optionLevels? }`
+(`level` and `optionLevels` are the current levels, used by the current model).
+
+The rebalance model: a core of `max(96, 1 + placed unlocks)` levels whose matches per level rise smoothly from 0.5 to 2
+and always sum to 120 (up to about 240 core levels, where every level already costs 0.5); a tail of 1.5 matches per
+level to 500. Per category K = 5 weapons evenly across the ranking (weakest and strongest included) plus starters are
+core, 1-2 per category open at the start, the rest in the tail; perks, streaks and equipment are core; placed core
+unlocks are interleaved across groups, at most one per level. Weapon cap = option count bounded 10..40; the track
+takes 20 matches (first step at most one match, flat to level 10, then up to three times slower); options open
+round-robin across slots from weapon level 2, at most `ceil(options / (cap - 1))` per level.
+
+Server command `pw_progression_simulate [xp per match] [weapon xp per match] [weapon class]` (privilege
+`pw_progression_debug`, default `superadmin`; the server console always may) prints both models at N = 10, 40, 120
+and 300 matches for the installed content; without a class it reports the weapon with the most options.

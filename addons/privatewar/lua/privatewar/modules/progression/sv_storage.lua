@@ -144,7 +144,8 @@ end
 function lib._Summary(store, ply)
     local level = lib._Level(store, ply)
     ---@type PW.ProgressionSummary
-    local summary = { xp = 0, levelBefore = level, levelAfter = level, weapons = {}, medals = {} }
+    local summary = { xp = 0, levelBefore = level, levelAfter = level, weapons = {}, medals = {},
+        mode = store.modeOf ~= nil and store.modeOf() or "" }
     local record = store.matches[ply]
     -- The medals module (T-4.11) is the source when present; otherwise the Medal events this module counted.
     local medals = store.medalsOf(ply) or (record ~= nil and record.medals or {})

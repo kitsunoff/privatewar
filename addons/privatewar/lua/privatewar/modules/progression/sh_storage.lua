@@ -261,6 +261,7 @@ function lib._EncodeSummary(summary, writer)
         writer.string(summary.medals[index].id)
         writeUInt(writer, summary.medals[index].count, 16)
     end
+    writer.string(summary.mode or "")
 end
 
 function lib._DecodeSummary(reader)
@@ -275,5 +276,6 @@ function lib._DecodeSummary(reader)
     for index = 1, math.min(medals, lib.MaxMedals) do
         summary.medals[index] = { id = reader.string(), count = reader.uint(16) }
     end
+    summary.mode = reader.string()
     return summary
 end
