@@ -117,6 +117,11 @@ end
 ---@param st table<string, any>
 ---@return PW.BotTransition
 local function step(lib, ctx, st)
+    -- 07-bots.md d.17: the S&D bomb carrier's cover run is short (carrierCoverTime, carrierCoverCycles).
+    local cycles = st.carrier and lib.Config.carrierCoverCycles or maxCycles
+    if st.carrier and ctx.now - st.since > lib.Config.carrierCoverTime then
+        return PW.BotBrain.Done("carrier cover time")
+    end
     if st.phase == "move" then
         local status = ctx:GoalStatus()
         if status == "arrived" then
@@ -127,7 +132,7 @@ local function step(lib, ctx, st)
             return PW.BotBrain.Done("cover too far")
         end
     elseif st.phase == "hide" and ctx.now >= st.phaseEnd then
-        if st.cycles >= maxCycles then return PW.BotBrain.Done("cover cycles done") end
+        if st.cycles >= cycles then return PW.BotBrain.Done("cover cycles done") end
         peek(lib, ctx, st)
     elseif st.phase == "peek" then
         local hit = lib.Hurt(ctx, hitWindow)
@@ -145,6 +150,7 @@ end
 ---@param cover PW.BotCover
 local function start(lib, ctx, st, cover)
     st.cover, st.phase, st.since, st.cycles = cover, "move", ctx.now, 0
+    st.carrier = lib.CarrierOf(ctx) ~= nil
     ctx:Intent().stance = "stand"
     go(ctx, st, cover.pos)
     local far = lib.FactsOf(ctx).pos:Distance(cover.pos) > lib.Config.coverSprintMin

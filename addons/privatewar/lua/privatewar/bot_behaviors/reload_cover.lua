@@ -76,6 +76,8 @@ local function afterReload(lib, ctx, st)
     intent.stance = "stand"
     local threat = lib.Threat(ctx, lib.Config.threatMemory)
     if threat == nil or threat.visible then return PW.BotBrain.Done("reloaded") end
+    -- 07-bots.md d.17: the S&D bomb carrier does not flank back toward the threat.
+    if lib.CarrierOf(ctx) ~= nil then return PW.BotBrain.Done("reloaded, carrier keeps its route") end
     local f = lib.FactsOf(ctx)
     local side = lib.Random() < 0.5 and -1 or 1
     st.phase, st.flankAt = "flank", ctx.now

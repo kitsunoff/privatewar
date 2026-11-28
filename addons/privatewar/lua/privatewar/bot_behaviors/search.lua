@@ -24,7 +24,8 @@ end
 ---@return PW.BotContact?
 local function lost(ctx)
     local lib = tactics()
-    if lib == nil or lib.Visible(ctx) ~= nil then return nil end
+    -- 07-bots.md d.17: the S&D bomb carrier never searches.
+    if lib == nil or lib.Visible(ctx) ~= nil or lib.CarrierOf(ctx) ~= nil then return nil end
     return lib.Lost(ctx, lib.Config.searchMemory, lostSighting)
 end
 
