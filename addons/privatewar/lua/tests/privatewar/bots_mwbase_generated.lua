@@ -1,4 +1,4 @@
--- Generated MW Base bot loadouts (changes/in-progress/mwbase-integration.md section 10 question 4; a mirror of the
+-- Generated MW Base bot loadouts (changes/done/mwbase-integration.md section 10 question 4; a mirror of the
 -- TFA provider, bots_tfa_generated.lua): bot-only data, never registered classes. All engine dependencies are
 -- injected here; the cases need only the addon privatewar-mwbase, not MW Base itself.
 

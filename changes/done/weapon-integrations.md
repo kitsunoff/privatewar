@@ -5,8 +5,8 @@ Recorded: 2026-11-11
 Updated: 2026-11-28
 
 The implementation scope moved to two records on 2026-11-21:
-[TFA Base integration (T-3.7)](../in-progress/tfa-integration.md) and
-[MW Base integration (T-3.8)](../in-progress/mwbase-integration.md). They own the deliverables, the Deck performance
+[TFA Base integration (T-3.7)](../done/tfa-integration.md) and
+[MW Base integration (T-3.8)](../done/mwbase-integration.md). They own the deliverables, the Deck performance
 profiles and the mandatory cases; the original entries in [TASKS.md](../../TASKS.md#phase-3--weapons) remain the
 historical source of the T-3.7 and T-3.8 mandatory cases.
 

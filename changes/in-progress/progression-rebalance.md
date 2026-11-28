@@ -202,7 +202,7 @@ Order approved 2026-11-28; each step is TDD with pure functions in `sh_` files.
 
 1. Pacing log and pure simulation (Q4, Q5). Mandatory cases: the simulation reproduces the current curve numbers in
    "Current state"; the log records match length, XP and unlocks. Before the baseline is trusted, the missing assist
-   and match win score events land ([score-assist-matchwin.md](../in-progress/score-assist-matchwin.md)), because they change the
+   and match win score events land ([score-assist-matchwin.md](../done/score-assist-matchwin.md)), because they change the
    average XP per match.
 2. Cross-slot attachment spread (Q14 to Q18, Q20). Mandatory cases: one option per level across slots; starter at
    weapon level 1 or 2; no level receives more than the configured number of options; unranked options are spread;
@@ -224,7 +224,7 @@ not a completed verification.
   `maxweaponlevel` (archived ConVars would have clamped the new caps on an updated install).
 - Step 3b: rested XP, the end-of-match summary by source, and its postmatch screen.
 - The calling card in the scoreboard and the lobby (part of step 3, Q27) is recorded in
-  [calling-card-scoreboard-lobby.md](calling-card-scoreboard-lobby.md).
+  [calling-card-scoreboard-lobby.md](../done/calling-card-scoreboard-lobby.md).
 - Contracts: [docs/api/progression.md](../../docs/api/progression.md) ("Automatic unlock levels", "Curves", "Rested XP",
   "Storage and deltas", "Match summary").
 

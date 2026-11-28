@@ -1,8 +1,12 @@
 # MW Base integration and Steam Deck performance profile (T-3.8)
 
-Status: `in-progress`
+Status: `done`
 
 Recorded: 2026-11-21
+
+Completion (2026-11-29): merged into `main` through PR #17 (squash `fd0d74d`), including the generated MW Base bot
+loadouts added after the 2026-11-28 playtest. The maintainer played with the installed MW19 pack on the Steam Deck
+and accepted the merge. Formal human checkpoint items in section 9 are not individually signed off.
 
 Progress (2026-11-28): implemented on the local integration branch `integration/overnight-2026-11-28` (branch
 `feat/mwbase-integration`). Verified with the installed MW Base packs: the conflicting-build case finds a blocked
@@ -15,7 +19,7 @@ Approval (2026-11-22): the user approved every design change proposed in this re
 default of every open question, except where an answer below says otherwise. This approves the design
 direction for implementation; push, PR, merge to `main` and publication still need separate approval.
 
-Related: [TFA integration](../in-progress/tfa-integration.md) shares the `PW.WeaponConVars` helper defined here (§6.5); whichever
+Related: [TFA integration](../done/tfa-integration.md) shares the `PW.WeaponConVars` helper defined here (§6.5); whichever
 change lands first creates it. Weapon and attachment unlocks stay compatible with
 [programmatic unlocks](../done/unlock-entitlements.md).
 

@@ -130,7 +130,7 @@ kill/score and settings tests unchanged when extending either card selection or 
 
 ## Search and Destroy bots (2026-11-28)
 
-The change record [snd-bot-behaviour.md](../changes/in-progress/snd-bot-behaviour.md) owns the cases. No `TASKS.md`
+The change record [snd-bot-behaviour.md](../changes/done/snd-bot-behaviour.md) owns the cases. No `TASKS.md`
 mandatory case changed.
 
 | Regression area | Suite | Required coverage |
@@ -145,7 +145,7 @@ mandatory case changed.
 ## Progression rebalance and score events (2026-11-28)
 
 The change records [progression-rebalance.md](../changes/in-progress/progression-rebalance.md) and
-[score-assist-matchwin.md](../changes/in-progress/score-assist-matchwin.md) own the cases. The T-4.9 and T-11.7 wording in
+[score-assist-matchwin.md](../changes/done/score-assist-matchwin.md) own the cases. The T-4.9 and T-11.7 wording in
 `TASKS.md` is unchanged and awaits maintainer approval; the old cases stay green through the legacy paths.
 
 | Regression area | Suite | Required coverage |

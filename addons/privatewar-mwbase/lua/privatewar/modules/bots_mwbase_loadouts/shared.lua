@@ -1,4 +1,4 @@
--- Optional bot-only candidate provider for MW Base weapons (changes/in-progress/mwbase-integration.md section 10
+-- Optional bot-only candidate provider for MW Base weapons (changes/done/mwbase-integration.md section 10
 -- question 4). A mirror of the TFA provider (modules/bots_tfa_loadouts in privatewar-tfa). Never registers classes or
 -- edits human/progression state.
 --
