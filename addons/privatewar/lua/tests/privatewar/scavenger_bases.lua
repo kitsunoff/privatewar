@@ -174,6 +174,30 @@ local function hitscanGun(adapter)
     return fallback
 end
 
+---An MW Base gun that fires a bullet-like projectile entity (mg_sniper_bullet); launchers are left out.
+---@param adapter PW.Adapter
+---@return string?
+local function projectileGun(adapter)
+    for _, info in ipairs(PW.Adapters.Call(adapter, "ListWeapons") --[[@as PW.WeaponInfo[] ]]) do
+        local stored = weapons.GetStored(info.class) --[[@as table<string, any>?]]
+        local projectile = stored ~= nil and istable(stored.Projectile) and stored.Projectile or nil
+        if info.kind == "gun" and projectile ~= nil and projectile.Class == "mg_sniper_bullet"
+            and stored ~= nil and stored.UseLauncherLogic ~= true then
+            return info.class
+        end
+    end
+    return nil
+end
+
+---@return boolean
+local function noLiveProjectile()
+    local adapter = liveAdapter("mwbase")
+    if adapter ~= nil and projectileGun(adapter) ~= nil then return false end
+    logOnce("liveprojectile", "[PW] Scavenger live MW Base projectile case SKIPPED: adapter available=" ..
+        tostring(adapter ~= nil) .. ", projectile gun=" .. tostring(adapter ~= nil and projectileGun(adapter) or nil))
+    return true
+end
+
 ---@param adapterId "tfa"|"mwbase"
 ---@return fun(): boolean
 local function noLiveBase(adapterId)
@@ -206,9 +230,11 @@ end
 ---@param adapterId "tfa"|"mwbase"
 ---@param expect fun(value: any): any GLuaTest's expect of the calling case (helpers do not get the case environment)
 ---@param done fun() GLuaTest's done of the calling case
-local function liveScavenge(state, adapterId, expect, done)
+---@param pick? fun(adapter: PW.Adapter): string? the gun to fire, a hitscan gun by default
+---@param provenance? table options of the provenance check, as Scavenger passes them
+local function liveScavenge(state, adapterId, expect, done, pick, provenance)
     local adapter = must(liveAdapter(adapterId))
-    local class = must(hitscanGun(adapter))
+    local class = must((pick or hitscanGun)(adapter))
     local killer, target = bot(state, "killer"), bot(state, "target")
     killer:StripWeapons()
     local wep = must(PW.WeaponAmmo.Give(killer, class, { magazines = 1 }))
@@ -227,7 +253,7 @@ local function liveScavenge(state, adapterId, expect, done)
     hook.Add("ScalePlayerDamage", hookName, function(victim, _, dmg)
         if seen ~= nil or victim ~= target or dmg:GetAttacker() ~= killer then return end
         local inflictor = dmg:GetInflictor()
-        local credited, direct = PW.WeaponAmmo.DamageWeapon(killer, dmg)
+        local credited, direct = PW.WeaponAmmo.DamageWeapon(killer, dmg, provenance)
         local ok, err = pcall(patched, {
             { target = PW, key = "IsEnemy", value = function(a, b) return a == killer and b == target end }
         }, function() scavenger():OnKill(killer, target, dmg) end)
@@ -355,6 +381,23 @@ return {
             end
         },
         {
+            name = "Scavenger: MW Base-style sniper projectile damage restores half its magazine through the adapter",
+            skip = noAdapterFile("mwbase"),
+            func = function()
+                -- mg_sniper_bullet hands the damage to its firing gun as DMG_DIRECT + DMG_SNIPER, never DMG_BULLET.
+                local adapter = sandboxAdapter("mwbase")
+                local smg = game.GetAmmoID("SMG1")
+                ---@type integer[]
+                local added = {}
+                local kinds = { bit.bor(DMG_DIRECT, DMG_SNIPER), bit.bor(DMG_DIRECT, DMG_SNIPER, DMG_SLASH) }
+                for _, kind in ipairs(kinds) do
+                    added[#added + 1] = stubKill(adapter, smg, {}, kind, false)[smg] or 0
+                end
+                added[#added + 1] = stubKill(adapter, smg, {}, bit.bor(DMG_SNIPER, DMG_BLAST), false)[smg] or 0
+                expect(added).to.deepEqual({ 15, 15, 0 })
+            end
+        },
+        {
             name = "Scavenger live fixture: public match start admits both actors as live non-observers",
             skip = noLiveAny,
             async = true,
@@ -376,6 +419,16 @@ return {
             timeout = 20,
             cleanup = cleanupLive,
             func = function(state) liveScavenge(state, "mwbase", expect, done) end
+        },
+        {
+            name = "Scavenger live: an MW Base sniper projectile credits the firing gun and restores half a magazine",
+            skip = noLiveProjectile,
+            async = true,
+            timeout = 20,
+            cleanup = cleanupLive,
+            func = function(state)
+                liveScavenge(state, "mwbase", expect, done, projectileGun, { projectiles = true })
+            end
         },
         {
             name = "Scavenger live fixture: abort returns to lobby and restores the changed match settings",
