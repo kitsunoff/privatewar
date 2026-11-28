@@ -57,6 +57,26 @@
 ---@field crouching? boolean
 ---@field active? string class of the active weapon (T-11.6)
 ---@field melee? string class of a melee weapon the bot carries (catalogue Kind "melee"), nil without one (T-11.6)
+---@field weapons? PW.BotWeaponEntry[] every weapon the bot carries (entries reused between refreshes)
+---@field activeGrenade? boolean the active weapon is a grenade SWEP or a throwable, never usable by a bot
+---@field lastUsable? string the last active gun that could shoot (written by the weapon guard)
+---@field guardWeapon? string the intent.weapon the weapon guard (or melee on its end) wrote and will clear
+
+---One carried weapon as plain data for the weapon guard.
+---@class PW.BotWeaponEntry
+---@field class string
+---@field kind? string the catalogue Kind ("gun", "melee", "throwable", ...), nil when unknown
+---@field grenade boolean a grenade SWEP of the equipment module (PWGrenade)
+---@field clip integer rounds in the magazine; -1 without one
+---@field capacity integer magazine size; 0 or less without one
+---@field reserve integer rounds left to reload
+
+---Input of PW.BotTactics.UsableWeapon.
+---@class PW.BotWeaponFacts
+---@field active? string class of the active weapon
+---@field weapons PW.BotWeaponEntry[]
+---@field previous? string the weapon to prefer when it is usable
+---@field throwing? boolean the equipment bot throw is still in its window (PW.Equipment.BotThrowing)
 
 ---What take_cover weighs (T-11.6, PW.BotTactics.CoverWanted).
 ---@class PW.BotCoverInput
@@ -148,6 +168,17 @@
 ---@field Dry fun(f: PW.BotCombatFacts): boolean
 ---Pure (T-11.6): whether a target this far is fought in melee.
 ---@field MeleeWanted fun(dist: number, f: PW.BotCombatFacts): boolean
+---Pure: whether a bot can use a carried weapon: never a grenade SWEP or throwable; a weapon with a magazine needs
+---rounds in it or in reserve.
+---@field WeaponUsable fun(entry: PW.BotWeaponEntry): boolean
+---Pure: nil when the active weapon is usable or a bot throw is in its window; else the class to select: previous
+---when usable, else the first gun with ammo, else melee, else nil. Never a grenade.
+---@field UsableWeapon fun(facts: PW.BotWeaponFacts): string?
+---Pure: the weapon guard of one facts tick over the intent: clears its own write once that class is active, never
+---touches intent.weapon while melee runs, and writes UsableWeapon's class when the active weapon is unusable.
+---Returns the class it wrote, else nil.
+---@field WeaponGuard fun(intent: PW.BotIntent, f: PW.BotCombatFacts, meleeRunning: boolean,
+---    throwing: boolean): string?
 ---Pure (T-11.6): whether to slide for "peek", "dodge" or "close".
 ---@field SlideWanted fun(kind: string, s: PW.BotSlideFacts): boolean
 ---Existing slide eligibility and chance roll without changing intent or cooldown (for a safety-checked proposal).

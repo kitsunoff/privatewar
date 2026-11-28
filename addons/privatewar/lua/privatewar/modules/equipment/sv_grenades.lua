@@ -1,7 +1,7 @@
 -- Equipment module, server glue of the grenade SWEPs (T-11.4; 05-loadout.md d.11 revision 2026-11-07). Gives each
 -- slot's grenade SWEP with ammo = count, remembers the weapon held before a grenade, returns to it after the last
--- grenade, runs the bot path (select the grenade, throw, switch back) and drops a grenade being cooked when its owner
--- dies (66.3, user decision 2026-11-07). The rules are sh_grenades.lua.
+-- grenade, runs the bot path (select the grenade, throw, switch back once it is held) and drops a grenade being
+-- cooked when its owner dies (66.3, user decision 2026-11-07). The rules are sh_grenades.lua.
 
 local lib = PW.Equipment --[[@as PW.EquipmentLib]]
 
@@ -78,6 +78,32 @@ function lib._AfterThrow(ply, slot, count)
     end)
 end
 
+function lib.BotThrowing(ply, now)
+    local s = store()
+    local untilTime = s.throwing[ply]
+    return untilTime ~= nil and (now or s.clock()) < untilTime
+end
+
+---Checks every BotPoll seconds whether the bot holds the grenade and switches back then; a weapon base may defer
+---the switch to the grenade past BotHold. Stops after the switch back or at BotPollMax (the throw window ends).
+---@param ply Player
+---@param hold number
+local function pollReturn(ply, hold)
+    local s, generation = store(), store().players[ply]
+    local started = s.clock()
+    s.throwing[ply] = started + lib.BotPollMax
+    local name = "pw_bot_throw_" .. ply:EntIndex()
+    timer.Create(name, lib.BotPoll, math.ceil(lib.BotPollMax / lib.BotPoll) + 1, function()
+        local current = store() == s and generation ~= nil and s.players[ply] == generation and IsValid(ply)
+        local due = current and lib._BotReturnDue(s.clock() - started, isGrenade(ply:GetActiveWeapon()), hold,
+            lib.BotPollMax) or "stop"
+        if due == "wait" then return end
+        if due == "return" then lib._ReturnTo(ply) end
+        s.throwing[ply] = nil
+        timer.Remove(name)
+    end)
+end
+
 function lib._BotThrow(ply, slot, entry, opts)
     local class = entry.weapon --[[@as string]]
     if not ply:HasWeapon(class) then lib._GiveWeapons(ply) end
@@ -89,11 +115,7 @@ function lib._BotThrow(ply, slot, entry, opts)
     local use = opts or {}
     use.weapon = wep
     local thrown = lib._Spend(ply, slot, entry, use)
-    local s, generation = store(), store().players[ply]
-    timer.Simple(thrown and lib.BotHold or 0, function()
-        if store() == s and generation ~= nil and s.players[ply] == generation
-            and IsValid(ply) and isGrenade(ply:GetActiveWeapon()) then lib._ReturnTo(ply) end
-    end)
+    pollReturn(ply, thrown and lib.BotHold or 0)
     return thrown
 end
 

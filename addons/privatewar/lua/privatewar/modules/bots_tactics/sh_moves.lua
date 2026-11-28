@@ -63,7 +63,8 @@ end
 
 function lib.MeleeWanted(dist, f)
     if f.melee == nil then return false end
-    return dist <= cfg.meleeRange or (lib.Dry(f) and dist <= cfg.meleeRush)
+    -- A bot holding a grenade cannot shoot either: it rushes like a dry gun until the weapon guard switches.
+    return dist <= cfg.meleeRange or ((lib.Dry(f) or f.activeGrenade == true) and dist <= cfg.meleeRush)
 end
 
 ---@type table<string, fun(s: PW.BotSlideFacts): boolean>
