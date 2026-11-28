@@ -135,6 +135,9 @@ MW_ATTS = nil
 ---@field Stored fun(class: string): table<string, any>?
 ---The Customization table of a stored class (weapons.GetStored), nil when it has none.
 ---@field Customization fun(class: string): table<any, any>?
+---Glue (both realms): installs the realm's perf profile (PW.WeaponConVars.InstallPerf) and chains the stat-mod
+---retry into the module's Think; returns the realm's control.
+---@field InstallRealm fun(target: table, realm: "server"|"client", io: PW.ConVarIO): PW.PerfControl
 ---Shared: marks wep for a stat-mod rebuild once its reload ends (the module's Think retries).
 ---@field DeferRefresh fun(wep: PW.MwBaseWeapon)
 ---Shared: rebuilds the weapons whose stat-mod refresh waited for a reload that has ended.
