@@ -511,7 +511,12 @@ The user checks on the Deck with `mwbase.perf = deck` unless stated:
    this one; until then bots use MW guns only through player classes. Done after the 2026-11-28 playtest as the
    module `bots_mwbase_loadouts` (setting `bots_mwbase_loadouts.generate`, default on, the TFA naming; tests in
    `bots_mwbase_generated.lua`). Question 6 stays open: builds keep the shared rule of at most two functional
-   attachments plus one cosmetic pick, and lasers are still allowed.
+   attachments plus one cosmetic pick, and lasers are still allowed. Knife (maintainer decision, 2026-11-28: "the
+   knife is mandatory"): the installed MW2019 packs have no knife, which dropped the pistol archetype (15 candidates).
+   The generator now takes `PW.BotLoadouts.InstalledFallbackKnives(adapter)` when MW Base offers none: the knives of
+   the other installed bases, else the core default melee (the crowbar); 18 candidates (case `Knife fallback: without
+   an own knife all 18 candidates take the fallback knife, pistol included` in `bots_mwbase_generated.lua`). The order
+   (a mixed-base knife before the crowbar) is the TFA record's open question 9.
 5. **Logo** for `addons/privatewar-mwbase/logo.png`. Recommended: reuse the ARC9 integration's logo style; the user
    supplies or approves the image.
 6. **Bot build simplification for the Deck** (cap bots' MW builds at 3 non-cosmetic attachments and skip the
