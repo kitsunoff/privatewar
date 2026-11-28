@@ -159,3 +159,6 @@ function lib._HarvestEntries(owner, state)
     end
     return out
 end
+
+if SERVER then AddCSLuaFile("privatewar/modules/bots_loadouts/sh_knives.lua") end
+include("privatewar/modules/bots_loadouts/sh_knives.lua")

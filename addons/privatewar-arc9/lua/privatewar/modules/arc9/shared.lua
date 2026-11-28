@@ -9,7 +9,8 @@
 --   2. A build changes only the slots it names; the other slots keep what the weapon has (the class default after
 --      Give). false clears a slot. A slot whose attachment changes loses its old sub-slots.
 --   3. Categories: ARC9 pistol, shotgun, smg, ar and sniper map to the same names; rpg and special to "special";
---      melee, grenade and misc have none (adapter.md "Open in design" item 9 keeps the closed list open).
+--      melee, grenade and misc have none (adapter.md "Open in design" item 9 keeps the closed list open). The pack's
+--      SubCategory and Class texts come first (sh_categories.lua): ARC9 leaves many rifles and pistols at misc.
 if not PW or PW.API ~= 1 then return end
 
 MODULE.Name = "ARC9 integration"
@@ -157,7 +158,7 @@ function lib._SwapConVars(swap, values, on, io)
     swap.on = on
 end
 
-local weaponTypeRpg, weaponTypeMelee, weaponTypePistol = 6, 7, 1
+local weaponTypeRpg, weaponTypeMelee = 6, 7
 
 ---@param swep table<string, any>
 ---@param weptype integer?
@@ -169,13 +170,18 @@ local function kindOf(swep, weptype)
     return "gun"
 end
 
-function lib._InfoFrom(swep, weptype)
+function lib._InfoFrom(swep, weptype, keys)
     local kind = kindOf(swep, weptype)
-    local category = kind ~= "melee" and kind ~= "throwable" and lib.Categories[weptype or 0] or nil
+    local num = swep.Num
+    local category = lib.CategoryOf({ kind = kind, weptype = weptype, keys = keys,
+        sub = isstring(swep.SubCategory) and swep.SubCategory or nil,
+        class = isstring(swep.Class) and swep.Class or nil,
+        num = isnumber(num) and num or nil,
+        holdType = isstring(swep.HoldType) and swep.HoldType or nil })
     local slot = 1
     if kind == "melee" or kind == "throwable" then
         slot = 3
-    elseif weptype == weaponTypePistol then
+    elseif category == "pistol" then
         slot = 2
     end
     local printName = swep.PrintName
@@ -416,5 +422,7 @@ function lib._BashRefusal(s)
     return nil
 end
 
+if SERVER then AddCSLuaFile("privatewar/modules/arc9/sh_categories.lua") end
+include("privatewar/modules/arc9/sh_categories.lua")
 if SERVER then AddCSLuaFile("privatewar/modules/arc9/sh_perf.lua") end
 include("privatewar/modules/arc9/sh_perf.lua")

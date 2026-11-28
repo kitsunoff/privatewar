@@ -100,6 +100,8 @@ end
 local function generate(state, api)
     coroutine.yield()
     local groups, knives = groupWeapons(api)
+    -- The knife is mandatory (2026-11-28): a base without one borrows the core fallback, never drops pistol builds.
+    if #knives == 0 and api.fallbackKnives ~= nil then knives = api.fallbackKnives() end
     ---@type PW.BotClassEntry[]
     local entries = {}
     for _, category in ipairs(lib.Archetypes) do

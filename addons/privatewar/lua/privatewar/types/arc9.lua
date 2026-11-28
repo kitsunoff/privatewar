@@ -13,6 +13,7 @@
 ---@field GetAttTable fun(name: string|integer): table?
 ---@field GetAttsForCats fun(cats: string|string[]): string[]
 ---@field Attachments_Count integer
+---@field PhraseTable? table<string, table<string, any>> language to phrase key to localized text
 
 ---@type ARC9Lib?
 ARC9 = nil

@@ -169,6 +169,22 @@ PW.HookFor(MODULE, "PlayerDisconnected", function(_, ply)
     if IsValid(ply) and not ply:IsBot() then lib.Harvest(ply) end
 end)
 
+function lib.InstalledFallbackKnives(own)
+    local registry = rawget(PW, "Weapons") --[[@as PW.Registry?]]
+    ---@type PW.BotKnifeFact[]
+    local facts = {}
+    for _, entity in ipairs(registry ~= nil and registry.GetEnabledList() or {}) do
+        local class = entity.ClassName --[[@as string]]
+        local stored = weapons.GetStored(class) --[[@as table<string, any>?]]
+        local hold = stored ~= nil and stored.HoldType or nil
+        facts[#facts + 1] = { class = class, own = own ~= nil and PW.Adapters.For(class) == own,
+            knife = lib.IsKnife(class, (entity --[[@as table<string, any>]]).Kind, isstring(hold) and hold or nil) }
+    end
+    local loadout = loadoutLib()
+    local default = loadout ~= nil and loadout.Default().melee or nil
+    return lib.FallbackKnives(facts, isstring(default) and default --[[@as string]] or nil)
+end
+
 -- Plain hooks, not PW.HookFor (as in the bots manager): the pause must hold even if the module is toggled meanwhile.
 hook.Add("GLuaTest_StartedTestRun", "PW.BotLoadouts", function() PW._BotLoadouts.paused = true end)
 hook.Add("GLuaTest_Finished", "PW.BotLoadouts", function() PW._BotLoadouts.paused = false end)
