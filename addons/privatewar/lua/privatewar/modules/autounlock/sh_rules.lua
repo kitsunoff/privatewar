@@ -19,6 +19,12 @@
 --      place. The ordered options open one per weapon level from optionStart (the starter) to optionDense, the rest
 --      evenly up to the cap; more options than levels share levels evenly (at most ceil(n / levels) per level).
 --      PW.Progression.SimulateOptions (the rebalance model) uses the same _OptionOrder and _OptionLevels.
+--   6. Core and tail (step 3 of the record; 06 d.2 revision and d.4, 2026-11-28): with a placement plan, a weapon's
+--      level cap is its option count bounded by the model (10..weaponlevelcap) and its options spread over 1..cap; the
+--      weapons of a category, ranked weakest first with the starters, are placed by PW.Progression.SimulatePlan (the
+--      simulation's rebalance placement: K = 5 per category in the core, starters counting toward K, the rest in the
+--      tail, 1-2 per category open at the start, at most one placed unlock per core level). Without a plan (no
+--      progression module, and the T-11.7 cases) the 2026-11-07 spread over 1..maxLevel and 1..maxWeaponLevel applies.
 
 local lib = PW.AutoUnlock --[[@as PW.AutoUnlockLib]]
 
@@ -305,7 +311,7 @@ function lib._OptionLevels(n, cap, start, dense)
     return levels
 end
 
-function lib._WeaponOptions(item, w, cap)
+function lib._WeaponOrder(item, w)
     ---@type PW.AutoUnlockOrderSlot[]
     local slots = {}
     for index, slot in ipairs(item.slots or {}) do
@@ -321,8 +327,13 @@ function lib._WeaponOptions(item, w, cap)
         end
         slots[index] = entry
     end
-    local order = lib._OptionOrder(slots)
-    local spread = lib._OptionLevels(#order, cap, w.optionStart, w.optionDense)
+    return lib._OptionOrder(slots)
+end
+
+function lib._WeaponOptions(item, w, cap)
+    local order = lib._WeaponOrder(item, w)
+    if isfunction(cap) then cap = (cap --[[@as fun(count: integer): integer]])(#order) end
+    local spread = lib._OptionLevels(#order, cap --[[@as integer]], w.optionStart, w.optionDense)
     ---@type PW.AutoUnlockOptionRes
     local res = { levels = {}, order = order, noStats = 0 }
     for i, option in ipairs(order) do
@@ -383,21 +394,8 @@ local function categoryLevels(list, w, cap, out)
     for i, class in ipairs(ranked) do out[class] = levels[i] end
 end
 
----Option levels of one weapon (the cross-slot spread); nil when the weapon has no non-cosmetic option.
----@param item PW.AutoUnlockWeapon
----@param w PW.AutoUnlockWeights
----@param cap integer
----@param report PW.AutoUnlockReport
----@return table<string, integer>?
-local function weaponOptions(item, w, cap, report)
-    local res = lib._WeaponOptions(item, w, cap)
-    report.options = report.options + #res.order
-    report.noStats = report.noStats + res.noStats
-    if #res.order == 0 then return nil end
-    return res.levels
-end
-
-function lib._Compute(list, w, caps)
+function lib._Compute(list, w, caps, plan)
+    if plan ~= nil then return lib._Placed(list, w, plan) end
     ---@type table<string, PW.AutoUnlockWeapon[]>
     local byCategory = {}
     ---@type PW.AutoUnlockResult
@@ -412,7 +410,7 @@ function lib._Compute(list, w, caps)
         end
         group[#group + 1] = item
         result.report.weapons = result.report.weapons + 1
-        result.attachments[item.class] = weaponOptions(item, w, caps.maxWeaponLevel, result.report)
+        result.attachments[item.class] = lib._WeaponOptionLevels(item, w, caps.maxWeaponLevel, result.report)
     end
     for _, group in pairs(byCategory) do categoryLevels(group, w, caps.maxLevel, result.weapons) end
     return result

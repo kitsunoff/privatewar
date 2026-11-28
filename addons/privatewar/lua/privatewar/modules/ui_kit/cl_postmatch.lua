@@ -152,7 +152,7 @@ local function levelSteps(prog, summary)
     local params = prog._Params(PW.Setting)
     return pm.LevelSteps({
         levelBefore = summary.levelBefore, levelAfter = summary.levelAfter, xp = summary.xp, into = into, need = need
-    }, function(level) return prog._XpToNext(level, params.xpBase, params.xpExp) end)
+    }, function(level) return prog._XpToNextLevel(params, level) end)
 end
 
 function pm.Gather()

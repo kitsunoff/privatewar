@@ -5,10 +5,15 @@
 -- DESIGN.md global rule 4) over an injected writer and reader. Loaded by shared.lua.
 --
 -- File (JSON): { "v": 2, "xp": <total>, "weapons": { "<class>": <total> }, "currency": <total>, "owned": [ "<key>" ],
--- "batch": { "session": n, "seq": n } }. batch is the last delta applied: a delta with the same session and a seq not
--- above it is a duplicate. T-4.12 added v 2 (currency, owned: sh_wallet.lua); a v1 file loads with 0 currency.
+-- "floor": { "level": n, "weapons": { "<class>": n } }, "batch": { "session": n, "seq": n } }. batch is the last delta
+-- applied: a delta with the same session and a seq not above it is a duplicate. T-4.12 added v 2 (currency, owned:
+-- sh_wallet.lua); a v1 file loads with 0 currency. The progression rebalance (step 3) added floor, the migration
+-- marker (the version stays 2, the T-4.12 entitlement cases pin it): a file without floor was earned under the legacy
+-- curve, so loading it computes the levels it had there (levels are never lowered, 06-progression.md d.4 "Existing
+-- players"); a file with floor keeps it.
 --
--- Wire (bits): upload xp u32, count u16, count x (class string, xp u32), currency u32, owned (sh_wallet.lua); delta
+-- Wire (bits): upload xp u32, count u16, count x (class string, xp u32), currency u32, owned (sh_wallet.lua), floor
+-- level u16, count u16, count x (class, level u16); delta
 -- session u32, seq u32, xp u32, count u16, count x (class, xp u32), earned u32, spent u32, owned, then the
 -- entitlement extension (sh_entitlements.lua); levels level u16,
 -- unlockAll bool, maxAttachments u8, count u16, count x (class, level u16); summary xp u32, levelBefore u16,
@@ -28,6 +33,7 @@ lib.MaxClassLength = 64
 lib.MaxMedals = 64
 lib.UploadMaxBytes = 4 + 2 + lib.MaxWeapons * (lib.MaxClassLength + 1 + 4)
     + 4 + 2 + lib.MaxOwned * (lib.MaxKeyLength + 1)
+    + 2 + 2 + lib.MaxWeapons * (lib.MaxClassLength + 1 + 2)
 
 local maxU32 = 2 ^ 32 - 1
 
@@ -71,6 +77,28 @@ local function checkedWeapons(raw, limit)
     return kept
 end
 
+---@param value any
+---@return integer?
+local function checkLevel(value)
+    local level = lib._CheckXP(value, 65535)
+    if level == nil or level < 1 then return nil end
+    return level
+end
+
+function lib._CheckFloor(raw, weapons)
+    local source = istable(raw) and raw --[[@as table<string, any>]] or {}
+    ---@type PW.ProgressionFloor
+    local floor = { level = checkLevel(source.level) or 1, weapons = {} }
+    if not istable(source.weapons) then return floor end
+    for class, value in pairs(source.weapons --[[@as table<any, any>]]) do
+        local level = checkLevel(value)
+        if validClass(class) and level ~= nil and level > 1 and (weapons == nil or weapons[class] ~= nil) then
+            floor.weapons[class] = level
+        end
+    end
+    return floor
+end
+
 function lib._CheckState(raw, maxWeapons)
     local source = istable(raw) and raw --[[@as table<string, any>]] or {}
     local kept = checkedWeapons(source.weapons, lib.MaxXP)
@@ -87,7 +115,7 @@ function lib._CheckState(raw, maxWeapons)
     return {
         xp = lib._CheckXP(source.xp, lib.MaxXP) or 0, weapons = weapons,
         currency = lib._CheckXP(source.currency, lib.MaxCurrency) or 0,
-        owned = lib._CheckOwned(source.owned, lib.MaxOwned)
+        owned = lib._CheckOwned(source.owned, lib.MaxOwned), floor = lib._CheckFloor(source.floor, weapons)
     }
 end
 
@@ -104,16 +132,20 @@ function lib._ApplyDelta(current, delta)
     return {
         v = lib.FileVersion, xp = xp, weapons = weapons, batch = { session = delta.session, seq = delta.seq },
         currency = lib._CurrencyAfter(current.currency, delta.earned, delta.spent),
-        owned = lib._MergeOwned(current.owned or {}, lib._CheckOwned(delta.owned, lib.MaxOwned))
+        owned = lib._MergeOwned(current.owned or {}, lib._CheckOwned(delta.owned, lib.MaxOwned)),
+        floor = current.floor
     }, true
 end
 
-function lib._FileFromJson(decoded)
+function lib._FileFromJson(decoded, legacy)
     local source = istable(decoded) and decoded --[[@as table<string, any>]] or {}
     local state = lib._CheckState(source)
     local batch = istable(source.batch) and source.batch --[[@as table<string, any>]] or {}
+    local floor = state.floor
+    if not istable(source.floor) then floor = lib._LegacyFloors(state.xp, state.weapons, legacy) end
     return {
         v = lib.FileVersion, xp = state.xp, weapons = state.weapons, currency = state.currency, owned = state.owned,
+        floor = floor,
         batch = { session = lib._CheckXP(batch.session, maxU32) or 0, seq = lib._CheckXP(batch.seq, maxU32) or 0 }
     }
 end
@@ -122,9 +154,13 @@ function lib._FileToJson(stored)
     ---@type table<string, number>
     local weapons = {}
     for class, xp in pairs(stored.weapons) do weapons[class] = xp end
+    local floor = stored.floor or { level = 1, weapons = {} }
+    ---@type table<string, integer>
+    local floors = {}
+    for class, level in pairs(floor.weapons) do floors[class] = level end
     return {
         v = lib.FileVersion, xp = stored.xp, weapons = weapons, currency = stored.currency or 0,
-        owned = lib._SortedOwned(stored.owned or {}),
+        owned = lib._SortedOwned(stored.owned or {}), floor = { level = floor.level, weapons = floors },
         batch = { session = stored.batch.session, seq = stored.batch.seq }
     }
 end
@@ -197,13 +233,19 @@ function lib._EncodeState(state, writer)
     writeMap(writer, state.weapons, 32)
     writeUInt(writer, state.currency or 0, 32)
     lib._WriteOwned(writer, state.owned or {})
+    local floor = state.floor or { level = 1, weapons = {} }
+    writeUInt(writer, floor.level, 16)
+    writeMap(writer, floor.weapons, 16)
 end
 
 function lib._DecodeState(reader)
     local xp = reader.uint(32)
     local weapons = readMap(reader, 32)
     local currency = lib._CheckXP(reader.uint(32), lib.MaxCurrency) or 0
-    return { xp = xp, weapons = weapons, currency = currency, owned = lib._ReadOwned(reader) }
+    local owned = lib._ReadOwned(reader)
+    local level = reader.uint(16)
+    return { xp = xp, weapons = weapons, currency = currency, owned = owned,
+        floor = { level = level, weapons = readMap(reader, 16) } }
 end
 
 function lib._EncodeDelta(delta, writer)

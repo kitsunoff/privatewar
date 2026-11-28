@@ -16,6 +16,10 @@
 --      category), the option set key of each adapter (GetOptionSetKey), the weights, the level caps and Version.
 --   4. The host setting progression.autounlock (declared by the progression module) is read once per run: a change
 --      takes effect at the next map or pw_reload.
+--   5. Core and tail (progression rebalance step 3): with the progression module the weapons are placed by its
+--      rebalance placement over the account levels 1..progression.levelcap and each weapon gets its own level cap;
+--      the core length and the caps go to PW.Progression._SetCore, so both realms compute the same levels. The perks,
+--      streaks and equipment with a level above 1 (env.extras) take core places, their declared levels stay.
 
 MODULE.Name = "Automatic unlock levels"
 
@@ -26,10 +30,14 @@ PW.AutoUnlock = lib
 PW._AutoUnlock = PW._AutoUnlock or {}
 
 lib.CachePath = "privatewar/unlocks_cache.json"
-lib.Version = 2
+lib.Version = 3
 
-if SERVER then AddCSLuaFile("privatewar/modules/autounlock/sh_rules.lua") end
+if SERVER then
+    AddCSLuaFile("privatewar/modules/autounlock/sh_rules.lua")
+    AddCSLuaFile("privatewar/modules/autounlock/sh_place.lua")
+end
 include("privatewar/modules/autounlock/sh_rules.lua")
+include("privatewar/modules/autounlock/sh_place.lua")
 
 local skipKinds = { melee = true, throwable = true, other = true }
 
@@ -46,8 +54,28 @@ function lib._DefaultEnv()
         hash = function(text) return util.SHA256(text) end,
         clock = SysTime,
         log = function(message) print("[PW] " .. message) end,
-        starters = function() return lib._PresetWeapons(rawget(PW, "Classes") --[[@as PW.Registry?]]) end
+        starters = function() return lib._PresetWeapons(rawget(PW, "Classes") --[[@as PW.Registry?]]) end,
+        extras = function() return lib._ExtraLevels(PW.Registries) end
     }
+end
+
+local extraKinds = { "perks", "streaks", "equipment" }
+
+function lib._ExtraLevels(registries)
+    ---@type table<string, integer[]>
+    local out = {}
+    local unlocks = rawget(PW, "Unlocks") --[[@as PW.UnlocksLib?]]
+    for _, kind in ipairs(extraKinds) do
+        local registry = registries[kind]
+        ---@type integer[]
+        local levels = {}
+        for _, entity in ipairs(registry ~= nil and registry.GetList() or {}) do
+            local level = unlocks ~= nil and unlocks._Spec(entity.Unlock).level or 0
+            if level ~= false then levels[#levels + 1] = math.max(1, level --[[@as integer]]) end
+        end
+        out[kind] = levels
+    end
+    return out
 end
 
 function lib._PresetWeapons(classes)
@@ -91,19 +119,42 @@ end
 ---@param env PW.AutoUnlockEnv
 ---@return PW.AutoUnlockCaps
 local function capsOf(env)
-    local maxLevel, maxWeaponLevel = env.setting("progression.maxlevel"), env.setting("progression.maxweaponlevel")
+    local maxLevel, maxWeaponLevel = env.setting("progression.levelcap"), env.setting("progression.weaponlevelcap")
     return {
-        maxLevel = isnumber(maxLevel) and math.floor(maxLevel) or 55,
-        maxWeaponLevel = isnumber(maxWeaponLevel) and math.floor(maxWeaponLevel) or 30
+        maxLevel = isnumber(maxLevel) and math.floor(maxLevel) or 500,
+        maxWeaponLevel = isnumber(maxWeaponLevel) and math.floor(maxWeaponLevel) or 40
     }
+end
+
+---The placement plan of the core and tail model; nil without the progression module.
+---@param env PW.AutoUnlockEnv
+---@return PW.AutoUnlockPlan?
+local function planOf(env)
+    local progression = rawget(PW, "Progression") --[[@as PW.ProgressionLib?]]
+    if progression == nil or progression.SimulatePlan == nil then return nil end
+    local model = progression._RuntimeModel(progression._Params(env.setting))
+    return { model = model, extras = env.extras ~= nil and env.extras() or {} }
+end
+
+---Hands the core length and the weapon caps of a result to the progression module (nil: the defaults).
+---@param result PW.AutoUnlockResult?
+local function setCore(result)
+    local progression = rawget(PW, "Progression") --[[@as PW.ProgressionLib?]]
+    if progression == nil or progression._SetCore == nil then return end
+    if result == nil or result.coreLevels == nil then
+        progression._SetCore(nil)
+        return
+    end
+    progression._SetCore({ coreLevels = result.coreLevels, caps = result.caps or {} })
 end
 
 ---What the cache key covers.
 ---@param list PW.AutoUnlockCandidate[]
 ---@param env PW.AutoUnlockEnv
 ---@param caps PW.AutoUnlockCaps
+---@param plan PW.AutoUnlockPlan?
 ---@return table
-local function keyParts(list, env, caps)
+local function keyParts(list, env, caps, plan)
     ---@type string[]
     local weaponSet = {}
     ---@type string[]
@@ -121,7 +172,8 @@ local function keyParts(list, env, caps)
         end
     end
     table.sort(optionSets)
-    return { version = lib.Version, weights = lib.Weights, caps = caps, weapons = weaponSet, options = optionSets }
+    return { version = lib.Version, weights = lib.Weights, caps = caps, weapons = weaponSet, options = optionSets,
+        plan = plan }
 end
 
 ---The non-cosmetic options of a slot, with the stats of each.
@@ -221,9 +273,11 @@ end
 ---@param env PW.AutoUnlockEnv
 local function report(run, env)
     local r = (run.result --[[@as PW.AutoUnlockResult]]).report
+    local result = run.result --[[@as PW.AutoUnlockResult]]
+    local core = result.coreLevels ~= nil and string.format(", core %d levels", result.coreLevels) or ""
     env.log(string.format("autounlock: %d weapons in %d categories, %d options (%d without numeric stats: spread " ..
-        "between ranked options), %d entries registered softly; cache %s, %.1f ms", r.weapons, r.categories, r.options,
-        r.noStats, run.registered, run.cacheHit and "hit" or "miss", run.ms))
+        "between ranked options), %d entries registered softly%s; cache %s, %.1f ms", r.weapons, r.categories,
+        r.options, r.noStats, run.registered, core, run.cacheHit and "hit" or "miss", run.ms))
 end
 
 function lib.Run(reg, env)
@@ -232,20 +286,23 @@ function lib.Run(reg, env)
     ---@type PW.AutoUnlockRun
     local run = { enabled = false, cacheHit = false, registered = 0, ms = 0 }
     if env.setting("progression.autounlock") == false then
+        setCore(nil)
         env.log("autounlock: off (progression.autounlock); attachments unlock by count")
         return run
     end
     run.enabled = true
     local caps = capsOf(env)
     local list = candidates(reg, env)
-    local key = lib._CacheKey(keyParts(list, env, caps), env.hash)
+    local plan = planOf(env)
+    local key = lib._CacheKey(keyParts(list, env, caps, plan), env.hash)
     local result = readCache(env, key)
     run.cacheHit = result ~= nil
     if result == nil then
-        result = lib._Compute(gather(list, env), lib.Weights, caps)
+        result = lib._Compute(gather(list, env), lib.Weights, caps, plan)
         env.write(lib.CachePath, util.TableToJSON({ key = key, version = lib.Version, result = result }))
     end
     run.result = result
+    setCore(result)
     run.registered = register(reg, result)
     run.ms = (env.clock() - start) * 1000
     PW._AutoUnlock.last = run

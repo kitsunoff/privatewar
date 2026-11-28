@@ -129,6 +129,9 @@
 ---@field _SimOpenCount fun(n: integer, model: PW.SimModel): integer
 ---@field _SimOptionCount fun(weapon: PW.SimWeapon): integer
 ---@field _SimPickEven fun(n: integer, k: integer): integer[]
+---Pure: indices of the core weapons of a category (weakest first): every starter, then the remaining places of K
+---evenly across the other weapons (the weakest and the strongest included).
+---@field _SimCoreSet fun(list: PW.SimWeapon[], k: integer): table<integer, boolean>
 ---@field _SimSpreadEven fun(count: integer, first: integer, last: integer): integer[]
 ---@field _SimCurrentCosts fun(model: PW.SimModel): number[], number[]
 ---@field _SimTable fun(content: PW.SimContent, opts: PW.SimTableOptions): string[]

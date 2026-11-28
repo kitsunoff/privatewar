@@ -62,11 +62,17 @@ local function weaponsOf(catalogue, xp)
     return out
 end
 
+---The weapon curve of this realm: level, XP into it, XP to the next and the weapon's cap (its own track and cap,
+---the floor of a migrated save included).
 ---@param lib PW.ProgressionLib
----@return fun(xp: number): integer, number, number
-local function weaponCurve(lib)
+---@param floors table<string, integer>
+---@return fun(xp: number, class: string): integer, number, number, integer
+local function weaponCurve(lib, floors)
     local params = lib._Params(function(id) return PW.Setting(id) end)
-    return function(xp) return lib._WeaponLevel(params, xp) end
+    return function(xp, class)
+        local level, into, need = lib._WeaponLevel(params, xp, class, floors[class])
+        return level, into, need, lib._WeaponCap(params, class)
+    end
 end
 
 ---@param view PWProgressHomeView
@@ -75,7 +81,9 @@ end
 local function showWeapons(view, lib, catalogue)
     local file = lib.GetLocalFile()
     local xp = file ~= nil and file.weapons or {}
-    local rows = progress().Weapons(weaponsOf(catalogue, xp), xp, weaponCurve(lib))
+    local floor = file ~= nil and file.floor or nil
+    local curve = weaponCurve(lib, floor ~= nil and floor.weapons or {})
+    local rows = progress().Weapons(weaponsOf(catalogue, xp), xp, curve)
     view.weapon = view.weapon or (rows[1] ~= nil and rows[1].id or nil)
     store().UpdateCards(view.weaponList, progress().WeaponCards(rows), view.weapon)
 end
