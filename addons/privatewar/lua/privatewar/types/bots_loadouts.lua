@@ -25,6 +25,12 @@
 ---@field name string
 ---@field loadout PW.Loadout the player's repaired, available class (checked against the player's unlocks)
 
+---One registered weapon as plain data for the knife fallback.
+---@class PW.BotKnifeFact
+---@field class string
+---@field own boolean of the adapter of the asking generator
+---@field knife boolean
+
 ---The sources of bots.classes.
 ---@class PW.BotClassSources
 ---@field preset? boolean
@@ -75,6 +81,12 @@
 ---@field Clear fun(bot: Player)
 ---Server: the ref of a bot's class, nil when it has none.
 ---@field PickOf fun(bot: Player): string?
+---Pure: a melee weapon with the knife hold type, or one named "knife" with a one-handed melee or no hold type.
+---@field IsKnife fun(class: string, kind: string?, holdType: string?): boolean
+---Pure: the generator knife fallback: knives of other bases sorted by class, else the default melee (none when nil).
+---@field FallbackKnives fun(weapons: PW.BotKnifeFact[], default: string?): string[]
+---Server: FallbackKnives over the enabled weapons registry; own is the generator's adapter (nil: every base).
+---@field InstalledFallbackKnives fun(own: PW.Adapter?): string[]
 
 ---Internal (server): the players' pool and the picks.
 ---@class PW.BotLoadoutsStore

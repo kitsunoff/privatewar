@@ -144,6 +144,21 @@ ARC9 = nil
 ---@field memo PW.Arc9Memo the class slots, slot lists and option lists of the adapter
 ---@field perf PW.Arc9ConVarSwap the performance profile's ConVars of this realm (PerfConVars[realm])
 
+---One text rule of the ARC9 category mapping.
+---@class PW.Arc9CategoryRule
+---@field category string
+---@field needles string[] lower-case plain substrings
+
+---Plain facts of one ARC9 SWEP for its category.
+---@class PW.Arc9CategoryFacts
+---@field kind? PW.WeaponKind
+---@field weptype? integer ARC9.WEAPON_* (stored ARC9WeaponCategory or ARC9.SpawnableWeapons)
+---@field sub? string SWEP.SubCategory (may carry a leading sort digit)
+---@field class? string SWEP.Class
+---@field keys? table<string, string> PhraseKeys of ARC9.PhraseTable
+---@field num? number SWEP.Num (pellets)
+---@field holdType? string SWEP.HoldType
+
 ---Pure helpers and the lock of the ARC9 integration (module arc9).
 ---@class PW.Arc9Lib
 ---ARC9 weapon type (ARC9.WEAPON_*) to PW category. Types without an entry have no category.
@@ -199,8 +214,18 @@ ARC9 = nil
 ---@field _Memo fun(memo: PW.Arc9Memo, revision: string, key: string, compute: fun(): any): any
 ---What the memo of the adapter depends on: ARC9's attachment table, its count and the blacklist size.
 ---@field Revision fun(): string
----Pure: a PW.WeaponInfo from an ARC9 SWEP table and its ARC9 weapon type.
----@field _InfoFrom fun(swep: table<string, any>, weptype: integer?): PW.WeaponInfo
+---Pure: a PW.WeaponInfo from an ARC9 SWEP table, its ARC9 weapon type and the phrase keys (PhraseKeys) of the
+---localized texts; the category comes from CategoryOf, slot 2 for a pistol.
+---@field _InfoFrom fun(swep: table<string, any>, weptype: integer?, keys: table<string, string>?): PW.WeaponInfo
+---Ordered text rules of CategoryOf: the first rule with a needle found in a text gives its category.
+---@field CategoryRules PW.Arc9CategoryRule[]
+---Pure: the PW category of an ARC9 gun or launcher (nil for melee, throwables and what cannot be classified): the
+---first of SubCategory, its phrase key, Class and its phrase key that a CategoryRules entry matches; else the ARC9
+---type (Categories); else several pellets (shotgun) or a pistol hold type (pistol).
+---@field CategoryOf fun(facts: PW.Arc9CategoryFacts): string?
+---Pure: localized text to its ARC9 phrase key over every language of a phrase table, for keys naming a class or a
+---category ("class_", "category_"); the smallest key wins a shared text. nil gives an empty map.
+---@field PhraseKeys fun(phraseTable: table<string, table<string, any>>?): table<string, string>
 ---Pure: the address of a slot id ("3" or "3.1") as indices, nil when it is not one.
 ---@field _ParseAddress fun(id: any): integer[]?
 ---Pure: the slot ids of a build, parents before children, then by index.
