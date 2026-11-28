@@ -2,7 +2,7 @@
 
 **RESEARCH / NOT DECIDED.** Proposal and measurements only. No decision in `design/` and no contract in `docs/api/`
 changes through this note, and no runtime code was added. Research explains why; when this note and `design/`
-disagree, `design/` wins. Change record: [css-map-objectives](../changes/planned/css-map-objectives.md).
+disagree, `design/` wins. Change record: [css-map-objectives](../changes/in-progress/css-map-objectives.md).
 
 Measured on the Steam Deck on 2026-11-28 with the integration build `integration/overnight-2026-11-28` at `62ce4f3`
 (dev bridge loaded, no GLuaTest), on the 18 installed CS:S maps (`addons/css_content/maps`, each with its `.nav`).
@@ -10,6 +10,9 @@ All numbers come from Lua evaluated in the running listen server through `script
 prototype lived only in server memory (section 11). No unit tests were run. The Deck became unreachable over the
 network near the end of the session, so the planned screenshots and the bot match on injected data were **not done**
 (section 8).
+
+Update 2026-11-29: section 12 records the authored map files written from these measurements (no design change),
+with the cover and dead-end checks and the per-map result.
 
 Paths are relative to `addons/privatewar/lua/privatewar/` unless they start with `addons/`, `notes/` or `design/`.
 
@@ -434,3 +437,131 @@ end
 
 `band(lo, hi)` keeps candidates with `lo <= r <= hi`, at least `0.25 D` of path from B and 640 units from it;
 `top40` takes the 40 most open hull-clear ones.
+
+## 12. Authored map data from the measurements (2026-11-29)
+
+The maintainer chose the route that needs no design change: an agent measures each map in the running game and writes
+**static authored map files** `lua/privatewar/maps/<map>.lua`, the same kind as `maps/gm_construct.lua`, allowed by
+`design/03-mapdata.md` d.2 to d.4. No generator ships; the prototype stayed in the scratch directory (section 11).
+Revisions R1 to R7 of the change record are still unapproved and unaffected by this.
+
+Measured on the Steam Deck on 2026-11-29 with branch `feat/css-map-data` (dev bridge, no GLuaTest). [measured]
+
+### 12.1 Changes to the section 6 algorithms
+
+1. **Cover and dead-end checks** (12.2, 12.3) filter every Domination flag, Hardpoint zone and generated `cs_` S&D
+   site, and add a small bonus to the scores (`min(cover, 0.75)`, weight 0.3 for pairs; a 0.6 to 1.0 factor on
+   openness for single picks).
+2. **Hardpoint activation probe on every candidate**: `PW.Hardpoint.CheckActivation` on a two-zone layout at the
+   candidate (floor, hull, arrival, routes from every detected spawn). Without it de_port's B flag and first zone sat
+   on a floor the activation rejects. It makes generation slow (3 to 44 s per map), acceptable offline only.
+3. **Domination A and C** need at least `0.3 D` of path from B (was `0.25 D`); this moved cs_office's A away from B.
+4. **`de_` S&D**: `PW.SND.Derive` over floor-snapped spawn entities (6.1), with nav points ordered by distance to the
+   target centres so the plant point is the most central safe area (falls back to the detector's own order when
+   every central area is blocked, as on de_inferno). Labels: targetname letter, then nav place at the target, then
+   geometry.
+5. **`cs_` S&D**: hostage cluster fallback threshold `0.25 D` (was `0.15 D`) and generic depth target `0.95 D` (was
+   `1.15 D`), as recommended in 7.3; candidates must pass `PW.SND._AutoSafe`; the two sites are fed to
+   `PW.SND.Derive` as 320 x 320 boxes so the existing safety, bomb point and route checks apply; radius 160, above
+   96, below 16.
+6. **Acceptance for writing a mode**: Domination: `dom:ValidateMapData`. Hardpoint: 3 or 4 zones, `|bias| <= 0.08`,
+   shortest rotation leg at least 1000 units, `ValidateLayout` and `CheckActivation`. S&D: `PW.SND.Validate` and
+   `PW.SND.Activate`.
+
+### 12.2 Cover
+
+From the point (a nav area centre on the floor), 16 horizontal rays at standing eye height (64) and crouch eye height
+(36), length 400, `MASK_SHOT`, players filtered. A direction is **full cover** when the standing ray hits, **low
+cover** when only the crouch ray hits. `cover` = covered directions / 16.
+
+Distribution over 5888 sampled candidate areas of the 18 maps (every k-th candidate, about 250 to 490 per map):
+
+| cover | < 0.2 | 0.2 to 0.4 | 0.4 to 0.6 | 0.6 to 0.8 | >= 0.8 |
+| --- | --- | --- | --- | --- | --- |
+| share | 2.3 % | 5.0 % | 13.6 % | 28.4 % | 50.7 % |
+
+CS maps are dense: a wall within 400 units in most directions is normal. Open areas cluster on de_port (15 % below
+0.2), cs_compound (11 %), cs_militia (7 %) and cs_assault (6 %). **Threshold: cover >= 0.25** for flags, zones and
+generated sites; when no candidate passes, the pick is repeated without it and the file says "Cover rule relaxed"
+(this did not happen in the final run). Fully enclosed points (cover 1.0) are allowed; the 0.75 cap of the bonus only
+stops preferring them. The real bomb sites of de_port have cover 0.25 (A) and 0.06 (B): the map is open there.
+
+### 12.3 Dead ends (exits)
+
+On the undirected nav graph (ladders excluded), a bounded Dijkstra from the point's area gives path distances. Core =
+areas within `R = 350`; band = areas outside the core within `R + W` (`W = 250`) or adjacent to the core. Each
+connected component of the band is one corridor out; it counts when it continues outward (reaches `R + 0.6 W` or
+touches an area beyond the band). A component that wraps around the point (touches at least 5 of 8 direction
+sectors) counts twice, so a point in the middle of a big yard is not a dead end. **Dead end = exits <= 1**: never used
+for Domination flags, Hardpoint zones or generated S&D sites.
+
+Exits over the same sample: 1 exit 6.8 %, 2 exits 36.8 %, 3 exits 29.6 %, 4 or more 26.7 % (no area has 0). Dead ends
+are most common on cs_compound (22 %), cs_assault (18 %), de_aztec (12 %) and de_dust2 (11 %). Two real bomb sites
+are dead ends by this measure and stay as the map defines them: de_aztec A and de_piranesi B.
+
+Respawn points were not written (12.5), so "deprioritise dead ends for respawns" is not applied.
+
+### 12.4 Result per map
+
+Per Domination point: nav place, axis ratio `r` (0 = T spawn, 1 = CT spawn), cover, exits. Hardpoint: bias and zones
+in rotation order. S&D: label source (`de_`) or site rule (`cs_`), spawns per side after the floor snap and checks.
+
+| Map | Domination A ; B ; C | Hardpoint | S&D |
+| --- | --- | --- | --- |
+| de_aztec | Water 0.26/0.44/3 ; BombsiteB 0.50/0.63/3 ; SideHall 0.77/0.75/2 | bias 0.000; Water, BombsiteB, Bridge, Water | place; 20/20 |
+| de_cbble | Inside 0.36/0.75/3 ; Courtyard 0.50/0.38/4 ; BombsiteB 0.64/0.38/4 | bias 0.060; Courtyard, BombsiteB, SideHall, Inside | place; 19/20 |
+| de_chateau | BombsiteA 0.33/0.88/4 ; BackWay 0.53/0.81/3 ; BombsiteB 0.65/0.75/7 | bias 0.035; WineCellar, BombsiteA, Inside | place; 20/20 |
+| de_dust | Bridge 0.32/0.69/3 ; Middle 0.49/0.81/3 ; Front 0.68/0.81/2 | bias -0.015; BombsiteA, Back, Front, Back | place; 21/20 |
+| de_dust2 | Tunnel 0.33/0.56/4 ; Middle 0.46/0.75/3 ; Side 0.65/0.69/2 | bias -0.018; Side, Tunnel, Middle, DoubleDoors | place; 20/20 |
+| de_inferno | Tower 0.29/0.81/5 ; Middle 0.55/0.75/3 ; BombsiteA 0.70/0.75/5 | **not written**: bias +0.102 (CT-leaning) | place; 20/20 |
+| de_nuke | Inside 0.39/0.88/5 ; SideYard 0.51/0.81/3 ; SideHall 0.61/0.63/3 | bias 0.015; SideYard, Ramp, Underground, Roof | targetname; 20/20 |
+| de_piranesi | SideHall 0.36/0.88/3 ; BombsiteA 0.52/0.69/7 ; FrontRoom 0.66/0.94/3 | bias 0.010; BombsiteA, BombsiteB, Courtyard, Side | place; 19/20 |
+| de_port | Alley 0.36/0.88/3 ; Middle 0.52/0.56/5 ; BombsiteA 0.65/0.63/5 | bias 0.049; Middle, BombsiteA, House, Alley | place; 20/20 |
+| de_prodigy | Outside 0.21/0.94/2 ; SecurityDoors 0.53/0.94/2 ; LongHall 0.80/0.88/4 | bias 0.000 (relaxed pool); Outside, SecurityDoors, Outside, Upstairs | place; 20/20 |
+| de_tides | BombsiteA 0.38/0.69/3 ; Bridge 0.54/0.88/4 ; BombsiteA 0.62/0.75/3 | **not written**: fewer than 3 zones | targetname; 20/20 |
+| de_train | BackAlley 0.25/0.81/3 ; BombsiteA 0.45/0.75/4 ; BombsiteB 0.75/0.88/8 | bias -0.010; BombsiteA, BombsiteB, SideAlley, Bathroom | targetname; 20/20 |
+| cs_assault | Entrance 0.30/0.38/2 ; Outside 0.51/0.63/5 ; Outside 0.71/0.38/4 | bias 0.030; 4 zones, shortest leg 1251 | beta, generic: SideDoor, Entrance; 20/20 |
+| cs_compound | Side 0.29/0.38/3 ; FarSide 0.51/0.69/2 ; FarSide 0.73/0.50/2 | bias -0.057; FarSide, Outside, Back, Side | beta, cluster + generic: FarSide, Back; 16/16 |
+| cs_havana | BackAlley 0.35/0.81/3 ; Dumpster 0.45/0.44/2 ; BackAlley 0.66/0.69/3 | bias -0.017; BackAlley, Dumpster, Apartments, Courtyard | beta, generic: Dumpster, BackAlley; 20/20 |
+| cs_italy | Middle 0.38/0.94/2 ; Market 0.50/0.88/2 ; FarSide 0.61/0.81/3 | bias -0.054; Market, WineCellar, FarSide, Middle | beta, generic: WineCellar, LongHall; 20/20 |
+| cs_militia | Kitchen 0.25/0.75/4 ; FrontYard 0.54/0.69/2 ; Water 0.75/0.81/2 | **not written**: bias -0.117 (T-leaning, 3 zones) | **not written**: no fair second site |
+| cs_office | BackWay 0.25/0.88/4 ; BackYard 0.51/0.56/2 ; FrontYard 0.75/0.31/4 | bias 0.053; BackYard, FrontYard, SideHall, FrontYard | beta, generic: MainHall, BackYard; 20/20 |
+
+Totals: Domination 18 of 18 maps, Hardpoint 15 of 18, S&D 17 of 18 (12 real `de_` layouts, 5 beta `cs_` layouts). On
+`cs_` maps the attackers are the CT spawns (side 1). Every point has a comment with its numbers in the map file.
+
+Judgements:
+
+1. **de_inferno Hardpoint skipped**: both bomb sites are in the rotation at `r` 0.67 and the mean `r` is 0.60, so the
+   CT side reaches three of four zones first. Dropping one zone still leaves the bias above 0.08.
+2. **cs_militia Hardpoint skipped**: only 3 zones fit, two of them at `r` 0.32 (T side), bias -0.117.
+3. **de_inferno labels** come from the nav places (`BombsiteA` at the target near (344, 2752)); the targets are
+   unnamed, so the place is the only label source. A human should confirm it matches the Counter-Strike letters.
+
+### 12.5 Respawn points for TDM, FFA and KC: not written
+
+The only map field for spawn points is `MAP.Spawns` (`types/map.lua`), and the spawns module has no place for a
+shared pool that is excluded from the first spawn of a match:
+
+1. `PW.Map._Layer` returns the file's `Spawns` whenever it has a point and ignores the detected entities and the
+   `firstTeam` argument (`modules/mapdata/shared.lua`).
+2. `PW.Spawns._Pool(spawns, team, all = false)`, used for the first spawn, returns the team's points **plus the
+   any-team (0) points** (`modules/spawns/shared.lua`).
+
+A file with `Spawns = { [1] = T, [2] = CT, [0] = generated pool }` would put first spawns into the generated pool, and
+a file without team 0 adds nothing. As instructed, no schema field was invented; the maintainer has to decide (for
+example a respawn-only pool in the map schema, or `_Pool` leaving out team 0 for first spawns). The measurements of
+section 7.4 still apply.
+
+### 12.6 Verification
+
+- In game, before writing a file: `dom:ValidateMapData`, `PW.Hardpoint.ValidateLayout` and `CheckActivation`,
+  `PW.SND.Validate` and `PW.SND.Activate` on the generated tables.
+- After `deploy.sh`, per map after `changelevel`: `PW.Map.ModeFits` for dom, hardpoint, snd, tdm, ffa and kc (the
+  authored source), `CheckActivation` and `PW.SND.Activate` on the loaded file, `PW.SND.PrepareMap("snd")`, and a
+  floor trace under each flag.
+- GLuaTest `maps_css_data.lua`: the written modes per map, the validators, point separation, distinct spawns, no
+  `MAP.Spawns`, and the `de_` labels against the target centres measured here.
+- Screenshots with temporary props at the points: de_dust2 (a flag and a zone) and cs_office (an S&D site).
+- Full Deck `make test`: 2680 passed, 1 failed (known `bots.tickbudget` baseline), 1 skipped.
+- Not done: a bot match in each mode on each map; human acceptance.
