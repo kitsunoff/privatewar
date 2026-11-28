@@ -63,6 +63,11 @@
 ---@field ChoiceNet string choice channel (client to server)
 ---@field KillNet string kill banner channel (server to killer)
 ---@field ChoiceMaxLen integer wrapper byte limit for the selection channel
+---@field CardKey string the NW2 string holding a player's effective, server-validated card id
+---@field PlayerCard fun(ply: Player): string? the shown card of a player: registered and enabled, else nil
+---@field _ShownCard fun(raw: any, find: fun(id: string): PW.CallingCard?): string? re-validates a published id
+---@field _ThumbRect fun(right: number, top: number, rowH: number, inset: number): number, number, number, number 4:1
+---@field _PaintThumb fun(card: PW.CardPlate, draw: PW.CardPainter, rect: PW.UIRect) art only, no text or gradient
 ---@field _Active fun(): boolean
 ---@field _ValidChoice fun(id: any): boolean
 ---@field _CardDefinition fun(id: string): PW.CallingCard? includes disabled definitions
@@ -77,6 +82,7 @@
 ---@field _OnChoice? fun(store: PW.CallingCardsStore, ply: Player, choice: any): boolean
 ---@field _OnSpawn? fun(store: PW.CallingCardsStore, ply: Player)
 ---@field _OnKill? fun(store: PW.CallingCardsStore, victim: Player, attacker: Entity)
+---@field _OnUnlocksChanged? fun(store: PW.CallingCardsStore, ply: Player) re-resolves a human's published card
 ---@field _BannerAlpha? fun(startedAt: number, now: number, fadeIn: number, hold: number, fadeOut: number): number
 ---@field _BannerRect? fun(scrW: number, scrH: number, scale: number): number, number, number, number
 ---@field _PushBanner? fun(banner: PW.CardBanner, packet: PW.KillCardState, now: number)
@@ -88,6 +94,7 @@
 ---@field _FitName? fun(name: string, width: number): string client: fit a name into the plate's text area
 ---@field _DrawPlate? fun(card: PW.CardPlate, name: string, label: string, rect: PW.UIRect, alpha: number)
 ---@field _DrawBanner? fun() client: paint the current kill banner without rebuilding its display state
+---@field DrawThumb? fun(id: string, rect: PW.UIRect) client: paint a card thumbnail from the cached plate
 ---@field _PickerCard? fun(id: string, name: string, requirement: PW.UnlockRequirement): PW.UICard
 ---@field _SelectPickerCard? fun(rows: PW.UICard[], id: string, write: PW.CardSettingWrite): boolean
 ---@field _PushPicker? fun(model: PW.UIRouterModel): boolean

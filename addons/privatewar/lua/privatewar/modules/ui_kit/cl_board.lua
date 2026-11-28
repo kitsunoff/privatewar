@@ -19,6 +19,8 @@ local paint, board = lib.Draw, lib.Board
 ---@field killsX number
 ---@field deathsX number
 ---@field scoreX number
+---@field columns PW.UIBoardColumns
+---@field cardRect PW.UIRect reused while painting card thumbnails
 ---@field columnsH number
 ---@field body string
 ---@field small string
@@ -29,6 +31,7 @@ local class = {}
 ---@param self PWMatchBoard
 function class:Init()
     self.lines, self.label = {}, "SCORE"
+    self.cardRect = { x = 0, y = 0, w = 0, h = 0 }
     self:SetMouseInputEnabled(false)
     self:SetKeyboardInputEnabled(false)
 end
@@ -69,7 +72,9 @@ function class:PerformLayout(width)
     local px = paint.Px
     self.body, self.small, self.heading = lib.Font("body"), lib.Font("small"), lib.Font("h2")
     self.pad, self.edge, self.columnsH = px(20), px(4), px(36)
-    self.nameX, self.killsX, self.deathsX, self.scoreX = px(76), width - px(320), width - px(200), width - px(20)
+    local columns = board.Columns(width, px)
+    self.columns = columns
+    self.nameX, self.killsX, self.deathsX, self.scoreX = columns.nameX, columns.killsX, columns.deathsX, columns.scoreX
     local y = self.columnsH
     for index, line in ipairs(self.lines) do
         if line.header and index > 1 then y = y + px(12) end
@@ -82,7 +87,7 @@ function class:PerformLayout(width)
             fitLine(line, width - 3 * self.pad - scoreW, self.heading)
         else
             line.ink = line.me and s.accent or s.text
-            fitLine(line, self.killsX - self.nameX - px(line.bot and 112 or 48), self.body)
+            fitLine(line, columns.nameEnd - self.nameX - px(line.bot and 64 or 0), self.body)
             surface.SetFont(self.body)
             line.botX = self.nameX + surface.GetTextSize(line.name) + px(12)
         end
@@ -113,6 +118,12 @@ local function paintLine(self_, line, width)
     draw.SimpleText(line.name, self_.body, self_.nameX, cy, ink, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     if line.bot then
         draw.SimpleText("BOT", self_.small, line.botX, cy, s.text_muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    end
+    local columns, cards = self_.columns, rawget(PW, "CallingCards") --[[@as PW.CallingCardsLib?]]
+    if line.card ~= nil and columns.cardW > 0 and cards ~= nil and cards.DrawThumb ~= nil then
+        local rect = self_.cardRect
+        rect.x, rect.y, rect.w, rect.h = columns.cardX, y + columns.cardY, columns.cardW, columns.cardH
+        cards.DrawThumb(line.card, rect)
     end
     draw.SimpleText(line.kills, self_.body, self_.killsX, cy, s.text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
     draw.SimpleText(line.deaths, self_.body, self_.deathsX, cy, s.text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)

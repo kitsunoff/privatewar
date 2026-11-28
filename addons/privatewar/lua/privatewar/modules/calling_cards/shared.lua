@@ -9,6 +9,7 @@ lib.Default = "default"
 lib.ChoiceNet = "pw_card_choice"
 lib.KillNet = "pw_kill_card"
 lib.ChoiceMaxLen = 34
+lib.CardKey = "pw_card"
 local fieldMax = 32
 local stringMaxBits = (fieldMax + 1) * 8
 
@@ -46,6 +47,20 @@ module.Settings = {
     },
     banner = { scope = "client", type = "bool", default = true, label = "Show kill card banner" }
 }
+
+-- The published NW2 value is server-validated, but a client still re-checks it against its own registry.
+function lib._ShownCard(raw, find)
+    if not isstring(raw) or raw == "" or not lib._ValidChoice(raw) then return nil end
+    ---@cast raw string
+    local card = find(raw)
+    if card == nil or not card:IsValid() then return nil end
+    return raw
+end
+
+function lib.PlayerCard(ply)
+    if not lib._Active() or not IsValid(ply) then return nil end
+    return lib._ShownCard(ply:GetNW2String(lib.CardKey, ""), lib._CardDefinition)
+end
 
 function lib._Resolve(id, facts)
     if not lib._ValidChoice(id) then return facts.previous or lib.Default end
@@ -137,7 +152,13 @@ function lib._PlateStyle(hasMaterial, width, height)
     return width <= 32 and height <= 32 and "icon" or "art"
 end
 
-function lib._PaintPlate(card, draw, name, label, rect)
+function lib._ThumbRect(right, top, rowH, inset)
+    local h = math.max(0, rowH - 2 * inset)
+    local w = 4 * h
+    return right - w, top + inset, w, h
+end
+
+function lib._PaintThumb(card, draw, rect)
     local x, y, w, h = rect.x, rect.y, rect.w, rect.h
     if card.style ~= "art" then draw.plate(card.rarity, x, y, w, h) end
     if card.style == "art" then
@@ -148,6 +169,11 @@ function lib._PaintPlate(card, draw, name, label, rect)
         local iconW, iconH = sourceW * fit, sourceH * fit
         draw.art(card, x + (w - iconW) / 2, y + (h - iconH) / 2, iconW, iconH)
     end
+end
+
+function lib._PaintPlate(card, draw, name, label, rect)
+    local x, y, w, h = rect.x, rect.y, rect.w, rect.h
+    lib._PaintThumb(card, draw, rect)
     draw.gradient(x, y, w * 0.55, h, 0.85)
     draw.text(name, label, card.style == "missing" and card.title or "", x, y, w, h)
 end

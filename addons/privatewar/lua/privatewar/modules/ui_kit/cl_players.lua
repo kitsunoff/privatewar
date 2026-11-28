@@ -26,6 +26,10 @@ local headerHeight, rowHeight, botsHeight = 52, 44, 40
 ---@class PWPlayerRow : PWButton
 ---@field info PW.UIPlayerInfo
 ---@field relation PW.UITeamRelation
+---@field slots? PW.UIPlayerRowSlots
+---@field slotW? number the width the slots and fitted name were made for
+---@field fitted? string the name fitted before the card thumbnail
+---@field hostW number
 local rowClass = {}
 
 ---@param info PW.UIPlayerInfo
@@ -34,6 +38,24 @@ function rowClass:SetPlayer(info, relation)
     self.info, self.relation = info, relation
     self:SetText(info.name)
     self:SetTall(paint.Px(rowHeight))
+    self.slotW = nil
+end
+
+---Slots and the fitted name depend on the width only; they are rebuilt when it changes, never every frame.
+---@param self PWPlayerRow
+---@param w number
+---@param h number
+local function layoutRow(self, w, h)
+    self.slotW = w
+    self.hostW = 0
+    if self.info ~= nil and self.info.host then
+        surface.SetFont(fontSmall)
+        local tw = surface.GetTextSize("HOST")
+        self.hostW = tw + paint.Px(16)
+    end
+    self.slots = lib.PlayerRowSlots(w, h, paint.Px, self.hostW, self.info ~= nil and self.info.card ~= nil)
+    surface.SetFont(fontBody)
+    self.fitted = lib.Board.Fit(self._label, self.slots.nameW, surface.GetTextSize)
 end
 
 ---@param w number
@@ -43,13 +65,18 @@ function rowClass:Paint(w, h)
     if self._pwFocused then paint.Rect(0, 0, w, h, s.bg_hover) end
     local bar = self.relation == "neutral" and s.border_strong or relationColour(self.relation)
     paint.Rect(paint.Px(20), paint.Px(8), paint.Px(4), h - paint.Px(16), bar)
-    local x = paint.Px(36)
-    draw.SimpleText(self._label, fontBody, x, h / 2, s.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    if self.slotW ~= w then layoutRow(self, w, h) end
+    local slots = self.slots --[[@as PW.UIPlayerRowSlots]]
+    draw.SimpleText(self.fitted or "", fontBody, slots.nameX, h / 2, s.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    local cards = rawget(PW, "CallingCards") --[[@as PW.CallingCardsLib?]]
+    if slots.card ~= nil and cards ~= nil and cards.DrawThumb ~= nil then
+        cards.DrawThumb(self.info.card --[[@as string]], slots.card)
+    end
     if self.info ~= nil and self.info.host then
         local pad = paint.Px(20)
         surface.SetFont(fontSmall)
-        local tw, th = surface.GetTextSize("HOST")
-        local bw, bh = tw + paint.Px(16), th + paint.Px(4)
+        local _, th = surface.GetTextSize("HOST")
+        local bw, bh = self.hostW, th + paint.Px(4)
         local bx, by = w - pad - bw, math.floor((h - bh) / 2)
         paint.Outline(bx, by, bw, bh, s.accent, paint.Px(2))
         draw.SimpleText("HOST", fontSmall, bx + bw / 2, h / 2, s.accent, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
@@ -179,8 +206,10 @@ vgui.Register("PWPlayerList", listClass, "Panel")
 function lib.CollectPlayers()
     ---@type PW.UIPlayerInfo[]
     local out = {}
+    local cards = rawget(PW, "CallingCards") --[[@as PW.CallingCardsLib?]]
     for _, ply in ipairs(player.GetAll()) do
-        out[#out + 1] = { name = ply:Nick(), bot = ply:IsBot(), host = ply:IsListenServerHost(), team = ply:Team() }
+        out[#out + 1] = { name = ply:Nick(), bot = ply:IsBot(), host = ply:IsListenServerHost(), team = ply:Team(),
+            card = cards ~= nil and cards.PlayerCard(ply) or nil }
     end
     return out
 end

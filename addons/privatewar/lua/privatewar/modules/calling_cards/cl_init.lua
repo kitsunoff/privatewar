@@ -3,7 +3,7 @@
 local module = MODULE --[[@as PW.CallingCardsModuleClient]]
 local lib = assert(PW.CallingCards)
 local pushBanner, visibleAlpha, bannerRect = assert(lib._PushBanner), assert(lib._VisibleAlpha), assert(lib._BannerRect)
-local plateStyle, paintPlate = assert(lib._PlateStyle), assert(lib._PaintPlate)
+local plateStyle, paintPlate, paintThumb = assert(lib._PlateStyle), assert(lib._PaintPlate), assert(lib._PaintThumb)
 
 ---@type PW.CardBanner
 local banner = {}
@@ -117,6 +117,12 @@ local function drawPlate(card, name, label, bounds, alpha)
 end
 
 lib._PlateFor, lib._FitName, lib._DrawPlate = plateFor, fitName, drawPlate
+
+function lib.DrawThumb(id, bounds)
+    if not lib._Active() then return end
+    local card = plateFor(id)
+    if card ~= plain then paintThumb(card, painter, bounds) end
+end
 
 local function refreshView()
     local packet = banner.packet

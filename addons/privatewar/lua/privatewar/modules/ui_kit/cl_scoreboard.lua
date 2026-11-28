@@ -46,6 +46,13 @@ function sb.Gather()
     end
     local rowsOf = assert(lib.Postmatch).Rows
     local rows = rowsOf ~= nil and rowsOf() or {}
+    local cards = rawget(PW, "CallingCards") --[[@as PW.CallingCardsLib?]]
+    if cards ~= nil then
+        ---@type table<integer, string>
+        local shown = {}
+        for _, ply in ipairs(player.GetAll()) do shown[ply:UserID()] = cards.PlayerCard(ply) end
+        sb.AttachCards(rows, shown)
+    end
     local ends = GetGlobal2Float(rules ~= nil and rules._EndsKey or "pw_mode_ends", -1)
     local remaining = math.max(0, math.ceil(ends - CurTime()))
     ---@type PW.UIScoreboardData
