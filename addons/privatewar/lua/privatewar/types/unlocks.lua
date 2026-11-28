@@ -1,7 +1,8 @@
 ---@meta
 -- Unlock authority types (06-progression.md d.8).
 
----@alias PW.UnlockField integer|false|{ level?: integer|false, hint?: string, reward?: string }
+---`core` (0 < core <= 1, without `level`): the account level at that share of the content-driven core (06 d.4).
+---@alias PW.UnlockField integer|false|{ level?: integer|false, core?: number, hint?: string, reward?: string }
 ---@alias PW.UnlockKeyCheck fun(key: string): boolean
 
 ---@class PW.UnlockSpec
