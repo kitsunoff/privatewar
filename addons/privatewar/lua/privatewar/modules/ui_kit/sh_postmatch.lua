@@ -3,6 +3,9 @@
 -- and the local player, the final scoreboard order, the level bar segments and their animation, the medal and weapon
 -- lists, the currency earned and when the client opens or closes the screen. The client glue is cl_postmatch.lua, the
 -- screen screens/postmatch.lua. Everything here is plain data in, plain data out.
+-- Step 3b of the progression rebalance (06-progression.md d.10; Q23, Q24): the XP lines by source with the rested
+-- bonus as its own line (no unannounced bonus) and the unlock lines; progress is shown as plain levels and bars, and
+-- NearMiss guards the copy against "almost there" / "N left" framing.
 
 local lib = (rawget(PW, "UI") or {}) --[[@as PW.UILib]]
 PW.UI = lib
@@ -258,6 +261,86 @@ function pm.Weapons(list, nameOf)
         return a.class < b.class
     end)
     return out
+end
+
+pm.SourceLabels = { ["@rewards"] = "Rewards", ["@other"] = "Other XP" }
+pm.EmptyUnlocks = "No new unlocks this match."
+
+---@param text string
+---@return string
+local function upperFirst(text)
+    return string.upper(string.sub(text, 1, 1)) .. string.sub(text, 2)
+end
+
+function pm.XpLines(summary, nameOf)
+    local name = nameOf or same
+    local rested = math.max(0, math.floor(summary.rested or 0))
+    ---@type PW.ProgressionSource[]
+    local sources = {}
+    for _, entry in ipairs(summary.sources or {}) do sources[#sources + 1] = entry end
+    table.sort(sources, function(a, b)
+        if a.xp ~= b.xp then return a.xp > b.xp end
+        return a.id < b.id
+    end)
+    ---@type PW.UIPostmatchLine[]
+    local lines = {}
+    for _, entry in ipairs(sources) do
+        local label = pm.SourceLabels[entry.id] or name(entry.id)
+        if entry.count > 1 then label = label .. " x" .. entry.count end
+        lines[#lines + 1] = { name = label, text = "+" .. pm.Number(entry.xp) }
+    end
+    if #lines == 0 then
+        lines[1] = { name = "Match XP", text = "+" .. pm.Number(math.max(0, (summary.xp or 0) - rested)) }
+    end
+    if rested > 0 then lines[#lines + 1] = { name = "Rested bonus (x2 XP)", text = "+" .. pm.Number(rested) } end
+    return lines
+end
+
+function pm.UnlockLines(keys, nameOf)
+    ---@type fun(kind: string, id: string): string
+    local name = nameOf or function(_, id) return id end
+    local labels = lib.Store ~= nil and lib.Store.KindLabel or upperFirst
+    ---@type string[]
+    local sorted = {}
+    for index, key in ipairs(keys) do sorted[index] = key end
+    table.sort(sorted)
+    ---@type PW.UIPostmatchLine[]
+    local lines = {}
+    for _, key in ipairs(sorted) do
+        local kind, id = string.match(key, "^([^:]+):(.+)$")
+        if kind ~= nil and id ~= nil then
+            local text = name(kind, id)
+            local weapon, option = string.match(id, "^([^:]+):(.+)$")
+            if kind == "attachments" and weapon ~= nil and option ~= nil then
+                text = name("weapons", weapon) .. " " .. name(kind, option)
+            end
+            lines[#lines + 1] = { name = text, text = labels(kind) }
+        end
+    end
+    return lines
+end
+
+function pm.NextLines(unlocks)
+    ---@type PW.UIPostmatchLine[]
+    local lines = {}
+    for index, unlock in ipairs(unlocks) do
+        lines[index] = { name = "Next: " .. unlock.name, text = "LV " .. tostring(unlock.level) }
+    end
+    return lines
+end
+
+-- Near-miss framing (06 d.10, Q24): progress is told as levels and bars, never as what is "left".
+local nearMiss = {
+    "almost", "so close", "only %d", "only a few", "%f[%a]left%f[%A]", "%f[%a]left$", "to go%f[%A]", "to go$",
+    "just %d", "just one", "more to ", "remaining", "away from"
+}
+
+function pm.NearMiss(text)
+    local lower = string.lower(text)
+    for _, pattern in ipairs(nearMiss) do
+        if string.find(lower, pattern) ~= nil then return true end
+    end
+    return false
 end
 
 function pm.Earned(start, now)
