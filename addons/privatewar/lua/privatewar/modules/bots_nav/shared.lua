@@ -237,6 +237,10 @@ function lib.NewDanger(opts)
     }
 end
 
+local noiseFile = "privatewar/modules/bots_nav/sh_noise.lua"
+if SERVER then AddCSLuaFile(noiseFile) end
+include(noiseFile)
+
 local serviceFile = "privatewar/modules/bots_nav/sh_service.lua"
 if SERVER then AddCSLuaFile(serviceFile) end
 include(serviceFile)

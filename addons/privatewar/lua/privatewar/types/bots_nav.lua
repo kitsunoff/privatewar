@@ -9,6 +9,7 @@
 ---@field Heuristic fun(node: any, goal: any): number estimate of the remaining cost, never above the real cost
 ---@field Nodes? fun(): any[] every node; needed only for baking cost layers
 ---@field Position? fun(node: any): Vector where the node is; used to fill PW.NavHandle.positions
+---@field Span? fun(node: any): number the typical size of the node in distance units (the round_noise scale)
 
 ---Options of PW.BotNav.NewSearch.
 ---@class PW.NavSearchOpts
@@ -98,6 +99,16 @@
 ---@field Layer PW.NavCostLayer the cost layer; the node must have a position in the graph
 ---@field Count fun(): integer deaths still remembered
 
+---Options of PW.BotNav.RoundNoiseLayer.
+---@class PW.NavNoiseOpts
+---@field seed? fun(): integer the seed source, default PW.BotNav.RoundSeed
+---@field amplitude? number share of the node span, default PW.BotNav.NoiseAmplitude (0.25)
+---@field span? number span used when the graph has no Span, default 0 (no noise)
+
+---Internal (shared): the round seed store.
+---@class PW.BotNavSeedStore
+---@field seed integer
+
 ---@class PW.BotNavLib
 ---@field SliceIterations integer
 ---@field SliceMs number
@@ -106,6 +117,21 @@
 ---@field NewUnreachableCache fun(ttl: number, clock?: fun(): number): PW.NavUnreachableCache
 ---@field NewService fun(opts: PW.NavServiceOpts): PW.NavService
 ---@field NewDanger fun(opts?: PW.NavDangerOpts): PW.NavDanger
+---Default amplitude of the round_noise layer (maintainer decision 4, 2026-11-28): 0.25.
+---@field NoiseAmplitude number
+---Pure: a seeded hash of a key (integer or string) to [0, 1); exact and identical on every LuaJIT build.
+---@field Hash01 fun(seed: integer, key: any): number
+---Pure: a derived seed in [0, 2^31 - 1) for a key (a per-bot seed from the round seed and the UserID).
+---@field SubSeed fun(seed: integer, key: any): integer
+---The current route seed (per round in round modes, per match in respawn modes).
+---@field RoundSeed fun(): integer
+---@field SetRoundSeed fun(seed: integer)
+---Draws a new route seed with random(1, 2^31 - 2) (default math.random) and returns it.
+---@field NewRoundSeed fun(random?: fun(lo: integer, hi: integer): integer): integer
+---Pure: the cost layer round_noise: amplitude x Hash01(seed, node) x span(node), never negative.
+---@field RoundNoiseLayer fun(opts?: PW.NavNoiseOpts): PW.NavCostLayer
+---Server: the neighbour area ids of an area of the default service graph (read-only; cached adjacency).
+---@field Neighbours? fun(id: integer): integer[]
 ---Server: the CNavArea adapter over a list of areas; nodes are the area ids.
 ---@field AreaGraph? fun(areas: CNavArea[]): PW.NavGraph
 ---Server: the default service over PW.Map.GetNavAreas(), rebuilt when the area list changes; nil without a navmesh.
@@ -120,3 +146,4 @@
 
 ---@class PW
 ---@field BotNav PW.BotNavLib
+---@field _BotNavSeed PW.BotNavSeedStore internal
