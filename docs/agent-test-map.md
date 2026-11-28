@@ -123,9 +123,37 @@ Core grenade tests remain mandatory. `equipment.lua` now checks actual receiver 
 | HUD | `hud_kill_card.lua` | Timing, replacement, XP-strip clearance on Deck and desktop, missing material, centred icons, gradient and hide setting |
 | Picker and assets | `calling_cards_picker.lua` | Unlocked write, locked focus and requirement, preview without write, LOADOUT/Back routing and stock definition map |
 | Package | `scripts/package/selftest.sh` | Ten release PNGs copied unchanged, unrelated and nested material PNGs rejected |
+| Scoreboard and lobby | `cards_scoreboard_lobby.lua` | `ShownCard` and `PlayerCard` validation, late join, unlock-change re-check and subscriptions, `AttachCards`, 4:1 `ThumbRect` and `PaintThumb`, scoreboard columns, lobby party rows, refresh key and HOST-badge slots |
 
 The change record owns the exact mandatory inventory and the separate human checkpoint. Keep the native
 kill/score and settings tests unchanged when extending either card selection or the HUD.
+
+## Search and Destroy bots (2026-11-28)
+
+The change record [snd-bot-behaviour.md](../changes/in-progress/snd-bot-behaviour.md) owns the cases. No `TASKS.md`
+mandatory case changed.
+
+| Regression area | Suite | Required coverage |
+| --- | --- | --- |
+| Weapon guard | `bots_grenade_empty.lua` | `UsableWeapon` rules, guard writes and melee ownership, throw window, deferred switch with a bounded poll |
+| Attack site | `bots_snd_site_choice.lua` | Uniform `PickAttackSite`, plant objective from `state.attackSite`, re-pick on a new carrier, no `attackSite` in snapshots |
+| Defender split | `bots_snd_defender_split.lua` | One defender bot per site for teams of 2 to 5, determinism, eligibility, information safety, once per round |
+| Route variety | `bots_route_variety.lua` | `Hash01`, `round_noise`, portal points, via lanes, and the real-navmesh A* measurement |
+| Corner checks | `bots_corner_check.lua` | `corner_check` in every tier (T-5.12), watch points, pre-aim, glances, walking view, S&D walk rule |
+
+## Progression rebalance and score events (2026-11-28)
+
+The change records [progression-rebalance.md](../changes/in-progress/progression-rebalance.md) and
+[score-assist-matchwin.md](../changes/in-progress/score-assist-matchwin.md) own the cases. The T-4.9 and T-11.7 wording in
+`TASKS.md` is unchanged and awaits maintainer approval; the old cases stay green through the legacy paths.
+
+| Regression area | Suite | Required coverage |
+| --- | --- | --- |
+| Pacing log and simulation | `progression_pacing_log.lua`, `progression_simulate.lua` | Match records, caps, gating, no network; current and rebalance model numbers, `pw_progression_simulate` |
+| Cross-slot attachment spread | `autounlock_cross_slot.lua` | Round-robin across slots, starter at weapon level 2, no clump, unranked spread, determinism, cache version, simulation equality |
+| Core, tail and caps | `progression_core_tail.lua` | Settings, core sum, `m(L)`, level round trip, save floors, K = 5, weapon cap 10..40, level cards, runtime equals simulation |
+| Rested XP and summary | `progression_rested_summary.lua` | Accrual, cap, clock skew, doubling, reward XP, wire, client file, summary lines and wording |
+| Assist and match win | `score_assist_matchwin.lua` | Assist threshold, window and exclusions, match win for winners only, once, no draw |
 
 ## Weapon adapters
 

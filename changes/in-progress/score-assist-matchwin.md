@@ -1,6 +1,6 @@
 # Score events: assist and match win
 
-Status: `planned`
+Status: `in-progress`
 
 Recorded: 2026-11-28
 
@@ -42,7 +42,8 @@ every curve built on it shifts.
 
 ## Implementation (branch)
 
-Branch `feat/score-assist-matchwin` (not merged, not reviewed). New module `match_awards`
+Branch `feat/score-assist-matchwin`, merged into the local integration branch `integration/overnight-2026-11-28`
+(not into `main`, not reviewed by the maintainer). New module `match_awards`
 (`addons/privatewar/lua/privatewar/modules/match_awards/`: pure rules in `shared.lua`, server glue in `init.lua`,
 types in `lua/privatewar/types/match_awards.lua`), event files `score_events/assist.lua` and
 `score_events/match_win.lua`, tests in `lua/tests/privatewar/score_assist_matchwin.lua`. Both events go through
@@ -66,15 +67,15 @@ Values chosen in the implementation, **pending the maintainer's confirmation**:
    player of the winning team (team index at the end, so round modes credit the side holding the wins) or the FFA
    winner (entity or saved UserID); nothing on a draw or an abort (`PW_MatchEnd(nil)`); once per match.
 
-Known side effect: `PW_MatchEnd` runs while the phase is still `LIVE`, so in the `score` streak mode the match win
-also adds streak progress at the very end of the match (it can earn a streak that cannot be used any more). It is
+Known side effect: `PW_MatchEnd` runs while the phase is still `LIVE`, so the `match_win` at `PW_MatchEnd` adds
+score-mode streak progress at the very end of the match (it can earn a streak that cannot be used any more). It is
 inside the summary sent at `POSTMATCH`.
 
-Not done in this branch: `docs/api/modes.md` (owned by the orchestrator), an assists counter on the scoreboard and
-the postmatch screen. Popups use the existing generic score popup ("Assist", "Match Win" from the ids).
+Contracts: `docs/api/modes.md` documents both events (updated on the integration branch). Not done: an assists counter
+on the scoreboard and the postmatch screen. Popups use the existing generic score popup ("Assist", "Match Win" from the ids).
 
 ## Status
 
-Planned. An implementation exists on the branch above (see "Implementation (branch)"); it is not merged, and no
-review or human acceptance is claimed. This record is tracking, not authorization to merge, access the Deck or
-publish.
+In progress (2026-11-28). Implemented on the local integration branch; the values (assist 50 points with the 25 % and
+10 s thresholds, match win 500 points) are pending the maintainer's confirmation, and no review or human acceptance is
+claimed. This record is tracking, not authorization to merge, access the Deck or publish.

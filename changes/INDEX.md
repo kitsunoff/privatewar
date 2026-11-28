@@ -22,7 +22,6 @@ unresolved choices and unimplemented work. [Approved contracts](../docs/api/feat
 human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
-- [Score events: assist and match win](planned/score-assist-matchwin.md) (must land before the pacing baseline)
 
 ## In progress
 
@@ -37,6 +36,10 @@ human-acceptance evidence; planned status is retained.
   checkpoint pending.
 - [Progression rebalance: pacing, attachment spread and long tail](in-progress/progression-rebalance.md): steps 1, 2,
   3a and 3b implemented on the local integration branch; human checkpoint and mandatory-case rewordings pending.
+- [Score events: assist and match win](in-progress/score-assist-matchwin.md): implemented on the local integration
+  branch; values pending confirmation, human checkpoint pending.
+- [Calling cards in the scoreboard and the lobby](in-progress/calling-card-scoreboard-lobby.md): implemented on the local
+  integration branch; human co-op check pending.
 - [MW Base integration and Deck performance profile (T-3.8)](in-progress/mwbase-integration.md): implemented on the
   local integration branch; human checkpoint pending.
 

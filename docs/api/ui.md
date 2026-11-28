@@ -431,7 +431,7 @@ All are registered with `vgui.Register`; the buttons derive from `PWButton`. Foc
 | `PWDialog` | Modal confirm/cancel dialog over a blurred backdrop; opened with `PW.UI.OpenDialog(spec)` (`title`, `text`, `confirm`, `cancel?`, `onConfirm?`, `onCancel?`, and an optional third button `alt?` with `onAlt?`, placed between cancel and confirm). Back closes it as cancel and focus returns to the opener |
 | `PWCard`, `PWCardList`, `PWPager`, `PWPagerArrow` | The card column: `SetCards(cards, selected)`, `OnSelect(id)`, paging from the column height (PgUp/PgDn) |
 | `PWInfoCard`, `PWSummary` | Key/value card with an optional warning (`SetTitle`, `SetRows`, `SetText`, `SetWarning`); the mode summary with the monogram (`SetSelection(mode, map)`) |
-| `PWPlayerList`, `PWPlayerRow`, `PWPlayerLine` | The player list over `PW.UI.PlayerList` (`SetSections`, `SetNote`; the host carries a HOST marker) |
+| `PWPlayerList`, `PWPlayerRow`, `PWPlayerLine` | The player list over `PW.UI.PlayerList` (`SetSections`, `SetNote`; the host carries a HOST marker; a human's calling card is drawn left of it, see `PW.UI.PlayerRowSlots`) |
 | `PWToggle`, `PWSlider`, `PWSwitch` | Form controls: checkbox, slider (mouse drag; left/right), `< VALUE >` combo or number; Enter toggles or cycles |
 | `PWMultiSelect` | A toggle per option of a `set` setting (`cl_settings.lua`) |
 | `PWSettingsForm` | The settings form (since v0), restyled with the controls above; `OnChange` still fires after 0.3 s |
@@ -525,6 +525,8 @@ Sources: `modules/ui_kit/sh_board.lua`, `sh_scoreboard.lua`, `cl_board.lua`, `cl
 | --- | --- |
 | `PW.UI.Board.Lines(sections)`, `Height(lines)` | Shared table model: preformatted result/live row strings and content height in design units |
 | `PW.UI.Board.Fit(text, width, measure)` | Shared UTF-8-safe ellipsis fitting and control-character stripping; layout time only |
+| `PW.UI.Board.Columns(width, px) -> PW.UIBoardColumns` | Shared pixel columns of a board row (`nameX`, `nameEnd`, `killsX`, `deathsX`, `scoreX`) and the card thumbnail rectangle (`cardX`, `cardY`, `cardW`, `cardH`). The thumbnail is 4:1 (`PW.CallingCards._ThumbRect`) left of the K column and shortens the name; `cardW` is 0 (no thumbnail, `nameEnd` unchanged) when the calling cards module is absent or less than 200 design units remain for the name |
+| `PW.UI.Scoreboard.AttachCards(rows, cards)` | Shared. Sets `row.card` of each `PW.UIBoardRow` from `cards[UserID]` when the id is a wire-safe card id (`PW.CallingCards._ValidChoice`), else clears it; a bot without a card stays empty. The client glue fills `cards` from `PW.CallingCards.PlayerCard`. The field is live-scoreboard only (the postmatch rows are not attached) |
 | `PWMatchBoard:SetSections(sections, label?)` | Client painted table used by both the LIVE overlay and `screens/postmatch.lua`; label defaults to `SCORE` |
 | `PWMatchBoard:SetViewport(panel)`, `GetContentHeight()` | Set the viewport for offscreen-row culling; read the model height converted to current-scale pixels |
 | `PW.UI.Scoreboard.Allowed(facts)` | Shared policy: valid player, enabled kit/setting, focused application, `LIVE`, no native menu/console or conflicting root; a class-picker root is permitted |
@@ -534,6 +536,14 @@ Sources: `modules/ui_kit/sh_board.lua`, `sh_scoreboard.lua`, `cl_board.lua`, `cl
 | `PW.UI.Scoreboard.Show()`, `Hide()`, `IsOpen()` | Client overlay lifecycle; `Show` returns true only when the custom board opens or is already open; `Hide` removes only this overlay |
 | `PW.UI.Scoreboard.HandleKey(code)` | Client key forwarding for the death-picker root and predicted player-button events; returns whether handled, deduplicating the same code within a frame |
 | `PW.UI.Postmatch.Rows()` | Client public roster with the death-counter baseline captured on entering `LIVE`; reused without gathering XP, currency or the terminal summary |
+
+Card fields (calling cards in the scoreboard and the lobby, `calling-cards.md` "Scoreboard and lobby"): `PW.UIBoardRow.card?`,
+`PW.UIBoardLine.card?` (copied by `Board.Lines`) and `PW.UIPlayerInfo.card?` are the shown card id (nil shows no card);
+`PW.UIPlayerInfo.card` is filled by `PW.UI.CollectPlayers()` from `PW.CallingCards.PlayerCard`. Related helpers of the
+player list (`modules/ui_kit/sh_players.lua`): `PW.UI.PlayerRowSlots(w, h, px, hostW, hasCard) -> PW.UIPlayerRowSlots`
+(`nameX`, `nameW` and `card`, a `PW.UIRect` 4:1 left of the HOST badge; `card` is nil without a card or when less than 120
+design units remain for the name) and `PW.UI.PartyCardsKey(players) -> string`, an order-independent key of the humans'
+cards (bots ignored) the lobby compares to refresh the party list when a card changes.
 
 Client setting `ui_kit.scoreboard` is a boolean, default true (`pw_ui_kit_scoreboard`). A disabled/invalid kit,
 disabled setting, disallowed phase or failed build does not suppress the base `ScoreboardShow` path. A build/update

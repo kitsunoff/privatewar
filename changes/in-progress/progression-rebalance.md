@@ -202,7 +202,7 @@ Order approved 2026-11-28; each step is TDD with pure functions in `sh_` files.
 
 1. Pacing log and pure simulation (Q4, Q5). Mandatory cases: the simulation reproduces the current curve numbers in
    "Current state"; the log records match length, XP and unlocks. Before the baseline is trusted, the missing assist
-   and match win score events land ([score-assist-matchwin.md](../planned/score-assist-matchwin.md)), because they change the
+   and match win score events land ([score-assist-matchwin.md](../in-progress/score-assist-matchwin.md)), because they change the
    average XP per match.
 2. Cross-slot attachment spread (Q14 to Q18, Q20). Mandatory cases: one option per level across slots; starter at
    weapon level 1 or 2; no level receives more than the configured number of options; unranked options are spread;
