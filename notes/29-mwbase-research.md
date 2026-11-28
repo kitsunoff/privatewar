@@ -437,6 +437,22 @@ MW Base and its packs mounted. Evidence label: **[deck]**. Line numbers are thos
 Consequences for the integration: `Specials` gets no category (`kind = "gun"`, `slot = 1`), the bot melee reach uses the
 `Melee` animation's `Range` and `Size`, and the tests find a blocked attachment pair at run time.
 
+## 11. Steam Deck measurements (2026-11-28, T-3.8)
+
+Numbers and method: `docs/perf-report.md`, "MW Base (T-3.8)". Answers to section 7:
+
+1. Not answered: a visual checkpoint item (change record section 9.4 item 4).
+2. Not measured.
+3. `BuildCustomizedGun` on the server: 2.75 to 3.44 ms; `Apply` costs one build per attachment (4.9, 13.4 and 22.4 ms
+   for 1, 3 and 5 attachments).
+4. `mgbase_precacheatts 1` adds about 80 s to a map reload (111 s to 193 s) with no model precache warning either
+   way; first `Give` stalls are only 11 to 21 ms.
+5. See section 10 (`Specials` in addition).
+6. See section 10 (`Projectile.Speed` is HU/s; `Projectile.Gravity` is not HU/s²).
+
+Section 5.1 item 1 holds in shape: one reverb cycle is 36 hull traces costing 0.78 ms on `gm_construct`; penetration
+and bot tracers showed no measurable server Lua or frame cost and stay uncut.
+
 ## Sources
 
 - Steam Web API, `GetPublishedFileDetails` for the IDs in §1.1 (queried 2026-11-21).
