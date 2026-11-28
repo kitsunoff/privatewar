@@ -132,3 +132,25 @@ default state is on. This was an agent UI check, not the user's visual/controlle
 The later [native match-start follow-up](bot-loadout-start-performance.md) found startup spikes that the earlier
 provider microbenchmark did not establish or exclude. Functional gates are green, but startup-lag acceptance remains
 blocked; do not treat the generation-slice measurements above as a match-start performance pass.
+
+## TFA provider (T-3.7)
+
+The optional `privatewar-tfa` addon ships the same provider for TFA Base weapons as the module
+`bots_tfa_loadouts`, a file-by-file mirror of the ARC9 one (`changes/planned/tfa-integration.md` section 5.8):
+
+- Game Setup exposes **BOTS_TFA_LOADOUTS → Generate TFA loadouts** (`bots_tfa_loadouts.generate`, match-scoped,
+  default on), with the same description, archetypes, perks, version handling, time slice (0.75 ms, 32 resumes)
+  and atomic publication. Candidate refs are `generated:tfa:<category>:<variant>`, names `TFA <category> <variant>`.
+- Weapons: TFA guns and melee weapons of the catalogue; projectile guns (`Primary.Projectile`), grenades and bows
+  are excluded. A knife is a melee weapon with `IsKnife` or the knife hold type; without one, pistol-only
+  candidates are omitted.
+- Roles: `camo` for a cosmetic attachment (a `WeaponTable` that changes only visual keys); `optic`, `muzzle`, `grip`
+  and `laser` from the name the option's own id gives through `PW.Tfa.SlotNames`. Ammunition, magazines,
+  underbarrel launchers and unnamed options get no role. The option's id decides rather than its slot's name
+  because packs may put sights, suppressors and launchers into one attachment slot.
+- Builds: at most one camo and two accessories, accessories only in top slots without a class default, then the
+  adapter's `Validate`; candidates pass `Legal` (adapter `Validate` clean) before they join
+  `PW_BotLoadoutCandidates`. Completion is logged as `[PW] tfa: bot loadouts ...`.
+
+`bots_tfa_generated.lua` covers the archetypes, unavailable content, roles, async publication, cache keys and the
+setting.

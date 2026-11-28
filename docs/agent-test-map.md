@@ -150,9 +150,18 @@ kill/score and settings tests unchanged when extending either card selection or 
 | T-3.6–T-3.8 | customization lock is active (the base's own customization path refuses) | integration_arc9.lua | Customization lock: ARC9's own customization paths refuse |
 | T-3.6–T-3.8 | stat mods change the server-side value of at least reload time | integration_arc9.lua | Stat mods change the server-side reload time and removal restores it |
 | T-3.6–T-3.8 | `PrepareForBot` runs without errors; two bots with different builds of the same class keep different builds (ARC9 instance tables risk) | integration_arc9.lua | PrepareForBot runs without errors; two bots keep different builds of the same class |
+| T-3.6–T-3.8 | catalogue lists the pack's weapons with categories | integration_tfa.lua | Catalogue: the pack's weapons are listed with categories and reach the weapons registry |
+| T-3.6–T-3.8 | `Apply` on a bot's weapon returns the applied build | integration_tfa.lua | Apply on a bot's weapon returns the applied build |
+| T-3.6–T-3.8 | a conflicting build returns what stuck | integration_tfa.lua | Apply with a conflicting build returns what stuck |
+| T-3.6–T-3.8 | customization lock is active (the base's own customization path refuses) | integration_tfa.lua | Customization lock: TFA's own attachment request path refuses |
+| T-3.6–T-3.8 | stat mods change the server-side value of at least reload time | integration_tfa.lua | Stat mods change the server-side reload time and removal restores it |
+| T-3.6–T-3.8 | `PrepareForBot` runs without errors; two bots with different builds of the same class keep different builds (ARC9 instance tables risk) | integration_tfa.lua | PrepareForBot runs without errors; two bots keep different builds of the same class |
 
-The integration rows map **ARC9 only** (T-3.6). For TFA/MW Base, create new integration suites carrying the same
-verbatim requirements; no current test name or mounted-support result is claimed for those absent addons.
+The integration rows map ARC9 (T-3.6, `integration_arc9.lua`) and TFA (T-3.7, `integration_tfa.lua`; its conflicting
+build case is skipped with a log line when no installed pack defines an exclusion or dependency). The TFA suites also include `tfa_helpers.lua`,
+`tfa_unlocks.lua`, `tfa_perf.lua`, `bots_tfa_generated.lua` and the shared helper's `weapons_convars.lua`. For MW
+Base, create a new integration suite carrying the same verbatim requirements; no current test name or
+mounted-support result is claimed for that absent addon.
 Existing fallback/lookup/catalogue/stat-mod suites remain unchanged. Preserve current ARC9 discovery/cosmetic
 metadata regression suites when touching cache/fast paths.
 

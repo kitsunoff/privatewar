@@ -279,6 +279,94 @@ Side notes from the same runs (not penetration):
   was 51.2 ms; the runs are not an A/B pair (other camera, other fights), so this is a hint, not a measurement of the
   profile. A profile A/B with a fixed camera is the manual check in the local manual checklist (not published) section 40 item 11.7.
 
+## TFA performance profile (T-3.7, 2026-11-28)
+
+`design/04-weapons.md` d.7 and `changes/planned/tfa-integration.md` section 6: the host setting `tfa.perf`, `deck`
+by default, `off` restores the player's own TFA values, through the shared helper `PW.WeaponConVars` (same apply,
+restore and crash-safe backup as `arc9.perf`). The `deck` values are the must-cut table of the change record
+(section 6.1); the levers below are measure-then-decide (section 6.2).
+
+### TFA scenario
+
+Steam Deck, Proton, listen server, `gm_construct`, TDM (score limit 1000, no time limit), `bots.fill 9` (8 bots and
+the idle host in this run), `tfa.perf = deck` (checked in game: module loaded, lock and profile on). TFA Base 4.7.9.8
+with a Call of Duty 4 style TFA pack (`iw3_*`), not the recommended `[TFA][AT]` packs (see `notes/33` section 13);
+ARC9 and its packs stayed installed. A dev-bridge timer gave every living bot one of the pack's 12 AR or SMG classes
+with `PW.WeaponAmmo.Give` and selected it once a second whenever it held anything else; its probe line every 10 s
+counted 5 to 8 of 5 to 8 living bots holding a TFA gun. The bots fired about 28 bullets per second in total
+(`bots_perception@EntityFireBullets` calls, first penetration run).
+
+### TFA baseline (`tfa_base`, 120 s of LIVE)
+
+| Series | avg | p50 | p95 | p99 | max |
+| --- | --- | --- | --- | --- | --- |
+| Server interval (ms) | 14.99 | 10.88 | 27.40 | 39.78 | 301.0 |
+| Server Lua hooks (ms) | 5.05 | 4.50 | 7.31 | 11.69 | 268.5 |
+| Client frame (ms, the profiler caps samples at 100) | 35.05 | 30.25 | 68.42 | 100.0 | 100.0 |
+
+- TFA's own server hooks, per player tick (553 calls per second): `PlayerTickTFA@FinishMove` 110 µs (61 ms per
+  second), `TFAFinishMove@FinishMove` 52 µs, `TFA_NPCDispositionSync@PlayerPostThink` 47 µs, `tfa_setupmove` 11 µs.
+- `TFA_GetStat`: about 15 500 calls per second on the server; the integration's handler (`modules:tfa@TFA_GetStat`,
+  one table lookup) costs 0.3 µs per call, 5.1 ms per second, the same as TFA's own handler (0.4 µs). On the client
+  it is 0.4 µs per call, 0.7 ms per second.
+- Client: `TFAMuzzleUpdate@PreDrawEffects` 124 µs per frame and `tfaweaponspredrawopaque` 23 µs are the largest TFA
+  Lua parts; `TFASCREENS` did not appear (no RT scope in use).
+- The largest server maximum is `bots_loadouts@PostPlayerDeath` (157 ms in one call: the bot class pool on a bot
+  death, hot spot 1 of this report), not TFA.
+
+Micro-benchmarks in the same match:
+
+| Measure | Result |
+| --- | --- |
+| First `Give` of a class, 6 AR classes (first copy / second copy) | `iw3_ak47` 175.6 / 3.1 ms, `iw3_g3` 161.7 / 3.3 ms, `iw3_m14` 167.2 / 2.5 ms, `iw3_m16a4` 112.5 / 2.2 ms; `iw3_ak74u` 2.3 / 3.4 ms and `iw3_g36c` 3.2 / 2.7 ms were already loaded in this game session |
+| `Apply` per call (`iw3_m4a1`, slot 1, 6 options, 50 calls) | 0.374 ms |
+
+### TFA penetration (`sv_tfa_bullet_penetration`)
+
+Four 120 s profiles in the same match, alternating 1, 0, 1, 0.
+
+| Run | Penetration | Server Lua hooks avg / p95 / p99 / max (ms) | Server interval p99 / max (ms) | Client frame avg / p99 (ms) |
+| --- | --- | --- | --- | --- |
+| `tfa_pen_on_1` | 1 | 5.043 / 7.408 / 11.878 / 154.0 | 44.2 / 181.9 | 42.9 / 100 |
+| `tfa_pen_off_1` | 0 | 4.892 / 7.151 / 11.304 / 140.4 | 36.5 / 151.8 | 30.6 / 100 |
+| `tfa_pen_on_2` | 1 | 4.752 / 6.816 / 10.365 / 192.6 | 31.3 / 202.1 | 25.8 / 73.2 |
+| `tfa_pen_off_2` | 0 | 4.709 / 6.928 / 10.068 / 81.3 | 30.6 / 107.0 | 25.1 / 71.3 |
+
+- Average server Lua time: 4.898 ms with penetration, 4.801 ms without: 0.10 ms apart (threshold 0.5 ms).
+- p99: the second "on" run (10.37 ms) is below the first "off" run (11.30 ms), so p99 is not higher in both "on"
+  runs than in both "off" runs.
+- Every run's maximum is `bots_loadouts@PostPlayerDeath` (142.7, 132.5, 180.9 and 75.7 ms), not the bullet path.
+- **Decision: penetration stays on in the `deck` profile.** `sv_tfa_penetration_hardlimit` was therefore not
+  measured (the change record measures it only when penetration fails the rule).
+
+### TFA client levers
+
+`cl_tfa_fx_impact_enabled` (custom impact effects), four 60 s runs alternating 1, 0, 1, 0, same match. The host was
+idle where it spawned, not at a fixed position facing the fight (the section 9.3 protocol asks for one), so the
+camera differed between runs.
+
+| Run | Impact effects | Client frame avg / p95 / p99 (ms) | Client Lua hooks avg (ms) |
+| --- | --- | --- | --- |
+| `tfa_impact_on_1` | 1 | 26.20 / 44.70 / 84.42 | 1.880 |
+| `tfa_impact_off_1` | 0 | 24.77 / 42.53 / 68.93 | 1.733 |
+| `tfa_impact_on_2` | 1 | 20.51 / 31.37 / 48.71 | 1.494 |
+| `tfa_impact_off_2` | 0 | 24.71 / 43.71 / 88.48 | 1.729 |
+
+- Average: 23.36 ms with the effects, 24.74 ms without; p99 did not drop by 3 ms in both pairs.
+- **Decision: `cl_tfa_fx_impact_enabled` is not cut** (the rule asks for 1 ms on the average or 3 ms on p99).
+
+Not measured in this run:
+
+- `cl_tfa_3dscope_quality 2`: no installed gun offers an RT sight (the registered RT sights `si_acog` and
+  `si_rt_base` belong to the base and no `iw3_*` gun lists them), so there was nothing to aim. `deck` keeps 1.
+- The `TFA_MakeShell` trim of other players' shells: not measured; `deck` keeps `cl_tfa_fx_ejectionlife 2`.
+- Precache of TFA models: the first `Give` stalls 112 to 176 ms per class, above the 100 ms of the decision rule, so
+  the lever qualifies; it is not implemented in this change because the gain of `util.PrecacheModel` on that stall
+  was not measured (the second copy takes 2 to 3 ms, so most of the first-copy time is loading). Left for a follow-up
+  with its own before/after micro-benchmark.
+
+**Levers that joined `deck` after measurement: none.** The `deck` values stay those of the change record section 6.1.
+
 ## Infection cover-search opt-out (2026-11-10)
 
 The generic `PW_CanSearchBotCover` veto changes search admission only; Infection returns false only for
