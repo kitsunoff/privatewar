@@ -310,6 +310,9 @@ The wallet fields (currency, owned keys, the delta's `earned` and `spent`) are a
 | `pw_progression_levels` | server to the owner | after the upload, on every level change (player or weapon), on entering `PREMATCH` (one frame after, when the settings snapshot is taken) | `level` UInt(16), `unlockAll` bool, `maxAttachments` UInt(8), `count` UInt(16), `count` x (`class` string, `level` UInt(16)); only weapons above level 1 |
 | `pw_progression_summary` | server to the owner | at `POSTMATCH`, after the last flush | `xp` UInt(32), `levelBefore` UInt(16), `levelAfter` UInt(16), `count` UInt(16), `count` x (`class` string, `before` UInt(16), `after` UInt(16)), `medals` UInt(8), `medals` x (`id` string, `count` UInt(16)), `mode` string (the running mode's id, `""` without one) |
 
+The `mode` field is a trailing wire extension of `pw_progression_summary` made by the pacing-log change; it is pending
+maintainer confirmation. Sender and receiver change together, so no version byte is used.
+
 `pw_progression_delta` appends the following fields after the wallet's `owned` list, in order. They count toward
 the nonempty check (a claim alone can flush); counts are capped on both sides and the full delta stays below 64 KB.
 
