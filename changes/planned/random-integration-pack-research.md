@@ -22,7 +22,7 @@ or milsim style.
 
 ## Constraints
 
-- Follows the [distribution model](../../DESIGN.md): third-party content is referenced as Required Workshop items
+- Follows the distribution model decided 2026-11-22 (separate integration addons and Workshop collections): third-party content is referenced as Required Workshop items
   or a Workshop collection, never copied into this repository (`CLAUDE.md`, "Third-party code").
 - Which items enter the pack, its name and its form are the maintainer's decisions after the shortlist.
 
