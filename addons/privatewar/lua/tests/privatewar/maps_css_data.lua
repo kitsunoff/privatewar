@@ -85,19 +85,27 @@ local function entries(modeId)
     return list
 end
 
+-- File-scope helpers cannot see GLuaTest's per-case expect, so they assert with the map name in the message.
+
+---@param name string
 ---@param zones { pos: Vector, radius: number }[]
-local function checkZones(zones)
-    expect(#zones >= 3 and #zones <= 4).to.beTrue()
+local function checkZones(name, zones)
+    assert(#zones >= 3 and #zones <= 4, name .. ": Hardpoint needs 3 to 4 zones")
     for i, zone in ipairs(zones) do
-        expect(zone.radius).to.equal(160)
-        for j = i + 1, #zones do expect(zone.pos:Distance(zones[j].pos)).to.beGreaterThan(599) end
+        assert(zone.radius == 160, name .. ": zone radius is not 160")
+        for j = i + 1, #zones do
+            assert(zone.pos:Distance(zones[j].pos) >= 600, name .. ": zones " .. i .. " and " .. j .. " too close")
+        end
     end
 end
 
+---@param name string
 ---@param pool { pos: Vector }[]
-local function checkDistinct(pool)
+local function checkDistinct(name, pool)
     for i, spawn in ipairs(pool) do
-        for j = i + 1, #pool do expect(spawn.pos:Distance(pool[j].pos)).to.beGreaterThan(15) end
+        for j = i + 1, #pool do
+            assert(spawn.pos:Distance(pool[j].pos) >= 16, name .. ": spawns " .. i .. " and " .. j .. " overlap")
+        end
     end
 end
 
@@ -106,13 +114,12 @@ end
 local function checkLabels(name, data)
     local ref = targets[name]
     assert(ref ~= nil, name .. ": no reference bomb targets recorded")
-    expect(data.sites[1].id).to.equal("A")
-    expect(data.sites[2].id).to.equal("B")
+    assert(data.sites[1].id == "A" and data.sites[2].id == "B", name .. ": sites must be A then B")
     for _, site in ipairs(data.sites) do
         local own, other = ref[site.id], ref[site.id == "A" and "B" or "A"]
         -- 3D distance: de_nuke stacks its sites vertically.
-        expect(site.pos:Distance(own)).to.beLessThan(site.pos:Distance(other))
-        expect(site.pos:Distance(own)).to.beLessThan(1024)
+        local mine, theirs = site.pos:Distance(own), site.pos:Distance(other)
+        assert(mine < theirs and mine < 1024, name .. ": site " .. site.id .. " is not at the " .. site.id .. " target")
     end
 end
 
@@ -159,7 +166,7 @@ return {
                 local hp = must(PW.Hardpoint)
                 for _, item in ipairs(entries("hardpoint")) do
                     expect(hp.ValidateLayout(item.data)).to.beTrue()
-                    checkZones(item.data.zones)
+                    checkZones(item.name, item.data.zones)
                 end
             end
         },
@@ -171,8 +178,8 @@ return {
                     local data = item.data --[[@as PW.SNDMapData]]
                     expect(snd.Validate(data)).to.beTrue()
                     expect(snd.SitesOverlap(data.sites[1], data.sites[2])).to.beFalse()
-                    checkDistinct(data.spawns[1])
-                    checkDistinct(data.spawns[2])
+                    checkDistinct(item.name, data.spawns[1])
+                    checkDistinct(item.name, data.spawns[2])
                 end
             end
         },
