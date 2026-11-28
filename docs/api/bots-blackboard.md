@@ -349,9 +349,15 @@ unchanged. Cost: two extent reads per path step when a path arrives, nothing per
 | `PW.BotObjectives.ViaCandidates(start, goal, project, opts?) -> Vector[]` | Points beside the midpoint of `start -> goal` (offsets -0.35, 0, 0.35 of the distance), projected on the navmesh by the injected `project`; dropped when off the navmesh, snapped farther than 256 units, or when the trip gets longer than 1.6 x the direct distance. Nothing for a trip shorter than 800 units. Defaults: `PW.BotObjectives.LaneConfig` |
 | `PW.BotObjectives.PickVia(candidates, seed, botId) -> Vector?` | One candidate or `nil` (the direct path), by `Hash01(seed, botId)`; deterministic |
 | `PW.BotObjectives.LaneStep(lane, pos, status, now) -> Vector?` | The via point while its leg runs; `nil` (and the lane cleared) once the bot is within `reach` (128), the leg ended, or `deadline` passed |
+| `PW.BotObjectives.LaneKey(seed, target) -> string` | The memory key of a lane: round seed, objective id (a re-picked site) and revision (a new round) |
+| `PW.BotObjectives.RememberLane(memory, botId, key, make) -> PW.BotLane` | The remembered lane of `botId` for `key`, else `make()` stored in its place (one entry per bot) |
 
-The `plant` action draws a lane once per visit from `PW.BotNav.RoundSeed()` and the bot's UserID and walks it in two
-legs; its via goal lies outside the site zone.
+The `plant` action draws a lane once per bot, round and objective (`RememberLane` over the server memory
+`PW.BotObjectives._Lanes`, keyed by `LaneKey(PW.BotNav.RoundSeed(), target)`) from the bot's position at its first
+visit, and walks it in two legs; its via goal lies outside the site zone. An interrupted visit (fight, cover, reload)
+resumes the same lane and a finished lane stays finished, so the carrier never draws a new detour mid-round (fix of
+the S&D playtest of 2026-11-28, where a lane drawn per visit sent the carrier away from the site after every
+interruption).
 
 ### Corner checks and the walking view (`bots_goal`, `sh_watch.lua`)
 

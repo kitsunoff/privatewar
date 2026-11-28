@@ -1,9 +1,27 @@
 -- An ordinary held-use input; the mode alone validates progress and decides the outcome.
 -- A plant approach may first walk a via-point lane (PW.BotObjectives.LaneStep; changes/planned/snd-bot-behaviour.md
--- step 3d): the lane is drawn once per visit from the route seed of the round, and its goal lies outside the site
--- zone, so the zone check of the goal applies only to the direct leg.
+-- step 3d): the lane is drawn once per bot, round and objective from the route seed of the round (PW.BotObjectives
+-- .RememberLane: an interrupted visit resumes the same lane, a finished lane stays finished), and its goal lies
+-- outside the site zone, so the zone check of the goal applies only to the direct leg.
 
----The via point of this visit's lane while its leg runs (plant only), else nil.
+---A new lane from pos: a via point by the route seed and the bot id, or the direct path.
+---@param ctx PW.BotBrainCtx
+---@param target PW.BotObjective
+---@param pos Vector
+---@param seed integer?
+---@return PW.BotLane
+local function drawLane(ctx, target, pos, seed)
+    local lib = assert(PW.BotObjectives)
+    local goalLib = PW.BotGoal
+    local project = goalLib ~= nil and goalLib.Project or nil
+    local via = nil
+    if project ~= nil and seed ~= nil and IsValid(ctx.bot) then
+        via = lib.PickVia(lib.ViaCandidates(pos, target.pos, project), seed, ctx.bot:UserID())
+    end
+    return { via = via, last = via, deadline = ctx.now + (lib.LaneConfig.timeout or 40) }
+end
+
+---The via point of this round's lane while its leg runs (plant only), else nil.
 ---@param ctx PW.BotBrainCtx
 ---@param target PW.BotObjective
 ---@param st table
@@ -14,13 +32,14 @@ local function viaLeg(ctx, target, st, pos)
     if target.action ~= "plant" then return nil end
     local lane = st.lane --[[@as PW.BotLane?]]
     if lane == nil then
-        local goalLib, nav = PW.BotGoal, PW.BotNav
-        local project = goalLib ~= nil and goalLib.Project or nil
-        local via = nil
-        if project ~= nil and nav ~= nil and IsValid(ctx.bot) then
-            via = lib.PickVia(lib.ViaCandidates(pos, target.pos, project), nav.RoundSeed(), ctx.bot:UserID())
+        local nav = PW.BotNav
+        local seed = nav ~= nil and nav.RoundSeed() or nil
+        if seed ~= nil and IsValid(ctx.bot) then
+            lane = lib.RememberLane(lib._Lanes, ctx.bot:UserID(), lib.LaneKey(seed, target),
+                function() return drawLane(ctx, target, pos, seed) end)
+        else
+            lane = drawLane(ctx, target, pos, nil)
         end
-        lane = { via = via, last = via, deadline = ctx.now + (lib.LaneConfig.timeout or 40) }
         st.lane = lane
     end
     local goal = ctx.board.goal
