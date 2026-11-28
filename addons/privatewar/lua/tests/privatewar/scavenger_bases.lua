@@ -130,16 +130,21 @@ local function stubKill(adapter, ammo, extra, kind, viaPlayer)
     return reserves
 end
 
+---Rounds added for SMG1 by each direct damage kind, credited through the gun and through the shooter.
 ---@param id "tfa"|"mwbase"
 ---@param ammo any
 ---@param extra table<string, any>
-local function expectStubRefills(id, ammo, extra)
+---@return integer[]
+local function stubRefills(id, ammo, extra)
     local adapter = sandboxAdapter(id)
     local smg = game.GetAmmoID("SMG1")
+    ---@type integer[]
+    local added = {}
     for _, kind in ipairs({ DMG_BULLET, DMG_BUCKSHOT, bit.bor(DMG_BULLET, DMG_AIRBOAT, DMG_NEVERGIB) }) do
-        expect(stubKill(adapter, ammo, extra, kind, false)[smg]).to.equal(15)
-        expect(stubKill(adapter, ammo, extra, kind, true)[smg]).to.equal(15)
+        added[#added + 1] = stubKill(adapter, ammo, extra, kind, false)[smg] or 0
+        added[#added + 1] = stubKill(adapter, ammo, extra, kind, true)[smg] or 0
     end
+    return added
 end
 
 ---@param adapterId "tfa"|"mwbase"
@@ -199,7 +204,9 @@ end
 ---Fires the bot's real gun at a second bot until one bullet lands; Scavenger runs inside that damage event.
 ---@param state table<string, any>
 ---@param adapterId "tfa"|"mwbase"
-local function liveScavenge(state, adapterId)
+---@param expect fun(value: any): any GLuaTest's expect of the calling case (helpers do not get the case environment)
+---@param done fun() GLuaTest's done of the calling case
+local function liveScavenge(state, adapterId, expect, done)
     local adapter = must(liveAdapter(adapterId))
     local class = must(hitscanGun(adapter))
     local killer, target = bot(state, "killer"), bot(state, "target")
@@ -216,7 +223,8 @@ local function liveScavenge(state, adapterId)
     PW.BotInput.SetScripted(target, { buttons = 0 })
     ---@type table<string, any>?
     local seen
-    hook.Add("EntityTakeDamage", hookName, function(victim, dmg)
+    -- ScalePlayerDamage sees the bullet before team rules can drop it in EntityTakeDamage.
+    hook.Add("ScalePlayerDamage", hookName, function(victim, _, dmg)
         if seen ~= nil or victim ~= target or dmg:GetAttacker() ~= killer then return end
         local inflictor = dmg:GetInflictor()
         local credited, direct = PW.WeaponAmmo.DamageWeapon(killer, dmg)
@@ -231,7 +239,7 @@ local function liveScavenge(state, adapterId)
     local function watch()
         assert(IsValid(wep) and killer:Alive() and IsValid(target), "the bots or the " .. class .. " are gone")
         if seen ~= nil then
-            hook.Remove("EntityTakeDamage", hookName)
+            hook.Remove("ScalePlayerDamage", hookName)
             PW.BotInput.SetScripted(killer, { buttons = 0 })
             print(string.format("[PW] scavenger %s: %s hit by inflictor %s type %d, credited %s direct %s, reserve %d",
                 adapterId, class, seen.inflictor, seen.kind, tostring(seen.credited), tostring(seen.direct),
@@ -256,9 +264,66 @@ local function liveScavenge(state, adapterId)
     timer.Simple(0.3, watch)
 end
 
+---@return boolean
+local function noLiveAny()
+    return noLiveBase("tfa")() and noLiveBase("mwbase")()
+end
+
+---Bots shoot only as live non-observers: a public TDM match admits both, without class weapons or perks.
+---@param state table<string, any>
+---@param done fun() GLuaTest's done of the calling case
+local function startMatch(state, done)
+    local match = must(PW.Match)
+    assert(match.GetPhase() == "LOBBY", "Scavenger fixture needs an idle lobby, never a foreign match")
+    local saved = state.saved --[[@as table<string, string>]]
+    for _, name in ipairs({ "pw_prematch_timeout", "pw_countdown" }) do
+        saved[name] = must(GetConVar(name)):GetString()
+        must(GetConVar(name)):SetString("0")
+    end
+    local killer, target = bot(state, "killer"), bot(state, "target")
+    hook.Add("PW_PlayerLoadout", hookName, function(ply)
+        if ply == killer or ply == target then return {} end
+    end)
+    local native = state.native --[[@as { ownsMatch: boolean }]]
+    native.ownsMatch = true
+    assert(match.Start(must(PW.Modes.Get("tdm"))), "Scavenger fixture could not start TDM")
+    local deadline = CurTime() + 5
+    local function ready()
+        if match.GetPhase() ~= "LIVE" then
+            assert(CurTime() < deadline, "Scavenger fixture never reached LIVE")
+            timer.Simple(0.1, ready)
+            return
+        end
+        for _, ply in ipairs({ killer, target }) do
+            assert(ply:Alive() and ply:GetObserverMode() == OBS_MODE_NONE, "Scavenger actor is not admitted")
+            PW.BotInput.SetScripted(ply, { buttons = 0 })
+        end
+        done()
+    end
+    timer.Simple(0.1, ready)
+end
+
+---@param state table<string, any>
+local function stopMatch(state)
+    hook.Remove("ScalePlayerDamage", hookName)
+    hook.Remove("PW_PlayerLoadout", hookName)
+    for _, ply in pairs(state.pool --[[@as table<string, Player>]]) do
+        PW.BotInput.SetScripted(ply, nil)
+        if IsValid(ply) then ply:Kick("PW scavenger test finished") end
+    end
+    state.pool = {}
+    local native = state.native --[[@as { ownsMatch: boolean }]]
+    if native.ownsMatch then
+        must(PW.Match).Abort("Scavenger fixture finished")
+        native.ownsMatch = false
+    end
+    for name, value in pairs(state.saved --[[@as table<string, string>]]) do must(GetConVar(name)):SetString(value) end
+    state.saved = {}
+end
+
 ---@param state table<string, any>
 local function cleanupLive(state)
-    hook.Remove("EntityTakeDamage", hookName)
+    hook.Remove("ScalePlayerDamage", hookName)
     for _, ply in pairs(state.pool --[[@as table<string, Player>]]) do
         if IsValid(ply) then PW.BotInput.SetScripted(ply, { buttons = 0 }) end
     end
@@ -268,30 +333,33 @@ return {
     groupName = "PW Scavenger with TFA and MW Base guns",
     beforeAll = function(state)
         state.pool = {}
+        state.saved = {}
+        state.native = { ownsMatch = false } -- case state is copied; retain ownership in the shared fixture table
     end,
-    afterAll = function(state)
-        hook.Remove("EntityTakeDamage", hookName)
-        for _, ply in pairs(state.pool --[[@as table<string, Player>]]) do
-            PW.BotInput.SetScripted(ply, nil)
-            if IsValid(ply) then ply:Kick("PW scavenger test finished") end
-        end
-    end,
+    afterAll = stopMatch,
     cases = {
         {
             name = "Scavenger: TFA-style gun with a named ammo type restores half its magazine through the adapter",
             skip = noAdapterFile("tfa"),
             func = function()
-                expectStubRefills("tfa", "SMG1", {
+                expect(stubRefills("tfa", "SMG1", {
                     GetStatL = function(_, path) return path == "Primary.ClipSize" and 30 or nil end
-                })
+                })).to.deepEqual({ 15, 15, 15, 15, 15, 15 })
             end
         },
         {
             name = "Scavenger: MW Base-style gun restores half its magazine through the adapter",
             skip = noAdapterFile("mwbase"),
             func = function()
-                expectStubRefills("mwbase", game.GetAmmoID("SMG1"), {})
+                expect(stubRefills("mwbase", game.GetAmmoID("SMG1"), {})).to.deepEqual({ 15, 15, 15, 15, 15, 15 })
             end
+        },
+        {
+            name = "Scavenger live fixture: public match start admits both actors as live non-observers",
+            skip = noLiveAny,
+            async = true,
+            timeout = 10,
+            func = function(state) startMatch(state, done) end
         },
         {
             name = "Scavenger live: a TFA bullet credits the held gun and restores half a magazine",
@@ -299,7 +367,7 @@ return {
             async = true,
             timeout = 20,
             cleanup = cleanupLive,
-            func = function(state) liveScavenge(state, "tfa") end
+            func = function(state) liveScavenge(state, "tfa", expect, done) end
         },
         {
             name = "Scavenger live: an MW Base bullet credits the held gun and restores half a magazine",
@@ -307,7 +375,20 @@ return {
             async = true,
             timeout = 20,
             cleanup = cleanupLive,
-            func = function(state) liveScavenge(state, "mwbase") end
+            func = function(state) liveScavenge(state, "mwbase", expect, done) end
+        },
+        {
+            name = "Scavenger live fixture: abort returns to lobby and restores the changed match settings",
+            skip = noLiveAny,
+            async = true,
+            timeout = 5,
+            func = function(state)
+                stopMatch(state)
+                timer.Simple(0.1, function()
+                    expect(must(PW.Match).GetPhase()).to.equal("LOBBY")
+                    done()
+                end)
+            end
         }
     }
 }
