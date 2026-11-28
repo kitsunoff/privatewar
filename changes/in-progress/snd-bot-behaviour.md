@@ -18,6 +18,14 @@ current position, so each interruption (fight, cover, reload, re-rank) started a
 via leg was done. The lane is now drawn once per bot, round and objective (`PW.BotObjectives.RememberLane`,
 `LaneKey`); suite `bots_snd_carrier_lane.lua`.
 
+Carrier focus (2026-11-28, branch `feat/snd-carrier-focus`; maintainer decision 9 below, `design/07-bots.md` d.17): a
+remaining cause of the carrier walking back and forth was that ordinary combat behaviours overrode its objective
+(`take_cover` for about 14 s with a peek point that may be in another room, `search` walking to the enemy's last known
+position, `third_party`). While carrying the bomb in S&D the carrier no longer runs `search` or `third_party`, uses
+only route-local cover (cover and peek within 350 units, at most 300 units of detour toward the site) for at most 5 s
+and 1 hide and peek cycle, and does not flank back after a reload. Contract: `docs/api/bots-blackboard.md` ("Carrier
+focus"); suite `bots_snd_carrier_focus.lua`.
+
 Deviations from the step text, as implemented: `CornerPreaim` returns a ground point (the glue adds the eye height);
 `WatchPoints` and `PickGlance` take one input table; the "already seen" cone is a fixed 45 degrees. The defender
 split (step 2e) is `PW.SND.SplitDefenders` / `AssignDefenders` with the server-only field `state.defendSites`.
@@ -361,6 +369,8 @@ optional `modules/bots_goal/sv_watch.lua`, `modules/bots_nav/init.lua` (read-onl
    sprint) near sites; the view turning looks human (not twitchy); bots react to an enemy around a corner more often
    than before.
 5. Performance: the Deck frame rate with the usual bot count is not noticeably worse than before.
+6. Carrier focus: the bomb carrier keeps heading to the site; it fights back when engaged, hides only briefly near
+   its way, and does not walk off to search for an enemy or toward a heard fight.
 
 The checkpoint items go to the local manual checklist (private) when work starts.
 
@@ -393,6 +403,10 @@ All answers were given by the maintainer on 2026-11-28 and are approvals.
 7. Add a new difficulty field `corner_check` (approved design change; contract text in `design/07-bots.md` and
    `docs/api/`, tests in T-5.12).
 8. No sprint within the site radius plus 900 units, S&D only, both teams.
+9. (Approved by the maintainer on 2026-11-28, explicit approval.) The bomb carrier stays on task: while carrying the
+   bomb in S&D it does not run `search` or `third_party` and takes cover less (short, local cover near its route
+   only); fighting back when engaged is unchanged. Recorded as `design/07-bots.md` d.17 with initial engineering
+   values.
 
 ## Evidence
 

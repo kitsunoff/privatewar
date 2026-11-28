@@ -121,6 +121,7 @@ Bots that fill empty slots: manager, brain, navigation, input control.
 
     - Domination and Kill Confirmed need no dedicated behaviours: `objective` covers them, with targets and required actions coming from `MODE:BotObjectives`.
     - The user-approved stim behaviour uses the ordinary server-side equipment path. Bots do not use Speed or Armor Stim in this slice.
+    - Decision 17 (2026-11-28) amends this table for the Search and Destroy bomb carrier: no `search` or `third_party`, short local cover only.
 
     **Revision 2026-11-07 (user decision after the first playtest): bot combat movement.** Playtest finding: bots barely use cover and do not run. Requirements on `fight`, `take_cover` and the movement layer:
 
@@ -173,6 +174,22 @@ Bots that fill empty slots: manager, brain, navigation, input control.
     - These are starting points, tuned in game; changing them needs no code changes.
 
 16. **The blackboard contract is specified in the API documentation when the code is written**, not in this design. The architectural rule is fixed by decision 3 (layers talk only through the blackboard and `PW_Bot*` hooks).
+
+17. **The Search and Destroy bomb carrier stays on task** (amendment of decision 13; approved by the maintainer on 2026-11-28; record `../changes/in-progress/snd-bot-behaviour.md`). Playtest finding: the carrier walked back and forth because ordinary combat behaviours took it away from the site (`take_cover` alternating cover and a peek point that may be in another room for about 14 s, `search` walking to the enemy's last known position, `third_party` flanking into a heard fight).
+    - **Who is the carrier:** a bot in Search and Destroy (or a mode derived from it) that is eligible for the round's `plant` objective of `MODE:BotObjectives` (only the bomb carrier is). The rules end as soon as the bot no longer carries the bomb (dropped, planted, round over).
+    - **`search` and `third_party` are never candidates for the carrier.** A lost enemy or a heard fight does not pull it off its route; other bots keep these behaviours unchanged.
+    - **Cover is short and local.** The carrier uses a cover only when the cover point and its peek point are both within `carrierCoverRadius` of the carrier and reaching the site through each costs at most `carrierCoverDetour` extra units (straight-line estimate: distance carrier to point plus point to site, minus carrier to site). One carrier `take_cover` run lasts at most `carrierCoverTime` and at most `carrierCoverCycles` hide and peek cycles. The same cover rule applies when `fight` hands over to `take_cover` and when `reload_cover` reloads in cover; after the reload the carrier does not flank back toward the threat.
+    - **Fighting back is unchanged:** `fight`, `retaliate`, `melee` and `throw_equipment` keep their decision 13 behaviour for the carrier.
+    - Initial engineering values (tunable, tuned in game; changing them needs no design change):
+
+      | Parameter | Value |
+      | --- | --- |
+      | `carrierCoverRadius` | 350 units |
+      | `carrierCoverDetour` | 300 units |
+      | `carrierCoverTime` | 5 s |
+      | `carrierCoverCycles` | 1 |
+
+    - Fairness (decision 2) is unchanged: the rules only remove or shorten options, using facts the bot already has; the carrier's eligibility is server-side bot data and is never sent to clients.
 
 ### Extension points (summary)
 
