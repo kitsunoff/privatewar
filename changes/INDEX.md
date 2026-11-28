@@ -23,7 +23,6 @@ human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
 - [MW Base integration and Deck performance profile (T-3.8)](planned/mwbase-integration.md)
-- [TFA Base integration with attachments (T-3.7)](planned/tfa-integration.md)
 - [Progression rebalance: pacing, attachment spread and long tail](planned/progression-rebalance.md) (decisions
   recorded 2026-11-28)
 - [Score events: assist and match win](planned/score-assist-matchwin.md) (must land before the pacing baseline)
@@ -36,6 +35,8 @@ human-acceptance evidence; planned status is retained.
 - [Automatic Search and Destroy support for `de_` maps](in-progress/snd-de-autodetect.md): runtime merged into
   `main`; game verification and human acceptance pending.
 - [Scheduled events (T-11.16)](in-progress/scheduled-events.md): Lua infrastructure/content candidate; game gates pending.
+- [TFA Base integration with attachments (T-3.7)](in-progress/tfa-integration.md): implemented on a branch; human
+  checkpoint pending.
 
 ## Blocked
 

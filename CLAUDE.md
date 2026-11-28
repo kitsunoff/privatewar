@@ -18,7 +18,9 @@ Practical coding workflows: `AGENTS.md` "Coding skills" and `docs/agent-workflow
 ## Repository layout
 
 - `addons/privatewar/`: the gamemode addon (`gamemodes/privatewar/`, `lua/privatewar/`, `lua/tests/`, `lua/privatewar_fixtures/`, `addon.json`). Paths such as `lua/privatewar/...` in `DESIGN.md`, `design/`, `docs/` and `TASKS.md` are relative to this folder, the same paths GMod sees in the game.
-- `addons/privatewar-arc9/`: the ARC9 weapon integration. Other `addons/<name>/` folders may be optional content
+- `addons/privatewar-arc9/`: the ARC9 weapon integration.
+- `addons/privatewar-tfa/`: the TFA Base integration.
+- Other `addons/<name>/` folders may be optional content
   (for example Infection), integrations or development tooling; inspect each addon's purpose before copying it.
 - `addons/privatewar-dev/`: the dev-only bridge addon (never shipped; deployed to the Deck as `addons/privatewar_dev`).
 - Tooling: `scripts/` (gates, Deck loop, packaging), `tests/gates/` (gate fixtures), `nix/`, `flake.nix`, `Makefile`, `cfg/`.

@@ -8,7 +8,7 @@ Approval (2026-11-22): the user approved every design change proposed in this re
 default of every open question, except where an answer below says otherwise. This approves the design
 direction for implementation; push, PR, merge to `main` and publication still need separate approval.
 
-Related: [TFA integration](tfa-integration.md) shares the `PW.WeaponConVars` helper defined here (§6.5); whichever
+Related: [TFA integration](../in-progress/tfa-integration.md) shares the `PW.WeaponConVars` helper defined here (§6.5); whichever
 change lands first creates it. Weapon and attachment unlocks stay compatible with
 [programmatic unlocks](../done/unlock-entitlements.md).
 

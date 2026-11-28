@@ -281,7 +281,7 @@ Side notes from the same runs (not penetration):
 
 ## TFA performance profile (T-3.7, 2026-11-28)
 
-`design/04-weapons.md` d.7 and `changes/planned/tfa-integration.md` section 6: the host setting `tfa.perf`, `deck`
+`design/04-weapons.md` d.7 and `changes/in-progress/tfa-integration.md` section 6: the host setting `tfa.perf`, `deck`
 by default, `off` restores the player's own TFA values, through the shared helper `PW.WeaponConVars` (same apply,
 restore and crash-safe backup as `arc9.perf`). The `deck` values are the must-cut table of the change record
 (section 6.1); the levers below are measure-then-decide (section 6.2).

@@ -136,7 +136,7 @@ blocked; do not treat the generation-slice measurements above as a match-start p
 ## TFA provider (T-3.7)
 
 The optional `privatewar-tfa` addon ships the same provider for TFA Base weapons as the module
-`bots_tfa_loadouts`, a file-by-file mirror of the ARC9 one (`changes/planned/tfa-integration.md` section 5.8):
+`bots_tfa_loadouts`, a file-by-file mirror of the ARC9 one (`changes/in-progress/tfa-integration.md` section 5.8):
 
 - Game Setup exposes **BOTS_TFA_LOADOUTS → Generate TFA loadouts** (`bots_tfa_loadouts.generate`, match-scoped,
   default on), with the same description, archetypes, perks, version handling, time slice (0.75 ms, 32 resumes)
