@@ -109,6 +109,14 @@
 ---@field deadline number
 ---@field reach? number
 
+---One remembered lane of a bot (plain data).
+---@class PW.BotLaneEntry
+---@field key string
+---@field lane PW.BotLane
+
+---Remembered lanes by bot UserID.
+---@alias PW.BotLaneMemory table<integer, PW.BotLaneEntry>
+
 ---@class PW.BotObjectivesLib
 ---@field LaneConfig PW.BotLaneConfig
 ---Pure: up to three lateral via points between start and goal, each projected on the navmesh by project.
@@ -117,6 +125,12 @@
 ---@field PickVia fun(candidates: Vector[], seed: integer, botId: integer): Vector?
 ---Pure: the via point while its leg runs; nil (and lane.via cleared) once reached, ended or timed out.
 ---@field LaneStep fun(lane: PW.BotLane, pos: Vector, status: string?, now: number): Vector?
+---Pure: the memory key of a lane, one per round seed, objective id and revision.
+---@field LaneKey fun(seed: integer, target: PW.BotObjective): string
+---Pure: the remembered lane of botId for key, else make() remembered in its place (one entry per bot).
+---@field RememberLane fun(memory: PW.BotLaneMemory, botId: integer, key: string, make: fun(): PW.BotLane): PW.BotLane
+---Server memory of the plant lanes by bot UserID (a new objective visit reuses the lane of its round).
+---@field _Lanes PW.BotLaneMemory
 ---The facts of a ctx, cached per brain tick: ctx._api.facts in tests, else Gather (server).
 ---@field Facts fun(ctx: PW.BotBrainCtx): PW.BotFacts
 ---Server: reads the engine into facts.
