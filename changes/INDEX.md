@@ -25,6 +25,7 @@ human-acceptance evidence; planned status is retained.
 - [Disappearing hands after a bot uses a stim (ARC9)](planned/stim-hands-arc9.md)
 - [Deck performance: frame drops while shooting with bots](planned/deck-perf-frame-drops.md)
 - [Bot-only simplified weapons ("potato weapons")](planned/potato-bot-weapons.md): undecided idea
+- [Research: "Random Integration Pack 1" content from the Steam Workshop](planned/random-integration-pack-research.md)
 
 ## In progress
 

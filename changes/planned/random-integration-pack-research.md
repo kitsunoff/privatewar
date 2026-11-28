@@ -1,0 +1,29 @@
+# Research: "Random Integration Pack 1" content from the Steam Workshop
+
+Status: `planned`  
+Recorded: 2026-11-29
+
+## User request
+
+Translated from the maintainer's message: research the Steam Workshop for good content (maps, assets, skins, player
+models, playlists and similar) to build something like a "Random Integration Pack 1". The theme is close to vanilla
+or milsim style.
+
+## Scope of the research
+
+1. Categories: maps (objective modes and team deathmatch), player models usable as operators, weapon skins or
+   camos, props or decals for map dressing, sounds, and ready-made playlists built from the found maps.
+2. Style filter: vanilla-like (HL2 / Source look) or milsim; no meme, anime or off-theme content.
+3. Per candidate record: Workshop ID and link, author, size, last update, rating and subscriber count, licence or
+   redistribution terms stated by the author, Steam Deck performance risk (map size, entity count, texture budget),
+   and the integration work needed in Private War (map data for objective modes and spawns, operator registration,
+   playlist entry).
+4. Output: a research note in `notes/` (research, not a decision) and a ranked shortlist for the maintainer.
+
+## Constraints
+
+- Follows the [distribution model](../../DESIGN.md): third-party content is referenced as Required Workshop items
+  or a Workshop collection, never copied into this repository (`CLAUDE.md`, "Third-party code").
+- Which items enter the pack, its name and its form are the maintainer's decisions after the shortlist.
+
+Related: [Objective modes and spawns on CS:S maps](../in-progress/css-map-objectives.md) (map data pattern).
