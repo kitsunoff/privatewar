@@ -17,7 +17,9 @@
 ---Internal: the configured magazines (the setting, a non-negative integer).
 ---@field _Magazines fun(): integer
 ---@field Resupply fun(ply: Player, weapons: Weapon[], opts?: PW.ResupplyOptions): table<integer, integer>
----@field DamageWeapon fun(owner: Player, dmg: CTakeDamageInfo?): Weapon?, boolean
+---The owner's weapon a damage event is credited to, and whether the hit was direct. The default provenance serves
+---weapon XP and Retaliation; Scavenger passes `projectiles` (design/05-loadout.md d.16, 2026-11-28 note).
+---@field DamageWeapon fun(owner: Player, dmg: CTakeDamageInfo?, opts?: PW.DamageWeaponOptions): Weapon?, boolean
 ---@field _ResupplyAmount fun(capacity: number, reserve: number, fraction: number, maxMagazines: number): integer
 ---@field _ResupplyPlan fun(entries: PW.ResupplyEntry[], fraction: number,
 ---maxMagazines: number): table<integer, integer>
@@ -32,6 +34,10 @@
 ---@field capacity number
 ---@field reserve number
 
+---@class PW.DamageWeaponOptions
+---@field projectiles? boolean credit a bullet-like projectile to its firing gun: DMG_SNIPER counts as direct and a
+---projectile inflictor owned by the owner is traced through its recorded `Weapon` (owned, active, not a grenade)
+
 ---@class PW.DamageSourceFacts
 ---@field weapon? boolean
 ---@field owned? boolean
@@ -39,6 +45,10 @@
 ---@field playerInflictor? boolean
 ---@field active? boolean
 ---@field direct? boolean
+---@field projectile? boolean the inflictor is a non-weapon entity owned by the owner (projectiles option only)
+---@field firingOwned? boolean the projectile's recorded firing gun is a weapon owned by the owner
+---@field firingActive? boolean that gun is the owner's active weapon at kill time
+---@field firingGrenade? boolean that gun is a grenade SWEP
 
 ---@class PW
 ---@field WeaponAmmo PW.WeaponAmmoLib

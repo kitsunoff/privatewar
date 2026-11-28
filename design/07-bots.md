@@ -72,6 +72,7 @@ Bots that fill empty slots: manager, brain, navigation, input control.
    - Time-sliced A* over navmesh areas with `Tieske/binaryheap.lua` (MIT, vendored); partial paths on iteration cap; unreachable-pair cache. Cost = distance + danger (recent deaths, decays in 120 s, CS) + penalty for areas used by teammates (natural flanks and spread, Killzone).
    - Path cost terms are **cost layers** registered by modules and baked into a per-area cost table refreshed about once per second; the A* inner loop never calls hooks.
    - Stuck recovery ladder (jump, crouch, back off, side point, repath). Fallback: engine `Path("Follow")`, which accepts player bots (wiki), synchronous.
+   - **Corner checks** (approved 2026-11-28; record `../changes/in-progress/snd-bot-behaviour.md` step 4, research `../notes/38-snd-bot-behaviour-research.md`): while walking (not sprinting) without an aim target, the path follower may turn the view toward openings and angles near the path (side doorways, hiding spots, a point past an upcoming corner) instead of always looking ahead along the path. How often is set by the difficulty field `corner_check` (d.10, d.15). Sprinting keeps the view on the path, so the rule that a sprint drops any look target is unchanged.
 
 7. **Perception and knowledge.**
    - FOV cone (`awareViewAngle`), LOS to several body points, reaction queue (the bot acts on the snapshot from N ms ago, CS), sight-acquisition time.
@@ -94,7 +95,7 @@ Bots that fill empty slots: manager, brain, navigation, input control.
 
 10. **Personalities and difficulty are data kinds.**
     - Kind `bot_personalities/`: a set of numbers (engagement range, cover chance, flank radius, third-party delay, aggression) and a type (`active` or `stationary`). Default ratio per team 4 active : 1 stationary. MVP set: run-and-gun, CQB, camper.
-    - Kind `bot_difficulties/`: a table of about 30 parameters per tier (reaction, sight time, aim spring, focus error, lead, headshots, recoil gain, burst timing, strafe/slide chances, memory, share delay, decision screen, commitment, teamwork, target persistence). Values start from CS `botprofile.db` (`../notes/14-industry-bot-ai.md` "Difficulty model proposal") and are tuned by us.
+    - Kind `bot_difficulties/`: a table of about 30 parameters per tier (reaction, sight time, aim spring, focus error, lead, headshots, recoil gain, burst timing, strafe/slide chances, corner-check frequency (`corner_check`, approved 2026-11-28), memory, share delay, decision screen, commitment, teamwork, target persistence). Values start from CS `botprofile.db` (`../notes/14-industry-bot-ai.md` "Difficulty model proposal") and are tuned by us.
     - `match` setting `bots.difficulty` picks a tier (or a mix); playlists can set it.
 
 11. **Debug overlay from day one:** behaviour name and reason, target, goal and path above each bot; perf counters (traces, A* expansions, ms per layer) through the profiler (`00-core.md` decision 6).
@@ -120,6 +121,7 @@ Bots that fill empty slots: manager, brain, navigation, input control.
 
     - Domination and Kill Confirmed need no dedicated behaviours: `objective` covers them, with targets and required actions coming from `MODE:BotObjectives`.
     - The user-approved stim behaviour uses the ordinary server-side equipment path. Bots do not use Speed or Armor Stim in this slice.
+    - Decision 17 (2026-11-28) amends this table for the Search and Destroy bomb carrier: no `search` or `third_party`, short local cover only.
 
     **Revision 2026-11-07 (user decision after the first playtest): bot combat movement.** Playtest finding: bots barely use cover and do not run. Requirements on `fight`, `take_cover` and the movement layer:
 
@@ -166,10 +168,28 @@ Bots that fill empty slots: manager, brain, navigation, input control.
       | Headshots | no | no | rifles only | yes |
       | Strafe chance | 0 | 0.5 | 0.7 | 0.9 |
       | Contact share delay, s | 2.0 | 1.5 | 1.0 | 0.5 |
+      | Corner check (`corner_check`, 0..1) | 0.1 | 0.4 | 0.7 | 0.9 |
 
+    - `corner_check` (approved 2026-11-28) is an additional data field; its values are initial tunable values. Contract: `../docs/api/bots-blackboard.md` ("`bot_difficulties`").
     - These are starting points, tuned in game; changing them needs no code changes.
 
 16. **The blackboard contract is specified in the API documentation when the code is written**, not in this design. The architectural rule is fixed by decision 3 (layers talk only through the blackboard and `PW_Bot*` hooks).
+
+17. **The Search and Destroy bomb carrier stays on task** (amendment of decision 13; approved by the maintainer on 2026-11-28; record `../changes/in-progress/snd-bot-behaviour.md`). Playtest finding: the carrier walked back and forth because ordinary combat behaviours took it away from the site (`take_cover` alternating cover and a peek point that may be in another room for about 14 s, `search` walking to the enemy's last known position, `third_party` flanking into a heard fight).
+    - **Who is the carrier:** a bot in Search and Destroy (or a mode derived from it) that is eligible for the round's `plant` objective of `MODE:BotObjectives` (only the bomb carrier is). The rules end as soon as the bot no longer carries the bomb (dropped, planted, round over).
+    - **`search` and `third_party` are never candidates for the carrier.** A lost enemy or a heard fight does not pull it off its route; other bots keep these behaviours unchanged.
+    - **Cover is short and local.** The carrier uses a cover only when the cover point and its peek point are both within `carrierCoverRadius` of the carrier and reaching the site through each costs at most `carrierCoverDetour` extra units (straight-line estimate: distance carrier to point plus point to site, minus carrier to site). One carrier `take_cover` run lasts at most `carrierCoverTime` and at most `carrierCoverCycles` hide and peek cycles. The same cover rule applies when `fight` hands over to `take_cover` and when `reload_cover` reloads in cover; after the reload the carrier does not flank back toward the threat.
+    - **Fighting back is unchanged:** `fight`, `retaliate`, `melee` and `throw_equipment` keep their decision 13 behaviour for the carrier.
+    - Initial engineering values (tunable, tuned in game; changing them needs no design change):
+
+      | Parameter | Value |
+      | --- | --- |
+      | `carrierCoverRadius` | 350 units |
+      | `carrierCoverDetour` | 300 units |
+      | `carrierCoverTime` | 5 s |
+      | `carrierCoverCycles` | 1 |
+
+    - Fairness (decision 2) is unchanged: the rules only remove or shorten options, using facts the bot already has; the carrier's eligibility is server-side bot data and is never sent to clients.
 
 ### Extension points (summary)
 

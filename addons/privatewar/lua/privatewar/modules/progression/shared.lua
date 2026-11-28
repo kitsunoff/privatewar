@@ -1,12 +1,15 @@
--- Progression (T-4.9; 06-progression.md d.1, d.2, d.4). Layers of the MVP: player level (XP from score events),
--- weapon level (XP of the weapon of an event) and unlockall. Shared: the settings, the API table, the unlock checks
--- of both realms and the pure rules (sh_curves.lua: curves; sh_unlocks.lua: unlock rules; sh_storage.lua: file,
--- deltas, wire); the server session state is init.lua, storage and transfer sv_storage.lua (T-4.10) and the client
--- file cl_init.lua. The wallet (currency, purchases; sh_wallet.lua, sv_wallet.lua) is T-4.12, the economy module
--- (modules/economy/) sells and rotates.
+-- Progression (T-4.9; 06-progression.md d.1, d.2, d.4; core and tail curves of the 2026-11-28 rebalance). Layers
+-- of the MVP: player level (XP from score events), weapon level (XP of the weapon of an event) and unlockall.
+-- Shared: the settings, the API table, the unlock checks of both realms and the pure rules (sh_curves.lua: curves;
+-- sh_unlocks.lua: unlock rules; sh_storage.lua: file, deltas, wire); the server session state is init.lua, storage
+-- and transfer sv_storage.lua (T-4.10) and the client file cl_init.lua. The wallet (currency, purchases;
+-- sh_wallet.lua, sv_wallet.lua) is T-4.12, the economy module (modules/economy/) sells and rotates.
 --
 -- Settings (server scope; the coefficients let a host speed progression up without unlockall):
---   unlockall, maxlevel, xpbase, xpexp, maxweaponlevel, weaponxpbase, weaponxpexp, xpscale, autounlock.
+--   unlockall, levelcap, weaponlevelcap, matchxp, weaponmatchxp, xpscale, autounlock; the legacy curve xpbase, xpexp,
+--   weaponxpbase, weaponxpexp (the level floor of old saves only).
+-- Client setting: pacinglog (opt-in local pacing log, sh_pacing.lua). The pacing simulation is sh_simulate*.lua.
+-- Rested XP (06 d.10): sh_rested.lua; the pool lives in the client file and doubles account XP on the server.
 -- To the owner (HUD): NW2 Int on the player, "pw_level", "pw_xpin" (XP into the level) and "pw_xpneed" (XP for the
 -- next level, 0 at the cap). The storage messages (pw_progression_*) are listed in sv_storage.lua.
 --
@@ -20,19 +23,34 @@ MODULE.Name = "Progression"
 
 MODULE.Settings = {
     unlockall = { scope = "server", type = "bool", default = false, label = "Unlock everything (XP still counts)" },
-    maxlevel = { scope = "server", type = "int", default = 55, min = 1, max = 1000, label = "Max player level" },
+    -- Curves of 06 d.4 (rewritten 2026-11-28): one account counter with a content-driven core and a flat tail,
+    -- per-weapon caps; costs in match-equivalents times the XP of one match.
+    -- New ids, not maxlevel and maxweaponlevel: those server ConVars are archived, so installs keep their old values
+    -- (55, 30) after an update; the old ids are dropped.
+    levelcap = { scope = "server", type = "int", default = 500, min = 1, max = 1000, label = "Max player level" },
+    weaponlevelcap = { scope = "server", type = "int", default = 40, min = 1, max = 1000,
+        label = "Max weapon level (weapon caps follow the attachment count, at least 10)" },
+    matchxp = { scope = "server", type = "float", default = 9900, min = 1, max = 1000000,
+        label = "Player XP of one average match (curve unit)" },
+    weaponmatchxp = { scope = "server", type = "float", default = 1800, min = 1, max = 1000000,
+        label = "Weapon XP of one average match (curve unit)" },
+    -- The legacy curve (before 2026-11-28): only the level floor of saves written before the rebalance reads it.
     xpbase = { scope = "server", type = "float", default = 1000, min = 1, max = 1000000,
-        label = "Player XP to next level: base" },
-    xpexp = { scope = "server", type = "float", default = 1.2, min = 0, max = 4, label = "Player XP curve exponent" },
-    maxweaponlevel = { scope = "server", type = "int", default = 30, min = 1, max = 1000, label = "Max weapon level" },
+        label = "Legacy player curve base (old saves keep their level)" },
+    xpexp = { scope = "server", type = "float", default = 1.2, min = 0, max = 4,
+        label = "Legacy player curve exponent (old saves keep their level)" },
     weaponxpbase = { scope = "server", type = "float", default = 500, min = 1, max = 1000000,
-        label = "Weapon XP to next level: base" },
+        label = "Legacy weapon curve base (old saves keep their level)" },
     weaponxpexp = { scope = "server", type = "float", default = 1.1, min = 0, max = 4,
-        label = "Weapon XP curve exponent" },
+        label = "Legacy weapon curve exponent (old saves keep their level)" },
     xpscale = { scope = "server", type = "float", default = 1, min = 0, max = 100, label = "XP multiplier" },
     -- T-11.7: read by the module autounlock (06 d.2 revision); off = no automatic levels, attachments by count.
     autounlock = { scope = "server", type = "bool", default = true,
-        label = "Unlock levels from weapon stats (next map)" }
+        label = "Unlock levels from weapon stats (next map)" },
+    -- Pacing log (06 d.4 "Measurement first"): a local file on this machine, never sent anywhere; always on in dev
+    -- builds (the privatewar-dev addon is installed).
+    pacinglog = { scope = "client", type = "bool", default = false,
+        label = "Keep a local pacing log (data/privatewar/pacing.json, never sent)" }
 }
 
 local lib = (rawget(PW, "Progression") or {}) --[[@as PW.ProgressionLib]]
@@ -43,18 +61,29 @@ PW.Unlocks = unlocks
 if SERVER then
     AddCSLuaFile("privatewar/modules/progression/cl_entitlements.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_curves.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_rested.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_unlock_spec.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_entitlements.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_unlocks.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_wallet.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_storage.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_simulate.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_simulate_plan.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_simulate_run.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_pacing.lua")
+    AddCSLuaFile("privatewar/modules/progression/cl_pacing.lua")
 end
 include("privatewar/modules/progression/sh_curves.lua")
+include("privatewar/modules/progression/sh_rested.lua")
 include("privatewar/modules/progression/sh_wallet.lua")
 include("privatewar/modules/progression/sh_unlock_spec.lua")
 include("privatewar/modules/progression/sh_unlocks.lua")
 include("privatewar/modules/progression/sh_entitlements.lua")
 include("privatewar/modules/progression/sh_storage.lua")
+include("privatewar/modules/progression/sh_simulate.lua")
+include("privatewar/modules/progression/sh_simulate_plan.lua")
+include("privatewar/modules/progression/sh_simulate_run.lua")
+include("privatewar/modules/progression/sh_pacing.lua")
 
 ---Whether purchases count right now: only while the economy module is active (06 d.6).
 ---@return boolean

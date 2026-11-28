@@ -17,11 +17,25 @@ function board.Lines(sections)
                 score = not entry.spectator and tostring(entry.score) or "",
                 place = not entry.spectator and tostring(entry.place or "") or "",
                 kills = not entry.spectator and tostring(entry.kills) or "",
-                deaths = not entry.spectator and tostring(entry.deaths) or ""
+                deaths = not entry.spectator and tostring(entry.deaths) or "", card = entry.card
             }
         end
     end
     return lines
+end
+
+function board.Columns(width, px)
+    local killsX = width - px(320)
+    ---@type PW.UIBoardColumns
+    local out = { nameX = px(76), nameEnd = killsX - px(48), killsX = killsX, deathsX = width - px(200),
+        scoreX = width - px(20), cardX = 0, cardY = 0, cardW = 0, cardH = 0 }
+    local cards = rawget(PW, "CallingCards") --[[@as PW.CallingCardsLib?]]
+    if cards == nil then return out end
+    local x, y, w, h = cards._ThumbRect(killsX - px(72), 0, px(40), px(4))
+    local nameEnd = x - px(16)
+    if nameEnd - out.nameX < px(200) then return out end -- too narrow: keep the name, drop the card
+    out.cardX, out.cardY, out.cardW, out.cardH, out.nameEnd = x, y, w, h, nameEnd
+    return out
 end
 
 function board.Height(lines)

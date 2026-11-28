@@ -22,25 +22,38 @@ unresolved choices and unimplemented work. [Approved contracts](../docs/api/feat
 human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
-- [Automatic Search and Destroy support for `de_` maps](planned/snd-de-autodetect.md)
-- [MW Base integration and Deck performance profile (T-3.8)](planned/mwbase-integration.md)
-- [TFA Base integration with attachments (T-3.7)](planned/tfa-integration.md)
-- [Progression rebalance: pacing, attachment spread and long tail](planned/progression-rebalance.md) (questions for
-  the maintainer open)
-- [Search and Destroy bot behaviour: site choice, route variety, corner checks, empty grenade](planned/snd-bot-behaviour.md)
 
 ## In progress
 
+- [Objective modes and spawns on Counter-Strike: Source maps](in-progress/css-map-objectives.md): authored map data
+  for 18 CS:S maps on a branch; respawn pool decision, game test run and human checkpoint pending; generated-layout
+  revisions still await approval.
 - [Weekly challenges](in-progress/weekly-challenges.md): core feature and PLAY preview locally integrated;
   guarded dev commands, API documentation, and manual acceptance remain open.
+- [Automatic Search and Destroy support for `de_` maps](in-progress/snd-de-autodetect.md): runtime merged into
+  `main`; game verification and human acceptance pending.
+- [Search and Destroy bot behaviour: site choice, route variety, corner checks, empty grenade](in-progress/snd-bot-behaviour.md):
+  implemented on the local integration branch; human checkpoint pending.
 - [Scheduled events (T-11.16)](in-progress/scheduled-events.md): Lua infrastructure/content candidate; game gates pending.
+- [TFA Base integration with attachments (T-3.7)](in-progress/tfa-integration.md): implemented on a branch; human
+  checkpoint pending.
+- [Progression rebalance: pacing, attachment spread and long tail](in-progress/progression-rebalance.md): steps 1, 2,
+  3a and 3b implemented on the local integration branch; human checkpoint and mandatory-case rewordings pending.
+- [Score events: assist and match win](in-progress/score-assist-matchwin.md): implemented on the local integration
+  branch; values pending confirmation, human checkpoint pending.
+- [Calling cards in the scoreboard and the lobby](in-progress/calling-card-scoreboard-lobby.md): implemented on the local
+  integration branch; human co-op check pending.
+- [MW Base integration and Deck performance profile (T-3.8)](in-progress/mwbase-integration.md): implemented on the
+  local integration branch; human checkpoint pending.
 
 ## Blocked
 
-- [Additional weapon-base integrations (T-3.7 and T-3.8)](blocked/weapon-integrations.md)
+None.
 
 ## Done
 
+- [Additional weapon-base integrations (T-3.7 and T-3.8)](done/weapon-integrations.md): device blocker resolved
+  (both bases installed, in-game smoke 2026-11-28); the integrations' own records stay in progress.
 - [Lambda-compatible bot voices, names and chat](done/lambda-bot-voice.md): merged and game-tested;
   manual acceptance remains separate.
 - [After-match rotation by default for playlists](done/aftermatch-rotation-default.md): local overnight integration;

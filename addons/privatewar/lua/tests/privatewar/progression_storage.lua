@@ -47,11 +47,15 @@ end
 ---@param medals? table<string, integer> what the medals module answers (nil: no medals module)
 ---@return PW.ProgressionStorageRig
 local function rig(settings, medals)
-    local values = settings or {}
+    -- Fixture curve (core and tail curves since the 2026-11-28 rebalance): level 2 from 1 000 to 3 999 XP, weapon
+    -- level 2 from 500 XP, so the cases keep their XP amounts (see progression.lua).
+    local values = { ["progression.matchxp"] = 2000, ["progression.weaponmatchxp"] = 500 }
+    for id, value in pairs(settings or {}) do values[id] = value end
     ---@type table[], table[], table[], Player[]
     local deltas, levels, summaries, refreshed = {}, {}, {}, {}
     local store = lib()._NewStore({
         read = function(id) return values[id] end,
+        core = function() return { coreLevels = 2, caps = {} } end,
         publish = function() end,
         notify = function() end,
         sendDelta = function(ply, delta) deltas[#deltas + 1] = { ply, delta } end,

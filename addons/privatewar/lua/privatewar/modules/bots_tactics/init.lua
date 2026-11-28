@@ -6,6 +6,9 @@
 --     FIFO of the scheduler (07 d.3: expensive jobs). It samples navmesh hiding spots and area centres near the bot
 --     (navmesh.Find), scores them without traces, then traces the best few against the threat (at most 12 traces).
 --   Damage: PostEntityTakeDamage remembers the time and the attacker of the last damage from an enemy (07 d.7).
+--   Weapon guard: after each facts refresh PW.BotTactics.WeaponGuard (sh_weapons.lua) keeps the bot off a grenade or
+--     a weapon with no rounds left, outside a running melee and a bot throw window.
+--   Walk guard: then PW.BotTactics.WalkGuard drops a travel sprint near a Search and Destroy site (sh_moves.lua).
 
 local lib = PW.BotTactics --[[@as PW.BotTacticsLib]]
 local cfg = lib.Config
@@ -45,6 +48,18 @@ function MODULE:PW_RoundPreparing() resetOwned() end
 function MODULE:PW_RoundPrepared() resetOwned() end
 function MODULE:PW_MatchEnd() resetOwned() end
 
+---The magazine and reserve of one weapon through its adapter into out (clip, capacity, reserve).
+---@param bot Player
+---@param wep Weapon
+---@param adapters PW.AdaptersLib
+---@param out PW.BotCombatFacts|PW.BotWeaponEntry
+local function ammoFacts(bot, wep, adapters, out)
+    local clip = { adapters.CallFor(wep, "GetClip", wep) }
+    out.clip, out.capacity = tonumber(clip[1]) or -1, tonumber(clip[2]) or 0
+    local ammoType = tonumber(adapters.CallFor(wep, "GetAmmoType", wep))
+    out.reserve = ammoType ~= nil and ammoType >= 0 and bot:GetAmmoCount(ammoType) or 0
+end
+
 ---@param bot Player
 ---@param f PW.BotCombatFacts
 local function weaponFacts(bot, f)
@@ -52,11 +67,8 @@ local function weaponFacts(bot, f)
     local wep = bot:GetActiveWeapon()
     local adapters = rawget(PW, "Adapters") --[[@as PW.AdaptersLib?]]
     if not IsValid(wep) or adapters == nil then return end
-    local clip = { adapters.CallFor(wep, "GetClip", wep) }
-    f.clip, f.capacity = tonumber(clip[1]) or -1, tonumber(clip[2]) or 0
+    ammoFacts(bot, wep, adapters, f)
     f.reloading = adapters.CallFor(wep, "IsReloading", wep) == true
-    local ammoType = tonumber(adapters.CallFor(wep, "GetAmmoType", wep))
-    f.reserve = ammoType ~= nil and ammoType >= 0 and bot:GetAmmoCount(ammoType) or 0
 end
 
 local meleeHold = { melee = true, melee2 = true, knife = true, fist = true }
@@ -82,6 +94,30 @@ local function meleeOf(bot)
     return nil
 end
 
+---Every carried weapon as plain data for the weapon guard; the entries of the last refresh are reused.
+---@param bot Player
+---@param f PW.BotCombatFacts
+local function weaponList(bot, f)
+    local list = f.weapons or {}
+    f.weapons = list
+    local adapters = rawget(PW, "Adapters") --[[@as PW.AdaptersLib?]]
+    local n = 0
+    for _, wep in ipairs(bot:GetWeapons()) do
+        if IsValid(wep) then
+            n = n + 1
+            local entry = list[n] or { class = "", grenade = false, clip = -1, capacity = 0, reserve = 0 }
+            list[n] = entry
+            entry.class, entry.kind = wep:GetClass(), kindOf(wep)
+            entry.grenade = (wep --[[@as table<string, any>]]).PWGrenade == true
+            entry.clip, entry.capacity, entry.reserve = -1, 0, 0
+            if adapters ~= nil and not entry.grenade then ammoFacts(bot, wep, adapters, entry) end
+            if entry.grenade and f.active == entry.class then f.activeGrenade = true end
+            if entry.kind == "throwable" and f.active == entry.class then f.activeGrenade = true end
+        end
+    end
+    for i = #list, n + 1, -1 do list[i] = nil end
+end
+
 ---Movement facts (T-11.6): speed, run speed, ground, crouch, the active weapon and the melee weapon.
 ---@param bot Player
 ---@param f PW.BotCombatFacts
@@ -91,6 +127,8 @@ local function moveFacts(bot, f)
     local wep = bot:GetActiveWeapon()
     f.active = IsValid(wep) and wep:GetClass() or nil
     f.melee = meleeOf(bot)
+    f.activeGrenade = false
+    weaponList(bot, f)
 end
 
 ---@param bot Player
@@ -229,7 +267,16 @@ local function tickBot(bot, board)
         return
     end
     lib.Refresh(bot, board)
-    lib._QueueCover(bot, board, board.tactics --[[@as PW.BotCombatFacts]])
+    local f = board.tactics --[[@as PW.BotCombatFacts]]
+    lib._QueueCover(bot, board, f)
+    local intent = board.intent
+    if intent ~= nil then
+        local equipment = rawget(PW, "Equipment") --[[@as PW.EquipmentLib?]]
+        local throwing = equipment ~= nil and equipment.BotThrowing ~= nil and equipment.BotThrowing(bot) or false
+        local running = board.behavior
+        lib.WeaponGuard(intent, f, running ~= nil and running.id == "melee", throwing)
+        lib.WalkGuard(intent, f)
+    end
 end
 
 ---@param bot Player

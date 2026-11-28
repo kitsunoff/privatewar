@@ -47,17 +47,30 @@
 ---@field defaultMagazine number magazine size for magazineAdd when a weapon gives none
 ---A category with at least this many weapons opens two at the first level, a smaller one opens one.
 ---@field openTwoFrom integer
+---Weapon level of the starter option (the first option of a weapon opens here).
+---@field optionStart integer
+---Options open one per weapon level from optionStart up to this level (front-loading), then sparser up to the cap.
+---@field optionDense integer
+
+---A weapon level cap, or a function of the option count that gives it (the per-weapon cap of the core and tail model).
+---@alias PW.AutoUnlockCap integer|fun(count: integer): integer
 
 ---Level caps of the spreading.
 ---@class PW.AutoUnlockCaps
 ---@field maxLevel integer player levels 1..maxLevel for weapons
 ---@field maxWeaponLevel integer weapon levels 1..maxWeaponLevel for attachments
 
+---The core and tail placement (progression rebalance step 3): the runtime model of the progression module and the
+---current levels of the perks, streaks and equipment (each above 1 takes a core place; its declared level stays).
+---@class PW.AutoUnlockPlan
+---@field model PW.SimModel
+---@field extras table<string, integer[]>
+
 ---@class PW.AutoUnlockReport
 ---@field weapons integer weapons that got a level
 ---@field categories integer
 ---@field options integer options that got a level
----@field noStats integer options without numeric stats (middle level of their slot)
+---@field noStats integer options without numeric stats (spread between the ranked options)
 
 ---Raw features by weapon class (lib._WeaponFeatures of each).
 ---@alias PW.AutoUnlockFeatures table<string, table<string, number>>
@@ -65,9 +78,26 @@
 ---Levels by id (option id or class).
 ---@alias PW.AutoUnlockLevels table<string, integer>
 
----Levels of one slot's options and the number of options without stats.
+---Input of the cross-slot order: the ranked options of one slot (any order) and its options without stats.
+---@class PW.AutoUnlockOrderSlot
+---@field ranked { id: string, gain: number }[]
+---@field plain string[]
+
+---One option in unlock order: its id, the index of its slot and whether it had no stats.
+---@class PW.AutoUnlockOrderItem
+---@field id string
+---@field slot integer
+---@field plain boolean
+
+---Levels of one slot's options and the number of options without stats (legacy per-slot spread).
 ---@class PW.AutoUnlockSlotRes
 ---@field levels PW.AutoUnlockLevels
+---@field noStats integer
+
+---Levels of one weapon's options, their unlock order and the number of options without stats.
+---@class PW.AutoUnlockOptionRes
+---@field levels PW.AutoUnlockLevels
+---@field order PW.AutoUnlockOrderItem[]
 ---@field noStats integer
 
 ---The computed levels. The shape of the cache file's "result".
@@ -75,6 +105,9 @@
 ---@field weapons table<string, integer> class -> player level
 ---@field attachments table<string, table<string, integer>> class -> option id -> weapon level
 ---@field report PW.AutoUnlockReport
+---@field caps? table<string, integer> with a plan: class -> weapon level cap
+---@field coreLevels? integer with a plan: the length of the content-driven core
+---@field content? PW.SimContent with a plan: the placement input (categories ranked weakest first, extras)
 
 ---The engine edges of a run; the tests pass fakes.
 ---@class PW.AutoUnlockEnv
@@ -87,6 +120,7 @@
 ---@field clock fun(): number seconds
 ---@field log fun(message: string)
 ---@field starters? fun(): table<string, boolean> classes open at level 1 (the weapons of the preset classes)
+---@field extras? fun(): table<string, integer[]> current levels of the perks, streaks and equipment
 
 ---What a run did.
 ---@class PW.AutoUnlockRun
@@ -117,10 +151,33 @@
 ---@field _OpenCount fun(n: integer, weights: PW.AutoUnlockWeights): integer
 ---Pure: the stat gain of an option on a weapon (positive = stronger).
 ---@field _OptionGain fun(stats: PW.OptionStats, base: PW.Stats, weights: PW.AutoUnlockWeights): number
----Pure: weapon levels (1..n) of the options of one slot, and how many had no stats.
+---Pure: unlock order of a weapon's options across slots (round-robin, weakest first, consecutive options from
+---different slots where possible, options without stats spread between the ranked ones, every id once).
+---@field _OptionOrder fun(slots: PW.AutoUnlockOrderSlot[]): PW.AutoUnlockOrderItem[]
+---Pure: weapon levels of n options in unlock order: one per level from start to dense, then evenly up to cap; when n
+---exceeds the levels start..cap, evenly over start..cap (several per level).
+---@field _OptionLevels fun(n: integer, cap: integer, start: integer, dense: integer): integer[]
+---Legacy, pure (2026-11-07, not used by Run): weapon levels (1..n) of one slot's options, ranked within the slot, an
+---option without stats at the middle; kept for the T-11.7 cases until their wording follows the 2026-11-28 revision.
 ---@field _SlotLevels fun(s: PW.AutoUnlockSlot, b: PW.Stats, w: PW.AutoUnlockWeights, n: integer): PW.AutoUnlockSlotRes
----Pure: the whole computation.
----@field _Compute fun(list: PW.AutoUnlockWeapon[], w: PW.AutoUnlockWeights, c: PW.AutoUnlockCaps): PW.AutoUnlockResult
+---Pure: weapon levels (1..cap) of the options of one weapon (the cross-slot spread), and how many had no stats.
+---The cap may be a function of the option count (the per-weapon cap of the core and tail model).
+---@field _WeaponOptions fun(item: PW.AutoUnlockWeapon, w: PW.AutoUnlockWeights, cap: PW.AutoUnlockCap):
+---PW.AutoUnlockOptionRes
+---Pure: the cross-slot unlock order of one weapon's non-cosmetic options.
+---@field _WeaponOrder fun(item: PW.AutoUnlockWeapon, w: PW.AutoUnlockWeights): PW.AutoUnlockOrderItem[]
+---Pure: the whole computation; with a plan the core and tail placement and per-weapon caps, without one the
+---2026-11-07 spread (kept for the T-11.7 cases).
+---@field _Compute fun(list: PW.AutoUnlockWeapon[], w: PW.AutoUnlockWeights, c: PW.AutoUnlockCaps,
+---plan?: PW.AutoUnlockPlan): PW.AutoUnlockResult
+---Pure: option levels of one weapon (nil without a non-cosmetic option) and the option count; adds to the report.
+---@field _WeaponOptionLevels fun(item: PW.AutoUnlockWeapon, w: PW.AutoUnlockWeights, cap: PW.AutoUnlockCap,
+---report: PW.AutoUnlockReport): table<string, integer>?, integer
+---Pure: the core and tail placement (sh_place.lua): weapon levels, caps, options, core length and placement content.
+---@field _Placed fun(list: PW.AutoUnlockWeapon[], w: PW.AutoUnlockWeights, plan: PW.AutoUnlockPlan):
+---PW.AutoUnlockResult
+---Internal: the current levels (at least 1) of the perks, streaks and equipment with a level path, per kind.
+---@field _ExtraLevels fun(registries: table<string, PW.Registry>): table<string, integer[]>
 ---Pure: a text with sorted keys for any plain value (the input of the cache key).
 ---@field _Canonical fun(value: any): string
 ---Pure: the cache key of a weapon set, attachment sets, weights and caps.

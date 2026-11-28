@@ -12,6 +12,7 @@ local lib = PW.Progression --[[@as PW.ProgressionLib]]
 include("privatewar/modules/progression/sv_storage.lua")
 include("privatewar/modules/progression/sv_wallet.lua")
 include("privatewar/modules/progression/sv_entitlements.lua")
+include("privatewar/modules/progression/sv_pacing.lua")
 
 ---@param ply Player
 ---@param level integer
@@ -39,6 +40,13 @@ local function defaultMedalsOf(ply)
     return medals.Get(ply)
 end
 
+---The running mode's id for the summary (PW.ActiveMode is kept until LOBBY), "" without one.
+---@return string
+local function defaultModeOf()
+    local mode = rawget(PW, "ActiveMode") --[[@as PW.Entity?]]
+    return mode ~= nil and isstring(mode.ClassName) and mode.ClassName or ""
+end
+
 local function noop() end
 
 ---@return table
@@ -57,6 +65,7 @@ function lib._NewStore(opts)
         sendDelta = opts.sendDelta or noop, sendLevels = opts.sendLevels or noop,
         sendSummary = opts.sendSummary or noop, refresh = opts.refresh or noop,
         isMedal = opts.isMedal or defaultIsMedal, medalsOf = opts.medalsOf or defaultMedalsOf,
+        modeOf = opts.modeOf or defaultModeOf, core = opts.core,
         ownedActive = opts.ownedActive or function() return lib._OwnedActive() end
     }
 end
@@ -95,21 +104,42 @@ end
 
 lib._StateOf = stateOf
 
+function lib._StoreParams(store)
+    return lib._Params(store.read, store.core ~= nil and store.core() or nil)
+end
+
+---The account level, XP into it and XP to the next of a state (the floor of a migrated save included).
+---@param params PW.ProgressionParams
+---@param state PW.ProgressionState
+---@return integer, integer, integer
+local function playerLevel(params, state)
+    return lib._PlayerLevel(params, state.xp, state.floor ~= nil and state.floor.level or nil)
+end
+
+---@param params PW.ProgressionParams
+---@param state PW.ProgressionState
+---@param weaponClass string
+---@return integer
+local function weaponLevel(params, state, weaponClass)
+    local floor = state.floor ~= nil and state.floor.weapons[weaponClass] or nil
+    local level = lib._WeaponLevel(params, state.weapons[weaponClass] or 0, weaponClass, floor)
+    return level
+end
+
 ---@param store PW.ProgressionStore
 ---@param ply Player
 local function publishLevel(store, ply)
-    local level, into, need = lib._PlayerLevel(lib._Params(store.read), stateOf(store, ply).xp)
+    local level, into, need = playerLevel(lib._StoreParams(store), stateOf(store, ply))
     store.publish(ply, level, into, need)
 end
 
 function lib._Level(store, ply)
-    local level = lib._PlayerLevel(lib._Params(store.read), stateOf(store, ply).xp)
+    local level = playerLevel(lib._StoreParams(store), stateOf(store, ply))
     return level
 end
 
 function lib._WeaponLevelOf(store, ply, weaponClass)
-    local level = lib._WeaponLevel(lib._Params(store.read), stateOf(store, ply).weapons[weaponClass] or 0)
-    return level
+    return weaponLevel(lib._StoreParams(store), stateOf(store, ply), weaponClass)
 end
 
 function lib._GetState(store, ply)
@@ -137,7 +167,8 @@ function lib._SetState(store, ply, state)
     store.players[ply] = {
         xp = sane(source.xp), weapons = weapons,
         currency = lib._CheckXP(source.currency, lib.MaxCurrency) or 0,
-        owned = lib._CheckOwned(source.owned, lib.MaxOwned), grants = current.grants, claims = current.claims
+        owned = lib._CheckOwned(source.owned, lib.MaxOwned), grants = current.grants, claims = current.claims,
+        floor = lib._CheckFloor(source.floor, weapons), rested = lib._CheckRested(source.rested)
     }
     publishLevel(store, ply)
 end
@@ -149,51 +180,58 @@ end
 ---@param params PW.ProgressionParams
 ---@return boolean levelled the weapon level grew
 local function addWeapon(store, ply, weaponClass, amount, params)
-    local weapons = stateOf(store, ply).weapons
-    local before = lib._WeaponLevel(params, weapons[weaponClass] or 0)
-    weapons[weaponClass] = (weapons[weaponClass] or 0) + amount
-    local after = lib._WeaponLevel(params, weapons[weaponClass])
+    local state = stateOf(store, ply)
+    local before = weaponLevel(params, state, weaponClass)
+    state.weapons[weaponClass] = (state.weapons[weaponClass] or 0) + amount
+    local after = weaponLevel(params, state, weaponClass)
     if after > before then store.notify("PW_ProgressionWeaponLevelUp", ply, weaponClass, after, before) end
     return after > before
 end
 
 function lib._PrepareXP(store, amount)
-    local params = lib._Params(store.read)
+    local params = lib._StoreParams(store)
     return math.floor(sane(amount) * params.xpScale), params
 end
 
 -- No engine edges here: preparation resolves settings, and the caller has already committed the claim.
 function lib._StageClaimXP(store, ply, scaled, params)
     local state = stateOf(store, ply)
-    local before = lib._PlayerLevel(params, state.xp)
+    local before = playerLevel(params, state)
     lib._Track(store, ply, scaled, nil, before)
+    lib._TrackSource(store, ply, lib.SourceRewards, scaled)
     state.xp = state.xp + scaled
     return before
 end
 
 function lib._NotifyClaimXP(store, ply, scaled, before, params)
     store.notify("PW_ProgressionXP", ply, scaled)
-    local after = lib._PlayerLevel(params, stateOf(store, ply).xp)
+    local after = playerLevel(params, stateOf(store, ply))
     if after > before then store.notify("PW_ProgressionLevelUp", ply, after, before) end
     publishLevel(store, ply)
     if after > before then lib._LevelsChanged(store, ply) end
 end
 
----Adds scaled XP to the player and, with a class, to the weapon. The gain joins the next delta and this match's
----record; a level change resends the levels and re-checks the classes (T-4.10).
+---Adds scaled XP to the player and, with a class, to the weapon. While the rested pool lasts the account part is
+---doubled (sh_rested.lua; the weapon part is not) and the pool drains by the bonus. The gain joins the next delta and
+---this match's record under its source; a level change resends the levels and re-checks the classes (T-4.10).
 ---@param store PW.ProgressionStore
 ---@param ply Player
 ---@param amount number
 ---@param weaponClass string?
-local function gain(store, ply, amount, weaponClass)
+---@param source string score event id or lib.SourceOther
+local function gain(store, ply, amount, weaponClass, source)
     local scaled, params = lib._PrepareXP(store, amount)
     if scaled <= 0 then return end
     lib._Track(store, ply, scaled, weaponClass)
+    lib._TrackSource(store, ply, source, scaled)
     local state = stateOf(store, ply)
-    local before = lib._PlayerLevel(params, state.xp)
-    state.xp = state.xp + scaled
-    store.notify("PW_ProgressionXP", ply, scaled, weaponClass)
-    local after = lib._PlayerLevel(params, state.xp)
+    local bonus, drain = lib._RestedBonus(state.rested or 0, scaled, params.matchXp)
+    state.rested = (state.rested or 0) - drain
+    lib._TrackRested(store, ply, bonus, drain)
+    local before = playerLevel(params, state)
+    state.xp = state.xp + scaled + bonus
+    store.notify("PW_ProgressionXP", ply, scaled + bonus, weaponClass)
+    local after = playerLevel(params, state)
     if after > before then store.notify("PW_ProgressionLevelUp", ply, after, before) end
     local weaponUp = weaponClass ~= nil and addWeapon(store, ply, weaponClass, scaled, params)
     publishLevel(store, ply)
@@ -214,7 +252,7 @@ function lib._OnScoreEvent(store, ply, eventId, _, xp, weapon)
     -- Only a real Player earns: other score receivers (stand-ins without IsBot) are ignored.
     if not IsValid(ply) or not isfunction(ply.IsBot) or ply:IsBot() then return end
     if isstring(eventId) and store.isMedal(eventId) then lib._CountMedal(store, ply, eventId) end
-    gain(store, ply, xp, classOf(weapon))
+    gain(store, ply, xp, classOf(weapon), isstring(eventId) and eventId ~= "" and eventId or lib.SourceOther)
 end
 
 function lib.GetState(ply)
@@ -226,13 +264,13 @@ function lib.SetState(ply, state)
 end
 
 function lib.AddXP(ply, amount, weaponClass)
-    gain(PW._Progression, ply, amount, weaponClass)
+    gain(PW._Progression, ply, amount, weaponClass, lib.SourceOther)
 end
 
 -- Unlock checks (the public IsUnlocked, LockedOptions, AttachmentLimit and GetWeaponLevel are in shared.lua) --------
 
 function lib._ViewOf(store, ply, lookup)
-    local params = lib._Params(store.read)
+    local params = lib._StoreParams(store)
     local cap = store.read("loadout.maxattachments")
     local owned = nil
     if store.ownedActive() then

@@ -1,8 +1,11 @@
 -- Progress view model (T-7.5; 06-progression.md d.1, d.4; 10-frontend.md d.1 "PROGRESS: player level, weapon levels,
 -- unlocks"). Pure and shared, so the server-side test runner covers it: the level card (level, XP text, bar), the next
 -- unlocks (entities whose Unlock level is above the player's level, the closest first), the weapon levels list (every
--- weapon of the registry and every class with XP, highest level first) and the rows of the last match summary. The
--- screen is screens/progress_home.lua; the data is the NW2 level values, the local progression file and the registries.
+-- weapon of the registry and every class with XP, highest level first, with each weapon's own level cap) and the rows
+-- of the last match summary (with the rested bonus, XP by source and the unlock count), and the rested pool bar
+-- (06-progression.md d.10: plain match count wording, no near-miss framing). Levels go up to 500 (account) and 40
+-- (weapon caps); no format assumes 2 digits. The screen is screens/progress_home.lua; the data is the NW2 level values,
+-- the local progression file and the registries.
 -- Loaded after sh_store.lua (number format and kind labels).
 
 local lib = (rawget(PW, "UI") or {}) --[[@as PW.UILib]]
@@ -106,11 +109,11 @@ function progress.Weapons(weapons, xp, levelOf)
         seen[id] = true
         local entity = weapons[id]
         local total = xp[id] or 0
-        local level, into, need = levelOf(total)
+        local level, into, need, cap = levelOf(total, id)
         local name = entity ~= nil and isstring(entity.Name) and entity.Name --[[@as string]] or id
         rows[#rows + 1] = {
             id = id, name = name, xp = total, level = level, into = into, need = need,
-            fraction = fraction(into, need), maxed = need <= 0
+            fraction = fraction(into, need), maxed = need <= 0, cap = cap
         }
     end
     for id in pairs(weapons) do add(id) end
@@ -124,9 +127,11 @@ function progress.WeaponCards(rows)
     ---@type PW.UICard[]
     local cards = {}
     for index, row in ipairs(rows) do
-        local text = "Max level"
+        -- The weapon's own cap (06 d.4: its option count bounded 10..40) when the curve gives it.
+        local text = row.cap ~= nil and string.format("Max level (%d)", row.cap) or "Max level"
         if not row.maxed then
             text = string.format("%s / %s XP to level %d", format(row.into), format(row.need), row.level + 1)
+            if row.cap ~= nil then text = text .. string.format(" of %d", row.cap) end
         end
         cards[index] = {
             id = row.id, title = row.name, badge = "LV " .. tostring(row.level), text = text,
@@ -136,19 +141,51 @@ function progress.WeaponCards(rows)
     return cards
 end
 
-function progress.SummaryRows(summary, nameOf)
+---@param matches number
+---@return string
+local function matchCount(matches)
+    local text = string.format("%.1f", matches)
+    text = string.gsub(text, "%.0$", "")
+    return text == "1" and "1 match" or text .. " matches"
+end
+
+function progress.RestedView(pool)
+    local prog = PW.Progression --[[@as PW.ProgressionLib]]
+    local units = prog._CheckRested(pool)
+    local matches = units / prog.RestedUnit
+    local label = string.format("Rested XP: +%s match a day offline", tostring(prog.RestedPerDay))
+    if matches >= 1 then
+        label = "Rested: x2 XP for about " .. matchCount(matches)
+    elseif units > 0 then
+        label = "Rested: x2 XP for part of the next match"
+    end
+    return { fraction = fraction(units, prog.RestedCapUnits), matches = matches, active = units > 0, label = label }
+end
+
+function progress.SummaryRows(summary, nameOf, sourceName)
     if summary == nil then return nil end
+    local format = store().FormatNumber
     ---@type { [1]: string, [2]: string }[]
     local rows = {
-        { "XP", "+" .. store().FormatNumber(summary.xp) },
+        { "XP", "+" .. format(summary.xp) },
         { "LEVEL", string.format("%d > %d", summary.levelBefore, summary.levelAfter) }
     }
+    if (summary.rested or 0) > 0 then rows[#rows + 1] = { "RESTED BONUS", "+" .. format(summary.rested or 0) } end
+    local pm = lib.Postmatch
+    if pm ~= nil and #(summary.sources or {}) > 0 then
+        for _, line in ipairs(pm.XpLines({ xp = summary.xp, levelBefore = summary.levelBefore,
+            levelAfter = summary.levelAfter, weapons = {}, medals = {}, sources = summary.sources }, sourceName)) do
+            rows[#rows + 1] = { line.name, line.text }
+        end
+    end
     for _, gain in ipairs(summary.weapons or {}) do
         local name = nameOf ~= nil and nameOf(gain.class) or gain.class
         rows[#rows + 1] = { name, string.format("LV %d > %d", gain.before, gain.after) }
     end
     local medals = 0
     for _, medal in ipairs(summary.medals or {}) do medals = medals + medal.count end
+    local unlocked = #(summary.unlocks or {})
+    if unlocked > 0 then rows[#rows + 1] = { "UNLOCKED", tostring(unlocked) } end
     if medals > 0 then rows[#rows + 1] = { "MEDALS", tostring(medals) } end
     return rows
 end

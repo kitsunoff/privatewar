@@ -90,7 +90,47 @@
 ---    random: fun(): number): Vector?
 
 ---Shared helpers of the objective and roam behaviours (module bots_objectives).
+---Options of the via-point lanes (sh_lanes.lua; changes/planned/snd-bot-behaviour.md step 3d).
+---@class PW.BotLaneConfig
+---@field minDistance? number units: a shorter trip has no via point, default 800
+---@field offsets? number[] lateral offsets as shares of the trip length, default { -0.35, 0, 0.35 }
+---@field maxDetour? number start -> via -> goal at most this many times the direct distance, default 1.6
+---@field snap? number units the navmesh projection may move a candidate, default 256
+---@field reach? number units: the via point counts as reached this close, default 128
+---@field timeout? number seconds a via leg may take, default 40
+
+---A navmesh projection: the point on the nearest area, nil when there is none near.
+---@alias PW.BotProjectFn fun(p: Vector): Vector?
+
+---A via leg of one objective visit (plain data).
+---@class PW.BotLane
+---@field via? Vector nil once the leg is done (or there was none: the direct path)
+---@field last? Vector the via point that was chosen (its finished goal is not checked against the site zone)
+---@field deadline number
+---@field reach? number
+
+---One remembered lane of a bot (plain data).
+---@class PW.BotLaneEntry
+---@field key string
+---@field lane PW.BotLane
+
+---Remembered lanes by bot UserID.
+---@alias PW.BotLaneMemory table<integer, PW.BotLaneEntry>
+
 ---@class PW.BotObjectivesLib
+---@field LaneConfig PW.BotLaneConfig
+---Pure: up to three lateral via points between start and goal, each projected on the navmesh by project.
+---@field ViaCandidates fun(from: Vector, to: Vector, project: PW.BotProjectFn, opts?: PW.BotLaneConfig): Vector[]
+---Pure: one via candidate or nil (the direct path), deterministic for the route seed and the bot id.
+---@field PickVia fun(candidates: Vector[], seed: integer, botId: integer): Vector?
+---Pure: the via point while its leg runs; nil (and lane.via cleared) once reached, ended or timed out.
+---@field LaneStep fun(lane: PW.BotLane, pos: Vector, status: string?, now: number): Vector?
+---Pure: the memory key of a lane, one per round seed, objective id and revision.
+---@field LaneKey fun(seed: integer, target: PW.BotObjective): string
+---Pure: the remembered lane of botId for key, else make() remembered in its place (one entry per bot).
+---@field RememberLane fun(memory: PW.BotLaneMemory, botId: integer, key: string, make: fun(): PW.BotLane): PW.BotLane
+---Server memory of the plant lanes by bot UserID (a new objective visit reuses the lane of its round).
+---@field _Lanes PW.BotLaneMemory
 ---The facts of a ctx, cached per brain tick: ctx._api.facts in tests, else Gather (server).
 ---@field Facts fun(ctx: PW.BotBrainCtx): PW.BotFacts
 ---Server: reads the engine into facts.

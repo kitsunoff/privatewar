@@ -63,7 +63,8 @@ end
 
 function lib.MeleeWanted(dist, f)
     if f.melee == nil then return false end
-    return dist <= cfg.meleeRange or (lib.Dry(f) and dist <= cfg.meleeRush)
+    -- A bot holding a grenade cannot shoot either: it rushes like a dry gun until the weapon guard switches.
+    return dist <= cfg.meleeRange or ((lib.Dry(f) or f.activeGrenade == true) and dist <= cfg.meleeRush)
 end
 
 ---@type table<string, fun(s: PW.BotSlideFacts): boolean>
@@ -118,13 +119,68 @@ function lib.Run(ctx, on)
     local intent = ctx:Intent()
     intent.sprint = on or nil
     if on and ctx.target ~= nil then ctx:SetTarget(nil) end
+    local f = ctx.board ~= nil and ctx.board.tactics or nil
+    if f ~= nil then f.travelSprint = nil end
+end
+
+-- Walk near likely contact (changes/planned/snd-bot-behaviour.md step 4c; maintainer decision 8, 2026-11-28): in
+-- Search and Destroy only, for both teams, a travelling bot does not sprint within an objective zone's radius plus
+-- cfg.walkMargin units. A travel sprint that reaches such a zone is dropped by WalkGuard (5 Hz facts tick).
+cfg.walkMargin = 900
+
+function lib.WalkZones(isSnd, objectives)
+    if not isSnd then return nil end
+    ---@type PW.BotWalkZone[]
+    local out = {}
+    for _, obj in ipairs(objectives or {}) do
+        local zone = obj.zone
+        if zone ~= nil then out[#out + 1] = { pos = zone.pos, radius = zone.radius } end
+    end
+    return #out > 0 and out or nil
+end
+
+function lib.NearZone(pos, zones, margin)
+    for _, zone in ipairs(zones or {}) do
+        if pos:Distance2D(zone.pos) <= zone.radius + margin then return true end
+    end
+    return false
+end
+
+---The zones where travel is walked for the ctx's bot (nil outside Search and Destroy).
+---@param ctx PW.BotBrainCtx
+---@return PW.BotWalkZone[]?
+local function walkZonesOf(ctx)
+    local objectives = rawget(PW, "BotObjectives") --[[@as PW.BotObjectivesLib?]]
+    if objectives == nil then return nil end
+    local facts = objectives.Facts(ctx)
+    return lib.WalkZones(lib.IsSnd(facts.mode), facts.objectives)
+end
+
+function lib.IsSnd(modeId)
+    if modeId == "snd" then return true end
+    local map, active = rawget(PW, "Map") --[[@as PW.MapLib?]], rawget(PW, "ActiveMode") --[[@as table<string, any>?]]
+    if modeId == nil or map == nil or map._ModeChain == nil or active == nil or active.ClassName ~= modeId then
+        return false
+    end
+    return table.HasValue(map._ModeChain(active, modeId), "snd")
 end
 
 function lib.Travel(ctx, point)
     local f = lib.FactsOf(ctx)
+    local zones = walkZonesOf(ctx)
     local on = lib.SprintWanted(f.pos:Distance(point), f.profile, lib.Random())
+        and not lib.NearZone(f.pos, zones, cfg.walkMargin)
     lib.Run(ctx, on)
+    local own = ctx.board ~= nil and ctx.board.tactics or nil
+    if own ~= nil and on and zones ~= nil then own.travelSprint, own.walkZones = true, zones end
     return on
+end
+
+function lib.WalkGuard(intent, f)
+    if not f.travelSprint or not intent.sprint then return false end
+    if not lib.NearZone(f.pos, f.walkZones, cfg.walkMargin) then return false end
+    intent.sprint, f.travelSprint = nil, nil
+    return true
 end
 
 function lib.Drive(ctx, forward, side)

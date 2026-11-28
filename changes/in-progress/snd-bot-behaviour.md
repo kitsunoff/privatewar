@@ -1,8 +1,37 @@
 # Search and Destroy bot behaviour: site choice, route variety, corner checks, empty grenade
 
-Status: `planned`
+Status: `in-progress`
 
 Recorded: 2026-11-22
+
+Progress (2026-11-28): all steps (1, 2, 2e, 3a to 3d, 4a to 4d) are implemented on the local integration branch
+`integration/overnight-2026-11-28` (the step 1 and 2 work came from `fix/snd-bots-grenade-site`, steps 2e, 3 and 4 from
+`fix/snd-bots-routes-corners`). Contracts are in `docs/api/bots-blackboard.md` ("Route variety and corner checks") and
+`docs/api/modes.md` (S&D). Human checkpoint and the maintainer's in-game verification are pending; this is not a
+completed verification. Open for the maintainer: the `round_noise` amplitude `PW.BotNav.NoiseAmplitude` is 0.10
+instead of this record's 0.25 (pending maintainer confirmation; 0.25 measured about +48 % mean A* iterations per
+found path on the Deck, above the +30 % budget of decision 4, 0.10 about +24 %; one constant, reversible).
+
+Playtest fix (2026-11-28, branch `fix/snd-carrier-wander`): the carrier headed to plant, then veered away and could
+wander between rooms without planting. The `plant` action drew its via lane once per objective visit from the bot's
+current position, so each interruption (fight, cover, reload, re-rank) started a new lateral detour, also after the
+via leg was done. The lane is now drawn once per bot, round and objective (`PW.BotObjectives.RememberLane`,
+`LaneKey`); suite `bots_snd_carrier_lane.lua`.
+
+Carrier focus (2026-11-28, branch `feat/snd-carrier-focus`; maintainer decision 9 below, `design/07-bots.md` d.17): a
+remaining cause of the carrier walking back and forth was that ordinary combat behaviours overrode its objective
+(`take_cover` for about 14 s with a peek point that may be in another room, `search` walking to the enemy's last known
+position, `third_party`). While carrying the bomb in S&D the carrier no longer runs `search` or `third_party`, uses
+only route-local cover (cover and peek within 350 units, at most 300 units of detour toward the site) for at most 5 s
+and 1 hide and peek cycle, and does not flank back after a reload. Contract: `docs/api/bots-blackboard.md` ("Carrier
+focus"); suite `bots_snd_carrier_focus.lua`. Agent smoke on the Deck (gm_construct S&D, bots only, a 1 Hz log of the
+carrier's behaviour and 2D distance to the attack site over 4 rounds): no carrier ran `search` or `third_party`; carrier
+`take_cover` runs lasted at most about 5 s; one plant (site B); in the other rounds the carrier was killed in fights
+near or inside the site. Not a human checkpoint.
+
+Deviations from the step text, as implemented: `CornerPreaim` returns a ground point (the glue adds the eye height);
+`WatchPoints` and `PickGlance` take one input table; the "already seen" cone is a fixed 45 degrees. The defender
+split (step 2e) is `PW.SND.SplitDefenders` / `AssignDefenders` with the server-only field `state.defendSites`.
 
 ## Goal and scope
 
@@ -16,8 +45,8 @@ reasonably in respawn modes; in S&D:
 
 The record splits the work into four independent steps. Step 1 (grenade) and step 2 (site choice) are small fixes
 and ship first; step 3 (routes) and step 4 (corner checks) are larger and need Deck measurement. Out of scope:
-escort roles for non-carrier attackers, defender distribution between sites (open question 5), a core AI PRNG, and
-any change to S&D rules (`02-modes.md` d.8).
+escort roles for non-carrier attackers, a core AI PRNG, and any change to S&D rules (`02-modes.md` d.8).
+Defender distribution between sites (decision 5) is a small separate step after step 2.
 
 Research and evidence: [notes/38](../../notes/38-snd-bot-behaviour-research.md). It reports code inspection and
 external reading only: no Deck, in-game, GLuaTest or performance runs. Hypotheses are marked as such. This record is
@@ -27,16 +56,18 @@ Paths are relative to `addons/privatewar/lua/privatewar/` unless they start with
 
 ## Decisions and prerequisites
 
-- [ ] Maintainer answers the open questions below (each has a recommended default). Steps 1 and 2 need only
-  questions 1-3; steps 3 and 4 need questions 4 and 6-8.
-- [ ] No `design/` change is proposed. If the maintainer wants per-bot path cost noise inside A* (step 3 option C),
-  or a new difficulty/personality field (question 7), the `07-bots.md` d.6 / d.10 text and `docs/api/` contracts
-  change only with explicit user approval through the orchestrator.
-- [ ] Orchestrator confirms lane ownership where `TASKS.md` "Lanes and ownership" is silent: `modules/snd/`
-  (proposed `modes`), `modules/equipment/` (proposed `loadout`), `objective_actions/` (proposed `bots`).
+- [x] Maintainer answered all open questions on 2026-11-28; the answers are in "Decisions (2026-11-28)" below and
+  are approvals.
+- [x] Design change approved 2026-11-28: a new per-difficulty field `corner_check` (decision 7). The
+  `design/07-bots.md` d.6 / d.10 text, the `docs/api/` difficulty contract and `TASKS.md` T-5.12 are updated by the
+  docs lane; the Lua files change only in the bots lane, tests first. Per-bot path cost noise inside A* (step 3
+  option C) is still not approved.
+- [x] Lane ownership confirmed 2026-11-28: `modules/snd/` belongs to the `modes` lane, `modules/equipment/` to the
+  `loadout` lane, `objective_actions/` to the `bots` lane.
 - [ ] Contract changes listed per step ("Frozen/public APIs touched") are frozen by the orchestrator before the lane
   agent starts.
-- [ ] Obtain explicit permission and confirmation that the Steam Deck is free before any game access or tests.
+- [ ] Per run: obtain explicit permission and confirmation that the Steam Deck is free before any game access or
+  tests. Permission is not granted by this record.
 
 ## Step 1: never stay on an unusable weapon (problem 4, ship first)
 
@@ -86,8 +117,8 @@ switch back is one timer in the bot throw path.
 - [ ] 1d. `modules/equipment/sv_grenades.lua` (loadout lane, separate small PR or same PR after orchestrator
   approval): replace the single `BotHold` check by a bounded poll (for example every 0.25 s up to 3 s) that returns
   as soon as a grenade is active after the throw, and expose the throw window (`PW.Equipment.BotThrowing(ply, now)`
-  or a field the tactics facts read) so 1b does not fight the throw. Alternative (question 2): bots do not select the
-  grenade at all and only pass the SWEP entity for inflictor credit.
+  or a field the tactics facts read) so 1b does not fight the throw. Decision 2: bots keep switching to the
+  grenade SWEP; the alternative (no switch) is rejected.
 - [ ] 1e. Treat the bot as "dry" for `MeleeWanted` when the active weapon is a grenade (`sh_moves.lua:60-67`), so a
   stuck frame with a close enemy still produces a reaction until 1b switches.
 
@@ -135,14 +166,14 @@ the local pick choose only among the objectives they receive (`modules/bots_comm
 
 ### Step 2: Steps
 
-- [ ] 2a. Pure `PW.SND.PickAttackSite(sites, random, previous?) -> site id` in `modules/snd/shared.lua` (or a new
-  `sh_` file if the 500-line rule needs it): weighted random over the sites, the previous round's site weighted
-  down (question 1 default 0.35), deterministic for an injected `random`.
+- [ ] 2a. Pure `PW.SND.PickAttackSite(sites, random) -> site id` in `modules/snd/shared.lua` (or a new
+  `sh_` file if the 500-line rule needs it): uniform random over the sites (50/50 for two sites, no weighting
+  against the previous round's site, decision 1), deterministic for an injected `random`.
 - [ ] 2b. `modes/snd.lua` `PrepareRound`: pass the chosen id into `NewRound` (new optional argument `attackSite`,
-  default `sites[1].id` so existing callers and tests keep working); store `state.attackSite`; remember the previous
-  site on the mode (`self._SNDLastSite`).
-- [ ] 2c. `sh_objectives.lua:49`: build the plant objective from `state.attackSite`. Keep the same site after a
-  bomb drop and pickup in the same round (question 3 default).
+  default `sites[1].id` so existing callers and tests keep working); store `state.attackSite`.
+- [ ] 2c. `sh_objectives.lua:49`: build the plant objective from `state.attackSite`. When a different attacker picks up
+  a dropped bomb, re-pick the site with `PickAttackSite` (decision 3; the same carrier picking it up again keeps
+  the site); the round state therefore needs a server-side setter for `attackSite`.
 - [ ] 2d. Information safety: `attackSite` stays server-only. `lib.Snapshot` (`modules/snd/sh_round.lua:121-126`)
   copies explicit fields, so it is not sent; add a test that proves it. Defender objectives keep listing both sites.
 
@@ -154,15 +185,16 @@ the local pick choose only among the objectives they receive (`modules/bots_comm
 ### Step 2: Frozen/public APIs touched
 
 `docs/api/modes.md` S&D section: `PW.SND.NewRound` gains an optional `attackSite`; new `PW.SND.PickAttackSite`.
-`changes/planned/snd-de-autodetect.md` item "Consider that existing bots attack the first site" is then covered
+`changes/in-progress/snd-de-autodetect.md` item "Consider that existing bots attack the first site" is then covered
 here; link both records when this one moves.
 
 ### Step 2: Mandatory test cases (write first)
 
-- `PickAttackSite`: with a scripted random sequence both sites are chosen; the previous site is chosen less often
-  over 1000 seeded draws (bounded ratio, deterministic); a single valid site always returns it.
-- `Objectives(state, 1)` while carried uses `state.attackSite`, not `sites[1]`; after drop and pickup the site is the
-  same; `NewRound` without `attackSite` keeps the old behaviour.
+- `PickAttackSite`: with a scripted random sequence both sites are chosen; over 1000 seeded draws each of two sites
+  is chosen with a share inside a bounded interval around 50 % (deterministic); a single valid site always returns it.
+- `Objectives(state, 1)` while carried uses `state.attackSite`, not `sites[1]`; a pickup by a different attacker
+  re-picks the site (scripted random), a pickup by the same carrier keeps it; `NewRound` without `attackSite` keeps
+  the old behaviour.
 - `Snapshot` for both teams never contains `attackSite`; defenders' objectives are identical for either attack site.
 - Keep all T-11.12 cases in `docs/agent-test-map.md` green, including "SND bots: sole attacker carries plants and
   guards through shared input rules".
@@ -170,6 +202,19 @@ here; link both records when this one moves.
 ### Step 2: Deck/in-game smoke checks
 
 - Ten rounds on `gm_construct` with bots only: plants happen at both sites (count in the log).
+
+## Step 2b: split defenders between sites (decision 5)
+
+Separate small step after step 2. Defenders currently each hold the site nearest their spawn every round
+(notes/38 section 2).
+
+- [ ] 2e. When the defending team has two or more bots, assign at least one bot to each site; the remaining bots keep
+  the nearest-site rule. Pure assignment function over plain data in `modules/snd/` (or the bots commander input
+  built there), deterministic for an injected `random`; owned by the `modes` lane, tests first in
+  `lua/tests/privatewar/bots_snd.lua`.
+- Mandatory test cases: with 2 or more defenders both sites get at least one; with 1 defender the nearest site is
+  kept; assignment is stable within a round; information safety of 2d is unchanged (defenders already list both
+  sites).
 
 ## Step 3: route variety between rounds and between bots (problem 2)
 
@@ -186,7 +231,7 @@ implemented. Options and trade-offs: notes/38 section 3.
 
 - [ ] 3a. Seeded hash (pure, `modules/bots_nav/shared.lua`): `PW.BotNav.Hash01(seed, key) -> [0, 1)`, exact on
   LuaJIT (16-bit split multiplication; no `math.randomseed`, see notes/38). The round seed is drawn once on
-  `PW_RoundPrepared` and on match start (respawn modes: once per match, question 6) and stored in the nav store;
+  `PW_RoundPrepared` and on match start (round modes: once per round; respawn modes: once per match, decision 6) and stored in the nav store;
   tests inject it.
 - [ ] 3b. Option A, portal offsets (per bot, cheap): pure `PW.BotGoal.PortalPoint(edgeFrom, edgeTo, t)` and
   `PW.BotGoal.SharedEdge(extentA, extentB)` (axis-aligned rectangles from `CNavArea:GetExtentInfo` or `GetCorner`)
@@ -195,10 +240,12 @@ implemented. Options and trade-offs: notes/38 section 3.
   current point when the edge is shorter than 48 units or on a ladder/drop link.
 - [ ] 3c. Option B, per-round noise layer (between rounds): register cost layer `round_noise` =
   `amplitude x Hash01(roundSeed, areaId) x areaSpan` (non-negative, so the heuristic stays admissible); default
-  amplitude 0.25 (question 4). Global for all bots, so it changes the corridor per round, not per bot.
-- [ ] 3d. Optional (question 4): via-point lanes for attackers in S&D: at round start the objective action chooses
-  one of up to three lateral via areas between spawn and site and routes in two legs. Only if 3b + 3c are not enough
-  in the human checkpoint.
+  amplitude 0.25 (decision 4). Global for all bots, so it changes the corridor per round, not per bot.
+- [ ] 3d. Via-point lanes (route branches) for attackers in S&D, implemented together with 3b and 3c (decision 4,
+  not conditional on the human checkpoint): at round start the objective action chooses one of up to three lateral
+  via areas between spawn and site and routes in two legs. Owned by the `bots` lane (`objective_actions/`). Needs
+  its own pure selection function and tests first (via-area choice deterministic for an injected seed; two legs
+  join the final goal; falls back to the direct path when no lateral area exists).
 - [ ] 3e. Do not implement A\* per-request noise or k-path search (options C, E) without a measured need and user
   approval (C changes the `RequestPath` contract; E multiplies the A\* budget).
 
@@ -232,7 +279,7 @@ new pure helpers. No change to `RequestPath`.
 - 3c: one hash per nav area per bake; the bake already runs about once per second in chunks of 256 areas per tick
   (`sh_service.lua:238`, `:260-263`). Possible cost: more A* expansions because the noise loosens the heuristic.
   Measure `PW.BotNav` counters (`GetCounters`: `iterations`, `partial`) over ten S&D rounds before and after; accept
-  if mean iterations per found path rise by at most 30 % and the partial rate does not rise (question 4).
+  if mean iterations per found path rise by at most 30 % and the partial rate does not rise (decision 4).
 
 ### Step 3: Deck/in-game smoke checks
 
@@ -270,11 +317,11 @@ eye yaw (`bots_goal/init.lua:257-259`), so looking sideways while walking needs 
   glance target or when it was inside the FOV cone for one follower tick (cheap stand-in for CS peripheral vision;
   no trace).
 - [ ] 4c. Walk near likely contact: `PW.BotTactics.Travel` does not sprint when the travel target is inside an
-  objective zone radius plus 900 units for S&D attackers and defenders, or (question 8) always when the next 400
-  units of path have watch points. This keeps the existing sprint contract: sprinting still faces the path.
-- [ ] 4d. Glance frequency by difficulty, without new data fields by default: derive `glanceEvery` from the existing
-  `turn_max_speed` tier (recruit slow, veteran fast). A new `corner_check` field needs approval (question 7) and a
-  T-5.12 update (every field must be read).
+  objective zone radius plus 900 units, in S&D only, for both attackers and defenders (decision 8; no rule for
+  other modes). This keeps the existing sprint contract: sprinting still faces the path.
+- [ ] 4d. Glance frequency by difficulty (decision 7): `glanceEvery` is derived from the new per-difficulty field
+  `corner_check` (0..1, see `design/07-bots.md` d.6 and `docs/api/bots-blackboard.md`), not from existing fields.
+  The field is added to every `bot_difficulties/*.lua` file with a test that reads it (`TASKS.md` T-5.12).
 
 ### Step 4: Files owned
 
@@ -325,6 +372,8 @@ optional `modules/bots_goal/sv_watch.lua`, `modules/bots_nav/init.lua` (read-onl
    sprint) near sites; the view turning looks human (not twitchy); bots react to an enemy around a corner more often
    than before.
 5. Performance: the Deck frame rate with the usual bot count is not noticeably worse than before.
+6. Carrier focus: the bomb carrier keeps heading to the site; it fights back when engaged, hides only briefly near
+   its way, and does not walk off to search for an enemy or toward a heard fight.
 
 The checkpoint items go to the local manual checklist (private) when work starts.
 
@@ -338,30 +387,29 @@ The checkpoint items go to the local manual checklist (private) when work starts
 - Step 3: noise can produce visibly longer detours or more partial paths on large maps; amplitude is a tunable and
   measured. Portal offsets near ledges can make bots clip corners; keep the hull margin and fall back on short edges.
 - Step 4: glances slow target acquisition straight ahead if overdone; skill-based frequency and the FOV "already
-  seen" rule limit it. More walking makes rounds slower; question 8 controls the radius.
+  seen" rule limit it. More walking makes rounds slower; the 900-unit radius (decision 8) controls this.
 - Lines and functions must stay within the rules gate (500 lines per file, 60 per function); `bots_goal/init.lua`
   is already 439 lines.
 
-## Open questions for the maintainer
+## Decisions (2026-11-28)
 
-1. Site choice weights: should the previous round's site be less likely? Recommended default: yes, weight 0.35 for
-   the previous site, 1 for the other.
-2. Grenade bot path: keep switching to the grenade SWEP for the throw (visible to players, needs 1d) or throw
-   without switching (no race at all, but other players never see a bot holding a grenade)? Recommended default:
-   keep the switch and fix the return (1d), plus the guard (1b) as a safety net.
-3. If the carrier dies and another attacker picks up the bomb, keep the round's site or re-pick? Recommended
-   default: keep it.
-4. Route variety strength: portal offsets plus per-round noise with amplitude 0.25 and the 30 % A* budget limit, and
-   via-point lanes only if that is not enough? Recommended default: yes.
-5. Defenders currently each hold the site nearest their spawn every round (notes/38 section 2). Should this record
-   also split defenders between sites (for example at least one per site when the team has two or more bots)?
-   Recommended default: yes, as a separate small step after step 2, because it also reduces round-to-round sameness.
-6. Respawn modes: route noise seed per match or per life? Recommended default: per round in round modes, per match
-   in respawn modes (the danger layer already varies routes there).
-7. Corner-check frequency: derive from existing difficulty fields, or add a new `corner_check` difficulty field
-   (needs approval and a T-5.12 update)? Recommended default: derive from existing fields.
-8. Walking near sites: no sprint within the site radius plus 900 units for both teams in S&D, or also whenever the
-   path ahead has openings in every mode? Recommended default: S&D site rule only.
+All answers were given by the maintainer on 2026-11-28 and are approvals.
+
+1. Site choice: uniform 50/50 (uniform over the sites); no weighting against the previous round's site.
+2. Grenade bot path: keep switching to the grenade SWEP; fix the return (1d) plus the guard (1b).
+3. When another attacker picks up the bomb, re-pick the site.
+4. Route variety: implement via-point lanes (route branches) right away, in addition to portal offsets and the
+   per-round noise layer (not "only if not enough").
+5. Split defenders between sites (at least one per site when the team has 2 or more bots), as a separate small step
+   after step 2.
+6. Noise seed: per round in round modes, per match in respawn modes.
+7. Add a new difficulty field `corner_check` (approved design change; contract text in `design/07-bots.md` and
+   `docs/api/`, tests in T-5.12).
+8. No sprint within the site radius plus 900 units, S&D only, both teams.
+9. (Approved by the maintainer on 2026-11-28, explicit approval.) The bomb carrier stays on task: while carrying the
+   bomb in S&D it does not run `search` or `third_party` and takes cover less (short, local cover near its route
+   only); fighting back when engaged is unchanged. Recorded as `design/07-bots.md` d.17 with initial engineering
+   values.
 
 ## Evidence
 

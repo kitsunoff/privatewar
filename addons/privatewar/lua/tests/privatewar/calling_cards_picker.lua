@@ -280,9 +280,10 @@ return {
                 local registry = assert(PW.Registries.cards)
                 local defaults = {
                     { "default", "Recruit", "common" },
-                    { "level_20", "Veteran", "rare", 20 },
-                    { "level_40", "Elite", "epic", 40 },
-                    { "level_55", "Legend", "legendary", 55 },
+                    -- Core-relative since the 2026-11-28 rebalance (06 d.4): 20 %, 40 % and the end of the core.
+                    { "level_20", "Veteran", "rare", { core = 0.2 } },
+                    { "level_40", "Elite", "epic", { core = 0.4 } },
+                    { "level_55", "Legend", "legendary", { core = 1 } },
                     { "challenge_headshots", "Headhunter", "epic", false },
                     { "challenge_longshots", "Marksman", "rare", false },
                     { "challenge_captures", "Flag Runner", "rare", false },
@@ -303,7 +304,7 @@ return {
                     elseif row[4] == nil then
                         expect(entry.Unlock).to.beNil()
                     else
-                        expect(entry.Unlock).to.equal(row[4])
+                        expect(entry.Unlock).to.deepEqual(row[4])
                     end
                 end
                 for _, id in ipairs({ "bomb", "gold_medal", "lightning" }) do

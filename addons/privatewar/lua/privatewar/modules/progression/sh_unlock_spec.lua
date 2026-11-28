@@ -23,10 +23,20 @@ local function normalLevel(value)
     return 0
 end
 
+---A level declared as a share of the content-driven core ({ core = 0.2 }: 20 % of the core; 06 d.4 "Level calling
+---cards"), resolved against the core of this realm; nil without one.
+---@param unlock table<string, any>
+---@return integer?
+local function coreLevel(unlock)
+    local share = unlock.core
+    if unlock.level ~= nil or not isnumber(share) or share ~= share or share <= 0 or share > 1 then return nil end
+    return progression._CoreLevelOf(share --[[@as number]])
+end
+
 function lib._Spec(unlock)
     if istable(unlock) then
         return {
-            level = normalLevel(unlock.level), declared = true,
+            level = coreLevel(unlock) or normalLevel(unlock.level), declared = true,
             hint = lib._CheckHint(unlock.hint), reward = lib._CheckSource(unlock.reward)
         }
     end

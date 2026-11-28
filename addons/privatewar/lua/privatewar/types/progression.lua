@@ -5,19 +5,43 @@
 
 ---The curve and switch values in force. Read from the settings by PW.Progression._Params.
 ---@class PW.ProgressionParams
----@field maxLevel integer player level cap (default 55)
----@field xpBase number XP to next player level L is floor(xpBase * L ^ xpExp)
+---@field maxLevel integer top of the account level counter (default 500)
+---@field maxWeaponLevel integer upper bound of the per-weapon level cap (default 40; lower bound 10)
+---@field matchXp number account XP of one match-equivalent (default 9 900)
+---@field weaponMatchXp number weapon XP of one match-equivalent (default 1 800)
+---@field xpBase number legacy curve (migration floors only): XP to next player level L is floor(xpBase * L ^ xpExp)
 ---@field xpExp number
----@field maxWeaponLevel integer weapon level cap (default 30)
----@field weaponBase number XP to next weapon level L is floor(weaponBase * L ^ weaponExp)
+---@field weaponBase number legacy curve: XP to next weapon level L is floor(weaponBase * L ^ weaponExp)
 ---@field weaponExp number
 ---@field xpScale number multiplier of every XP gain (double XP without unlockall)
 ---@field unlockAll boolean
+---@field coreLevels integer length of the content-driven core (from the autounlock placement; at least 96)
+---@field caps table<string, integer> weapon class -> weapon level cap (from the autounlock placement)
+
+---The content-driven core and the weapon caps, set by the autounlock run of each realm (PW.Progression._SetCore).
+---@class PW.ProgressionCore
+---@field coreLevels integer
+---@field caps table<string, integer>
+
+---The legacy curve (before the 2026-11-28 rebalance): the floor of a migrated save.
+---@class PW.ProgressionLegacyCurve
+---@field maxLevel integer 55
+---@field maxWeaponLevel integer 30
+---@field xpBase number
+---@field xpExp number
+---@field weaponBase number
+---@field weaponExp number
+
+---Levels a save had under the legacy curve when it was migrated (first loaded without a floor); never shown lower.
+---@class PW.ProgressionFloor
+---@field level integer
+---@field weapons table<string, integer> weapon class -> weapon level (only levels above 1)
 
 ---The shape of one player's progression. T-4.10 stores and sends exactly this.
 ---@class PW.ProgressionState
 ---@field xp number total player XP
 ---@field weapons table<string, number> total XP per weapon class
+---@field floor? PW.ProgressionFloor legacy level floor of a migrated save
 ---@field grants? table<string, PW.UnlockGrantMeta> grants are independent of the purchase wallet
 ---@field claims? table<string, integer> grant id to Unix time
 
@@ -81,16 +105,46 @@
 ---@field _KeyLevel string
 ---@field _KeyInto string
 ---@field _KeyNeed string
----Internal, pure: parameters from a reader of setting ids.
----@field _Params fun(read: fun(id: string): any): PW.ProgressionParams
----Internal, pure: floor(base * level ^ exponent).
+---Internal, pure: parameters from a reader of setting ids and the core (default: the core of this realm).
+---@field _Params fun(read: (fun(id: string): any), core?: PW.ProgressionCore): PW.ProgressionParams
+---The curve of migrated saves (before the 2026-11-28 rebalance).
+---@field LegacyCurve PW.ProgressionLegacyCurve
+---Shared. Length of the content-driven core of this realm (the last level of the gameplay unlocks).
+---@field GetCoreLevels fun(): integer
+---Shared. Weapon level cap of a weapon class (its option count bounded 10..maxWeaponLevel; 10 when unknown).
+---@field GetWeaponCap fun(weaponClass: string): integer
+---Internal: the core of this realm (default 96 levels, no caps).
+---@field _CoreState fun(): PW.ProgressionCore
+---Internal: replaces the core (nil restores the default); called by the autounlock run.
+---@field _SetCore fun(core: PW.ProgressionCore?)
+---Internal, pure: the rebalance simulation model with the caps of the settings.
+---@field _RuntimeModel fun(params: PW.ProgressionParams): PW.SimModel
+---Internal, pure: XP to the next account level for levels 1..maxLevel-1 (cached per curve).
+---@field _AccountCosts fun(params: PW.ProgressionParams): integer[]
+---Internal, pure: the level cap of a weapon class.
+---@field _WeaponCap fun(params: PW.ProgressionParams, weaponClass?: string): integer
+---Internal, pure: XP to the next weapon level for levels 1..cap-1 (cached per curve).
+---@field _WeaponCosts fun(params: PW.ProgressionParams, cap: integer): integer[]
+---Internal, pure: level, XP into it and XP to the next (0 at the cap) under per-level costs and an optional floor.
+---@field _LevelOfCosts fun(xp: number, costs: integer[], floor?: integer): integer, integer, integer
+---@field _PlayerLevel fun(params: PW.ProgressionParams, xp: number, floor?: integer): integer, integer, integer
+---@field _WeaponLevel fun(p: PW.ProgressionParams, xp: number, class?: string, floor?: integer):
+---integer, integer, integer
+---Internal, pure: XP from an account level to the next (0 at the cap).
+---@field _XpToNextLevel fun(params: PW.ProgressionParams, level: integer): integer
+---Internal, pure: the account level at a share of the core (0.2 = 20 %), at least 1.
+---@field _CoreLevelOf fun(fraction: number, coreLevels?: integer): integer
+---Internal, pure (legacy curve): floor(base * level ^ exponent).
 ---@field _XpToNext fun(level: number, base: number, exponent: number): integer
----Internal, pure: total XP at which the level starts (level 1 is 0).
+---Internal, pure (legacy curve): total XP at which the level starts (level 1 is 0).
 ---@field _XpForLevel fun(level: integer, base: number, exponent: number): integer
----Internal, pure: level, XP into it and XP to the next (0 at the cap) for a total XP.
+---Internal, pure (legacy curve): level, XP into it and XP to the next (0 at the cap) for a total XP.
 ---@field _LevelOf fun(xp: number, base: number, exponent: number, maxLevel: integer): integer, integer, integer
----@field _PlayerLevel fun(params: PW.ProgressionParams, xp: number): integer, integer, integer
----@field _WeaponLevel fun(params: PW.ProgressionParams, xp: number): integer, integer, integer
+---Internal, pure: the legacy curve with the host's legacy coefficients.
+---@field _LegacyParams fun(read: fun(id: string): any): PW.ProgressionLegacyCurve
+---Internal, pure: the legacy levels of a save (the migration floor).
+---@field _LegacyFloors fun(xp: number, weapons: table<string, number>, legacy?: PW.ProgressionLegacyCurve):
+---PW.ProgressionFloor
 ---Internal, pure: bar fill 0..1 (full when there is no next level).
 ---@field _Fraction fun(into: number, need: number): number
 ---Internal, pure: the attachments a weapon level allows under the cap.

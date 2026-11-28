@@ -2,7 +2,7 @@
 ---@class PW.CallingCardsModuleServer : PW.Module
 local module = MODULE --[[@as PW.CallingCardsModuleServer]]
 local lib = assert(PW.CallingCards)
-local cardKey = "pw_card"
+local cardKey = lib.CardKey
 
 ---@return string[]
 local function enabledIds()
@@ -122,7 +122,15 @@ local function onKill(state, victim, attacker)
     })
 end
 
-lib._OnSpawn, lib._OnChoice, lib._OnKill = onSpawn, onChoice, onKill
+---An unlock grant, revoke or phase change re-resolves the published card, so a lost unlock never stays shown.
+---@param state PW.CallingCardsStore
+---@param ply Player
+local function onUnlocksChanged(state, ply)
+    if not state.io.isPlayer(ply) or ply:IsBot() then return end
+    onSpawn(state, ply)
+end
+
+lib._OnSpawn, lib._OnChoice, lib._OnKill, lib._OnUnlocksChanged = onSpawn, onChoice, onKill, onUnlocksChanged
 
 util.AddNetworkString(lib.KillNet)
 assert(PW.Net).Receive(lib.ChoiceNet, { who = "any", rate = 2, maxLen = lib.ChoiceMaxLen, owner = module },
@@ -139,4 +147,18 @@ end)
 ---@param attacker Entity
 function module:PW_PlayerKilled(victim, attacker)
     onKill(store, victim, attacker)
+end
+
+---@param ply Player
+function module:PW_UnlockGranted(ply)
+    onUnlocksChanged(store, ply)
+end
+
+---@param ply Player
+function module:PW_UnlockRevoked(ply)
+    onUnlocksChanged(store, ply)
+end
+
+function module:PW_PhaseChanged()
+    for _, ply in ipairs(player.GetHumans()) do onUnlocksChanged(store, ply) end
 end

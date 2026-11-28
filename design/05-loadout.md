@@ -232,6 +232,24 @@ Inherited from `04-weapons.md`:
       world kill, autonomous streak kill or delayed nonweapon kill qualifies. Provenance must not
       attribute an unrelated held weapon merely because a player caused the damage. Existing
       player XP is unchanged; no unrelated held-weapon XP is awarded for a streak kill.
+    - Scavenger projectile kills (approved by the maintainer 2026-11-28; narrows the "delayed nonweapon
+      kill" exclusion above for Scavenger only). A kill by a bullet-like projectile fired from a
+      player's gun credits that gun. The damage must be direct: bullet, buckshot, club, slash or
+      sniper (`DMG_SNIPER`, the type MW Base projectile bullets deal), never blast, burn or fall.
+      The gun is traced back conservatively in two ways only. (a) The base reassigns the damage
+      inflictor to the firing gun (MW Base `mg_sniper_bullet` and `mg_arrow` do): the existing
+      weapon-inflictor rule applies unchanged, so the gun must still be owned by the killer and must
+      not be a grenade SWEP. (b) The inflictor is the projectile entity itself: its `GetOwner()` must
+      be the killer and it must record its firing gun in the base's field (`Weapon`, the MW Base
+      convention). That gun must be valid, owned by the killer, not a grenade SWEP and the killer's
+      active weapon at kill time; a gun dropped, given away or switched away from earns nothing.
+      There is no fallback guess: a projectile that does not record its firing gun is never
+      credited, and the gun is never inferred from what the player held at fire time, because a
+      quick-thrown grenade or a launcher would then borrow the held gun. Still excluded: every
+      autonomous streak damage (`PW.Streaks.IsDamage`), grenades and other equipment, blast and
+      burn area effects (launcher explosions, explosive bolt area entities), world damage and the
+      other exclusions above. Weapon XP attribution and Retaliation's direct-attacker test keep the
+      earlier provenance; this note changes Scavenger only.
     - Equipment composition preserves the existing `PW_EquipmentCount` first-answer result, then
       applies new owner-local additive sources in sorted source-id order. It is resolved once per
       life; the cached count and grenade ammo are authoritative afterward. No midlife refill.

@@ -161,6 +161,9 @@ function lib.CoverFor(ctx, threatPos)
     local cover = lib.FactsOf(ctx).cover
     if cover == nil or ctx.now - cover.at > lib.Config.coverFresh then return nil end
     if cover.threatPos:Distance(threatPos) > lib.Config.coverThreatSlack then return nil end
+    -- 07-bots.md d.17: the S&D bomb carrier takes only cover near its way to the site (sh_carrier.lua).
+    local site = lib.CarrierOf(ctx)
+    if site ~= nil and not lib.CarrierCover(cover, lib.FactsOf(ctx).pos, site) then return nil end
     return cover
 end
 
@@ -273,3 +276,11 @@ end
 local movesFile = "privatewar/modules/bots_tactics/sh_moves.lua"
 if SERVER then AddCSLuaFile(movesFile) end
 include(movesFile)
+
+local weaponsFile = "privatewar/modules/bots_tactics/sh_weapons.lua"
+if SERVER then AddCSLuaFile(weaponsFile) end
+include(weaponsFile)
+
+local carrierFile = "privatewar/modules/bots_tactics/sh_carrier.lua"
+if SERVER then AddCSLuaFile(carrierFile) end
+include(carrierFile)

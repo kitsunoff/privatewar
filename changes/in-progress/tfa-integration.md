@@ -1,21 +1,26 @@
 # TFA Base integration with attachments and Steam Deck performance profile (T-3.7)
 
-Status: `planned`
+Status: `in-progress`
 
 Recorded: 2026-11-21
+
+Progress (2026-11-28): implemented on branch `feat/tfa-integration`. The installed pack differs from the one
+recommended in section 2 (an IW3-style TFA pack was used; the base API matched). The `deck` profile was measured and no
+extra levers from section 6.2 joined it. Human checkpoint section 9.4 is pending. Game gate: one known environment
+failure. Not a completed verification.
 
 Approval (2026-11-22): the user approved every design change proposed in this record and the recommended
 default of every open question, except where an answer below says otherwise. This approves the design
 direction for implementation; push, PR, merge to `main` and publication still need separate approval.
 
-Related: [MW Base integration](mwbase-integration.md) defines the shared `PW.WeaponConVars` helper; whichever change
+Related: [MW Base integration](../in-progress/mwbase-integration.md) defines the shared `PW.WeaponConVars` helper; whichever change
 lands first creates it.
 
 Research: [TFA Base research](../../notes/33-tfa-research.md) (cited below as `notes/33 §N`), with
 [`notes/08`](../../notes/08-weapon-adapters.md) §4 and §6.4 (corrected by `notes/33 §11`) and
 [`notes/12`](../../notes/12-weapon-stat-modifiers.md) §4. This record is tracking, not authorization: it does not
 authorize implementation, design changes, installing Workshop items, Steam Deck access, pushing or publication. It
-replaces the TFA half of [`changes/blocked/weapon-integrations.md`](../blocked/weapon-integrations.md) once the
+replaces the TFA half of [`changes/done/weapon-integrations.md`](../done/weapon-integrations.md) once the
 orchestrator updates that record and [`changes/INDEX.md`](../INDEX.md); this record does not edit them.
 
 Rails for the implementing agent: every name, path, value and order below is decided here or listed as an open
@@ -23,7 +28,7 @@ question (§10). Do not invent a different name, add a ConVar, or change a value
 report when the installed TFA differs from `notes/33`. Implementation must not start before the user approves §12
 items 1 and 2. Paths without a prefix are relative to the repository root; `T/` and `TM/` are the TFA paths of
 `notes/33 §0`. The structure mirrors `addons/privatewar-arc9/` and the parallel MW Base plan
-([`changes/planned/mwbase-integration.md`](mwbase-integration.md)); the shared ConVar helper is the one specified
+([`changes/in-progress/mwbase-integration.md`](../in-progress/mwbase-integration.md)); the shared ConVar helper is the one specified
 there (§6.5 of that record) and is reused, not duplicated.
 
 ## 1. User request
@@ -311,6 +316,11 @@ same tick; TFA's `Initialize` (with `InitAttachments`) has already run inside `G
   (`Primary.Projectile`), `IsGrenade`, `IsBow`; knife = `IsKnife` or holdtype `knife`.
 - [ ] `OptionRole(att, slotName)`: `camo` for cosmetic options; `optic`, `muzzle`, `grip`, `laser` from the slot name
   of §5.2; `nil` for Magazine, Ammo, Underbarrel and "Slot N" (never ammo types or launchers on bots).
+- [ ] Knife (maintainer decision, 2026-11-28: "the knife is mandatory"): every archetype, the pistol one included,
+  gets a knife. Without a TFA knife the generator takes `PW.BotLoadouts.InstalledFallbackKnives(adapter)`: the knives
+  of the other installed bases (melee with the knife hold type, or a one-handed melee named "knife"), else the core
+  default melee (`PW.Loadout.Default().melee`, the crowbar). So the generated pool has 18 candidates; only with no
+  knife and no default anywhere does the pistol archetype drop (15). Open question 9 below.
 - [ ] Builds: at most one camo and two functional accessories per weapon, only in slots without a class default
   (as the ARC9 generator), then `Validate`; candidates pass `Legal` (adapter `Validate` clean) before they join
   `PW_BotLoadoutCandidates`.
@@ -510,7 +520,8 @@ Every case name below is exact. In-game cases skip with one log line per file wh
 ### 8.5 `bots_tfa_generated.lua`
 
 - [ ] `Generate: 18 additive candidates, three per archetype, coherent slots and pistol-only knife`
-- [ ] `Unavailable: zero weapons, missing TFA and missing knife preserve an empty generated pool`
+- [ ] `Knife fallback: without an own knife all 18 candidates take the fallback knife, pistol included`
+- [ ] `Unavailable: zero weapons, missing TFA and no knife anywhere preserve an empty generated pool`
 - [ ] `Roles: optics, muzzles, grips and lasers only; never ammo, magazines or underbarrel launchers`
 - [ ] `Async: incomplete and failed jobs never publish a partial pool, errors remain isolated`
 - [ ] `Cache: matches and settings reuse exact data; map change and reload invalidate safely`
@@ -597,6 +608,12 @@ The user checks on the Deck with `tfa.perf = deck` unless stated:
    Recommended: accept for now (same behaviour class as ARC9); if it matters, a core change gives ammo after `Apply`.
 8. **Crosshair player reveal** (`sv_tfa_crosshair_showplayer 1`: TFA's crosshair turns the team colour on the aimed
    player). Recommended: keep (similar to CoD's red crosshair on enemies).
+
+9. **Knife fallback order for generated bot loadouts** (2026-11-28; the installed IW3-style pack has no knife).
+   Implemented, the most conservative reading of the maintainer's "the knife is mandatory": a knife of the same base,
+   else a knife of any other installed base (for example an ARC9 CS:GO knife on a TFA build), else the core default
+   melee (the crowbar). Open: should a mixed-base knife really win over the crowbar, or should the crowbar come right
+   after the own base?
 
 ## 11. Gates
 

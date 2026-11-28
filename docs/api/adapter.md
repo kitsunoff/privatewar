@@ -260,7 +260,7 @@ integration module still registers its own curation with `soft` registrations.
 ### Option stats (optional; T-11.7)
 
 Added on 2026-11-07 for the stat-based unlock levels (`06-progression.md` d.2 revision; `progression.md`, "Automatic
-unlock levels"). Both have no default: an adapter without them gives every option the middle level of its slot, and
+unlock levels"). Both have no default: an adapter without them opens the options one per level across slots without stat ranking, and
 its cache key covers only the weapon set.
 
 | Method | Realm | Contract |
@@ -283,8 +283,8 @@ sorted attachment names. `GetBaseStats` also fills `recoil` (`Recoil`), `spread`
 
 | Method | Realm | Default | Contract |
 | --- | --- | --- | --- |
-| `ADAPTER:SuppressDefaultAmmo(wep)` | server | no-op | Called right after `ply:Give`; stops the base from giving its own default ammo (ARC9: delayed 0.4 s; MW: zero; TFA: ConVar) |
-| `ADAPTER:GetAmmoType(wep)` | shared | `wep:GetPrimaryAmmoType()` | `integer`: the ammo type id |
+| `ADAPTER:SuppressDefaultAmmo(wep)` | server | no-op | Called right after `ply:Give`; stops the base from giving its own default ammo (ARC9: delayed 0.4 s; MW: zero; TFA: not implemented, no ConVar is needed because `Give(class, true)` gives no TFA ammo) |
+| `ADAPTER:GetAmmoType(wep)` | shared | `wep:GetPrimaryAmmoType()` | `integer`: the ammo type id. The TFA adapter implements it with `game.GetAmmoID` because TFA's `GetPrimaryAmmoType` returns the ammo name as a string |
 
 - Ammo is owned by the core: after `SuppressDefaultAmmo` the core gives ammo (`04 d.1`; `05-loadout.md` d.15;
   `notes/08` §5, item 5; T-3.4: "default ammo suppressed; the core gives the configured magazines"). Who gives it and
@@ -522,6 +522,11 @@ Spawn-only `Give` and delayed base-default-ammo suppression remain unchanged.
   unrelated held gun is never substituted for world/projectile/streak damage. The active
   weapon fallback is allowed only when the inflictor is the player and the damage is a
   direct weapon hit, not an autonomous or delayed nonweapon effect.
+- `PW.WeaponAmmo.DamageWeapon(owner, dmg, { projectiles = true })` (Scavenger only,
+  `design/05-loadout.md` d.16, 2026-11-28): `DMG_SNIPER` also counts as direct damage, and a
+  projectile inflictor owned by `owner` credits the gun stored in its `Weapon` field when that
+  gun is owned, active and not a grenade. Without the option the behaviour above is unchanged.
+  Test seam: `_DamageSource` in `sh_resupply.lua`.
 - `PW.Streaks.IsDamage()` exposes only whether execution is inside the authoritative
   `StreakDamage` callback. Provenance rejects that origin before attributing a weapon;
   score events and player XP still occur normally, without unrelated held-weapon XP.
@@ -666,6 +671,71 @@ Crash safety: when `deck` is first applied, the realm writes the values it repla
 before applying the profile again (`_RecoverPerf`; one log line `[PW] arc9: restored N ARC9 <realm> settings ...`).
 `off` and a clean `ShutDown` restore and delete the file. The pure part is `modules/arc9/sh_perf.lua`
 (`_PerfAction`, `_ApplyPerf`, `_RestorePerf`, `_RecoverPerf` over `PW.Arc9ConVarIO` and `PW.Arc9PerfBackup`).
+
+#### TFA session ConVars
+
+The TFA integration (`addons/privatewar-tfa/`, module `tfa`, adapter `tfa`; `changes/in-progress/tfa-integration.md`)
+sets these for the session and restores them on `ShutDown`; TFA archives its ConVars, so the restore matters.
+
+| Set | Realm | ConVars | Restored on `ShutDown` |
+| --- | --- | --- | --- |
+| Customization lock (`PW.Tfa.LockConVars`) | server | `sv_tfa_cmenu 0`, `sv_tfa_attachments_enabled 1` | yes |
+| Client lock (`ClientLockConVars`) | client | `cl_tfa_attachments_persist_enabled 0` (no saved choice is replayed) | yes |
+| HUD (`ClientHudConVars`) | client | `cl_tfa_hud_hitmarker_enabled 0`, `cl_tfa_hud_keybindhints_enabled 0` | yes |
+| Performance profile `deck` (`PerfConVars.client`) | client | `cl_tfa_fx_rtscopeblur_mode 0`, `cl_tfa_3dscope_quality 1`, `cl_tfa_fx_ejectionlife 2`, `cl_tfa_fx_ejectionsmoke 0`, `cl_tfa_fx_muzzlesmoke 0`, `cl_tfa_fx_muzzleflashsmoke 0`, `cl_tfa_fx_impact_ricochet_enabled 0`, `cl_tfa_laser_trails 0`, `cl_tfa_fx_gasblur 0`, `cl_tfa_fx_ads_dof 0`, `cl_tfa_fx_ads_dof_hd 0`, `cl_tfa_inspection_bokeh 0`, `cl_tfa_3dscope_overlay 0` | yes |
+| Performance profile `deck` (`PerfConVars.server`) | server | `sv_tfa_ballistics_enabled 0`, `sv_tfa_bullet_ricochet 0`, `sv_tfa_fx_penetration_decal 0` | yes |
+
+The `deck` values are the table in section 6.1 of the change record. The customization lock also answers the
+`TFA_PreCanAttach` and `TFA_PreCanDetach` hooks, and `TFA_InspectVGUI_Start` returns false so the TFA customization
+screen never opens. `HUDShouldDraw` hides `TFA_HUDAmmo` and `TFA_HUDFallback` without touching the player's ConVars;
+the crosshair stays TFA's. The performance profile follows the host setting `tfa.perf` (`deck` default, `off`) with the
+same apply, restore and crash-safe rules as `arc9.perf`: the replaced values are backed up in
+`data/privatewar/tfa_perf_server.json` and `data/privatewar/tfa_perf_client.json` (`PW.Tfa.PerfBackupPath`), and the
+first apply of a session restores a backup left by a session without `ShutDown`.
+
+#### MW Base session ConVars
+
+The MW Base integration (`addons/privatewar-mwbase/`, module `mwbase`, adapter `mwbase`;
+`changes/in-progress/mwbase-integration.md`) sets these for the session and restores them on `ShutDown`; MW Base
+archives its ConVars, so the restore matters.
+
+| Set | Realm | ConVars | Restored on `ShutDown` |
+| --- | --- | --- | --- |
+| Customization lock (`PW.MwBase.LockConVars`) | server | `mgbase_sv_customization 0`, `mgbase_sv_customization_limit 0` | yes |
+| HUD (`ClientHudConVars`) | client | `mgbase_hud_firemode 0`, `mgbase_hud_controls 0` (the crosshair is kept) | yes |
+| Performance profile `deck` (`PerfConVars.client`) | client | `mgbase_fx_blur 0`, `mgbase_fx_debris 0` | yes |
+| Performance profile `deck` (`PerfConVars.server`) | server | `mgbase_sv_full_penetration 0`, `mgbase_debug_range 0`, `mgbase_debug_reverb 0`, `mgbase_debug_projectiles 0` | yes |
+
+The lock closes MW Base's own customization menu and its `mgbase_customize_att` receiver; a host limit above 0 would
+silently revert gamemode builds, so it is set to 0. The adapter's own `Apply` spawns attachment entities directly.
+The performance profile follows the host setting `mwbase.perf` (`deck` default, `off`) with the same apply, restore
+and crash-safe rules as `arc9.perf` and `tfa.perf`, through `PW.WeaponConVars`: the replaced values are backed up in
+`data/privatewar/mwbase_perf_server.json` and `data/privatewar/mwbase_perf_client.json` (`PW.MwBase.PerfBackupPath`),
+and the first apply of a session restores a backup left by a session without `ShutDown`.
+
+MW Base has no ConVar for reverb, ricochet, shell effects, tracers or penetration, so the `deck` profile also cuts
+them per weapon: the listener `PW.MwBase.Perf` on MW Base's own `OnBuildCustomizedGun` hook runs after every build
+(both realms) and sets public per-instance fields and method overrides (`PW.MwBase.PerfWeaponCuts`, table
+`deck`). These are not ConVars, so nothing is saved; with `off` the next build leaves the class behaviour.
+
+| Cut | Realm | Effect |
+| --- | --- | --- |
+| `reverb` | both | The per-weapon reverb job is never started (the outdoor sound layer stays) |
+| `ricochet` | both | `Bullet.Ricochet` (and the secondary's) is false |
+| `tp_shells` | client | No shell ejection effect for a weapon another player carries; the local player's own weapon keeps it |
+
+`penetration` and `bot_tracers` are implemented as cuts but stay off in `deck` (`PerfWeaponCuts.deck.penetration` and
+`bot_tracers` are `false`): both were measured on the Deck (`docs/perf-report.md`, "MW Base") and neither met the
+decision threshold, so they are not cut. The profile was measured and no extra levers joined it.
+
+#### Shared helper `PW.WeaponConVars`
+
+Module `weapons_core` (`modules/weapons_core/sh_convars.lua`, types `types/weapon_convars.lua`) provides the ConVar
+swap and the crash-safe performance profile for the weapon-base integrations: `Swap(swap, values, on, io)`,
+`PerfAction`, `PerfValues`, `ApplyPerf`, `RestorePerf`, `RecoverPerf`, `FileBackup(path)` and
+`InstallPerf(module, opts)`. It is pure over an injected `io` (get and set a ConVar) and a backup, so tests use plain
+tables. The TFA and MW Base modules use it; it has the same semantics as the ARC9 module's own functions, which are not migrated.
+Tests: `weapons_convars.lua`, `tfa_perf.lua`, `mwbase_perf.lua`.
 
 ## Differences from `notes/08` §5
 

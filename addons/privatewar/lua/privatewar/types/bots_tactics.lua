@@ -34,9 +34,16 @@
 ---@field standOpen? boolean standing at pos the threat can be seen
 ---@field open? boolean crouched at pos the threat can be seen (a peek point for a neighbour)
 
+---A zone a travelling bot walks near (Search and Destroy, changes/planned/snd-bot-behaviour.md step 4c).
+---@class PW.BotWalkZone
+---@field pos Vector
+---@field radius number
+
 ---Facts of a bot the combat behaviours read (blackboard field `tactics`, writer: bots_tactics).
 ---@class PW.BotCombatFacts
 ---@field at number CurTime() of the refresh
+---@field travelSprint? boolean the current sprint came from Travel (WalkGuard may drop it)
+---@field walkZones? PW.BotWalkZone[] the walk zones of that travel leg
 ---@field pos Vector the bot's position
 ---@field health number
 ---@field maxHealth number
@@ -57,6 +64,26 @@
 ---@field crouching? boolean
 ---@field active? string class of the active weapon (T-11.6)
 ---@field melee? string class of a melee weapon the bot carries (catalogue Kind "melee"), nil without one (T-11.6)
+---@field weapons? PW.BotWeaponEntry[] every weapon the bot carries (entries reused between refreshes)
+---@field activeGrenade? boolean the active weapon is a grenade SWEP or a throwable, never usable by a bot
+---@field lastUsable? string the last active gun that could shoot (written by the weapon guard)
+---@field guardWeapon? string the intent.weapon the weapon guard (or melee on its end) wrote and will clear
+
+---One carried weapon as plain data for the weapon guard.
+---@class PW.BotWeaponEntry
+---@field class string
+---@field kind? string the catalogue Kind ("gun", "melee", "throwable", ...), nil when unknown
+---@field grenade boolean a grenade SWEP of the equipment module (PWGrenade)
+---@field clip integer rounds in the magazine; -1 without one
+---@field capacity integer magazine size; 0 or less without one
+---@field reserve integer rounds left to reload
+
+---Input of PW.BotTactics.UsableWeapon.
+---@class PW.BotWeaponFacts
+---@field active? string class of the active weapon
+---@field weapons PW.BotWeaponEntry[]
+---@field previous? string the weapon to prefer when it is usable
+---@field throwing? boolean the equipment bot throw is still in its window (PW.Equipment.BotThrowing)
 
 ---What take_cover weighs (T-11.6, PW.BotTactics.CoverWanted).
 ---@class PW.BotCoverInput
@@ -148,6 +175,17 @@
 ---@field Dry fun(f: PW.BotCombatFacts): boolean
 ---Pure (T-11.6): whether a target this far is fought in melee.
 ---@field MeleeWanted fun(dist: number, f: PW.BotCombatFacts): boolean
+---Pure: whether a bot can use a carried weapon: never a grenade SWEP or throwable; a weapon with a magazine needs
+---rounds in it or in reserve.
+---@field WeaponUsable fun(entry: PW.BotWeaponEntry): boolean
+---Pure: nil when the active weapon is usable or a bot throw is in its window; else the class to select: previous
+---when usable, else the first gun with ammo, else melee, else nil. Never a grenade.
+---@field UsableWeapon fun(facts: PW.BotWeaponFacts): string?
+---Pure: the weapon guard of one facts tick over the intent: clears its own write once that class is active, never
+---touches intent.weapon while melee runs, and writes UsableWeapon's class when the active weapon is unusable.
+---Returns the class it wrote, else nil.
+---@field WeaponGuard fun(intent: PW.BotIntent, f: PW.BotCombatFacts, meleeRunning: boolean,
+---    throwing: boolean): string?
 ---Pure (T-11.6): whether to slide for "peek", "dodge" or "close".
 ---@field SlideWanted fun(kind: string, s: PW.BotSlideFacts): boolean
 ---Existing slide eligibility and chance roll without changing intent or cooldown (for a safety-checked proposal).
@@ -160,6 +198,24 @@
 ---@field Run fun(ctx: PW.BotBrainCtx, on: boolean)
 ---T-11.6: a travel leg toward a point: a sprint by SprintWanted (the profile's mobility), else a walk; true: sprint.
 ---@field Travel fun(ctx: PW.BotBrainCtx, point: Vector): boolean
+---Pure: the zones (pos, radius) of objectives with a zone in Search and Destroy; nil in other modes or without any.
+---@field WalkZones fun(isSnd: boolean, objectives: PW.BotObjective[]?): PW.BotWalkZone[]?
+---Pure: whether pos is within a zone's radius plus margin (2D).
+---@field NearZone fun(pos: Vector, zones: PW.BotWalkZone[]?, margin: number): boolean
+---Whether a mode id is Search and Destroy or derives from it.
+---@field IsSnd fun(modeId: string?): boolean
+---Pure (07-bots.md d.17): the plant site of the S&D bomb carrier: the position of a "plant" objective whose
+---eligible set holds botId, only when isSnd; nil for every other bot, mode or objective.
+---@field CarrierSite fun(isSnd: boolean, objectives: PW.BotObjective[]?, botId: integer): Vector?
+---Pure (07-bots.md d.17): whether a point is near the carrier (Config.carrierCoverRadius) and reaching the site
+---through it costs at most Config.carrierCoverDetour extra straight-line units.
+---@field RouteLocal fun(botPos: Vector, point: Vector, site: Vector): boolean
+---Pure (07-bots.md d.17): whether a cover and its peek point are both route-local for the carrier.
+---@field CarrierCover fun(cover: PW.BotCover, botPos: Vector, site: Vector): boolean
+---07-bots.md d.17: the carrier's plant site for the ctx's bot (objective facts and the bot's user id), else nil.
+---@field CarrierOf fun(ctx: PW.BotBrainCtx): Vector?
+---Pure: drops a travel sprint (intent.sprint) once the bot is near a walk zone; true when it did.
+---@field WalkGuard fun(intent: PW.BotIntent, f: PW.BotCombatFacts): boolean
 ---T-11.6: a direct move relative to the view (intent.drive); 0, 0 clears it.
 ---@field Drive fun(ctx: PW.BotBrainCtx, forward: number, side: number)
 ---T-11.6: whether a point is on the navmesh (the ctx api in tests).

@@ -65,6 +65,7 @@
 ---@field alive fun(ply: any): boolean
 ---@field afterThrow fun(ply: any, slot: string, count: integer) after a release: schedules the switch back
 ---@field previous table<any, string> weak-keyed: player -> class of the weapon held before a grenade
+---@field throwing table<any, number> weak-keyed: player -> clock time the bot throw window ends (poll running)
 
 ---Options of PW.Equipment._NewStore; every field defaults to the engine.
 ---@class PW.EquipmentStoreOptions
@@ -111,6 +112,15 @@
 ---@field SwitchDelay number
 ---Seconds a bot holds the grenade after the bot path threw it, before switching back.
 ---@field BotHold number
+---Seconds between two checks of the bot switch back after a throw (a weapon base may defer the switch).
+---@field BotPoll number
+---Seconds after a bot throw when the switch-back checks stop.
+---@field BotPollMax number
+---Server: whether a bot throw of the player is still in its window (the switch back has not happened yet).
+---@field BotThrowing? fun(ply: Player, now?: number): boolean
+---Pure: one switch-back check of the bot path: "return" when a grenade is held at or after hold seconds, "stop"
+---at max seconds, else "wait".
+---@field _BotReturnDue fun(elapsed: number, holding: boolean, hold: number, max: number): "wait"|"return"|"stop"
 ---The shortest fuse of a grenade dropped on death (the owner died while cooking it).
 ---@field DeathMinFuse number
 ---The ammo types of the grenade SWEPs, added at load.
@@ -122,8 +132,9 @@
 ---@field Item fun(ply: Player, slot: string): string?
 ---Server. Uses a slot: in LIVE, for a living player with uses left and the cooldown passed, calls OnUse on the
 ---slot's instance through PW.Call; the slot is equipped from the loadout first when the player has no state yet.
----For an item with a grenade SWEP it selects the SWEP, throws and switches back to the previous weapon after
----BotHold. Returns true when the item was used (count decreased). Bots call it directly.
+---For an item with a grenade SWEP it selects the SWEP, throws and switches back to the previous weapon once the
+---grenade is held (from BotHold, checked every BotPoll up to BotPollMax). Returns true when the item was used
+---(count decreased). Bots call it directly.
 ---@field Use? fun(ply: Player, slot: string, opts?: PW.EquipmentUse): boolean
 ---Server: only uses a weapon-less entry; a grenade slot is never spent through a key packet.
 ---@field _ClientUse? fun(ply: Player, slot: string): boolean
@@ -137,7 +148,7 @@
 ---@field _UsableEntry? fun(ply: Player, slot: string): PW.EquipmentEntry?
 ---Server: uses an entry (the use rule, OnUse with the options, the count, the cooldown, the publish).
 ---@field _Spend? PW.EquipmentSpend
----Server: the bot path of an item with a grenade SWEP: select it, throw, switch back after BotHold.
+---Server: the bot path of an item with a grenade SWEP: select it, throw, switch back once the grenade is held.
 ---@field _BotThrow? PW.EquipmentSpend
 ---Server: the default afterThrow of the store: after the last grenade, switch back after SwitchDelay.
 ---@field _AfterThrow? fun(ply: Player, slot: string, count: integer)

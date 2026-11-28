@@ -1,6 +1,6 @@
 # 38 - Search and Destroy bot behaviour: site choice, routes, corner checks, empty grenade
 
-Research for [the change record](../changes/planned/snd-bot-behaviour.md). It reports code inspection
+Research for [the change record](../changes/in-progress/snd-bot-behaviour.md). It reports code inspection
 on `main` (2026-11-22) and external reading only. No Deck, in-game, GLuaTest or performance run was made. Research
 explains why; it is not a decision. When this note and `design/` disagree, `design/` wins.
 
@@ -28,7 +28,7 @@ Confirmed root cause. The attacker objective list is built from the first author
   carrier").
 - Nothing downstream can vary the site: the commander's greedy fill (`modules/bots_commander/shared.lua:196-211`)
   and the local pick (`modules/bots_objectives/shared.lua:124-135`) only choose among the objectives they are given.
-- `changes/planned/snd-de-autodetect.md` already records "Consider that existing bots attack the first site".
+- `changes/in-progress/snd-de-autodetect.md` already records "Consider that existing bots attack the first site".
 
 Side observation (not reported, same code): defenders get one `hold` objective per site with `want = 128`
 (`sh_objectives.lua:52`). The crowding factor never triggers at that `want`, and both the commander score

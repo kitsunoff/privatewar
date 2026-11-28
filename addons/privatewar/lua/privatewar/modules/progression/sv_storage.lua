@@ -9,8 +9,9 @@
 --   3. pw_progression_levels (player level, weapon levels above 1, unlockall, the attachment cap) after the upload,
 --      on every level change and on entering PREMATCH, so client-side IsUnlocked answers like the server.
 --   4. A match record per player from PW_MatchStart: XP gained, level at the first gain, weapon levels at their
---      first gain. Medals come from PW.Medals.Get (T-4.11) when the medals module is loaded, else from the score
---      events with Medal = true counted here. At POSTMATCH the deltas are flushed and every player gets
+--      first gain, XP by source (score event id, claimed rewards, other) and the rested bonus (sh_rested.lua).
+--      Medals come from PW.Medals.Get (T-4.11) when the medals module is loaded, else from the score events with
+--      Medal = true counted here. At POSTMATCH the deltas are flushed and every player gets
 --      pw_progression_summary.
 --   5. A level change (player or weapon) calls the loadout's RefreshClasses, so the selected class is re-checked at
 --      once (T-4.9 lane decision 4).
@@ -28,7 +29,8 @@ local lib = PW.Progression --[[@as PW.ProgressionLib]]
 local function matchOf(store, ply, levelBefore)
     local record = store.matches[ply]
     if record == nil then
-        record = { xp = 0, levelBefore = levelBefore or lib._Level(store, ply), weapons = {}, medals = {} }
+        record = { xp = 0, levelBefore = levelBefore or lib._Level(store, ply), weapons = {}, medals = {},
+            rested = 0, sources = {} }
         store.matches[ply] = record
     end
     return record
@@ -38,7 +40,7 @@ function lib._PendingOf(store, ply)
     local pending = store.pending[ply]
     if pending == nil then
         pending = { xp = 0, weapons = {}, earned = 0, spent = 0, owned = {},
-            granted = {}, revoked = {}, claims = {} }
+            granted = {}, revoked = {}, claims = {}, rested = 0 }
         store.pending[ply] = pending
     end
     return pending
@@ -54,6 +56,28 @@ function lib._Track(store, ply, xp, weaponClass, levelBefore)
     if record.weapons[weaponClass] == nil then
         record.weapons[weaponClass] = lib._WeaponLevelOf(store, ply, weaponClass)
     end
+end
+
+function lib._TrackRested(store, ply, bonus, drain)
+    if bonus <= 0 and drain <= 0 then return end
+    local pending = lib._PendingOf(store, ply)
+    local record = matchOf(store, ply)
+    pending.xp = pending.xp + bonus
+    pending.rested = (pending.rested or 0) + drain
+    record.xp = record.xp + bonus
+    record.rested = (record.rested or 0) + bonus
+end
+
+function lib._TrackSource(store, ply, source, xp)
+    local record = matchOf(store, ply)
+    record.sources = record.sources or {}
+    local entry = record.sources[source]
+    if entry == nil then
+        entry = { id = source, count = 0, xp = 0 }
+        record.sources[source] = entry
+    end
+    entry.count = entry.count + 1
+    entry.xp = entry.xp + math.floor(xp)
 end
 
 function lib._CountMedal(store, ply, eventId)
@@ -84,6 +108,7 @@ function lib._Flush(store, ply)
     if pending == nil then return nil end
     store.pending[ply] = nil
     if pending.xp == 0 and next(pending.weapons) == nil and pending.earned == 0 and pending.spent == 0
+        and (pending.rested or 0) == 0
         and next(pending.owned) == nil and next(pending.granted or {}) == nil
         and next(pending.revoked or {}) == nil and next(pending.claims or {}) == nil then return nil end
     local batch = store.batches[ply]
@@ -94,7 +119,7 @@ function lib._Flush(store, ply)
     batch.seq = batch.seq + 1
     ---@type PW.ProgressionDelta
     local delta = { session = batch.session, seq = batch.seq, xp = pending.xp, weapons = pending.weapons,
-        earned = pending.earned, spent = pending.spent, owned = pending.owned,
+        earned = pending.earned, spent = pending.spent, owned = pending.owned, rested = pending.rested or 0,
         granted = pending.granted, revoked = pending.revoked, claims = pending.claims }
     store.sendDelta(ply, delta)
     return delta
@@ -131,6 +156,27 @@ function lib._BeginMatch(store)
     for ply in pairs(store.matches) do store.matches[ply] = nil end
 end
 
+---Sources of a match record, largest XP first (then by id); extras beyond MaxSources fold into SourceOther.
+---@param sources table<string, PW.ProgressionSource>
+---@return PW.ProgressionSource[]
+local function sourceList(sources)
+    ---@type PW.ProgressionSource[]
+    local list = {}
+    for _, entry in pairs(sources) do list[#list + 1] = { id = entry.id, count = entry.count, xp = entry.xp } end
+    table.sort(list, function(a, b)
+        if a.xp ~= b.xp then return a.xp > b.xp end
+        return a.id < b.id
+    end)
+    if #list <= lib.MaxSources then return list end
+    local other = { id = lib.SourceOther, count = 0, xp = 0 }
+    for index = #list, lib.MaxSources, -1 do
+        other.count, other.xp = other.count + list[index].count, other.xp + list[index].xp
+        list[index] = nil
+    end
+    list[lib.MaxSources] = other
+    return list
+end
+
 ---@param tbl table<string, any>
 ---@return string[]
 local function sortedKeys(tbl)
@@ -144,7 +190,8 @@ end
 function lib._Summary(store, ply)
     local level = lib._Level(store, ply)
     ---@type PW.ProgressionSummary
-    local summary = { xp = 0, levelBefore = level, levelAfter = level, weapons = {}, medals = {} }
+    local summary = { xp = 0, levelBefore = level, levelAfter = level, weapons = {}, medals = {},
+        mode = store.modeOf ~= nil and store.modeOf() or "", rested = 0, sources = {} }
     local record = store.matches[ply]
     -- The medals module (T-4.11) is the source when present; otherwise the Medal events this module counted.
     local medals = store.medalsOf(ply) or (record ~= nil and record.medals or {})
@@ -153,6 +200,7 @@ function lib._Summary(store, ply)
     end
     if record == nil then return summary end
     summary.xp, summary.levelBefore = record.xp, record.levelBefore
+    summary.rested, summary.sources = record.rested or 0, sourceList(record.sources or {})
     for _, class in ipairs(sortedKeys(record.weapons)) do
         local before, after = record.weapons[class], lib._WeaponLevelOf(store, ply, class)
         if after > before then

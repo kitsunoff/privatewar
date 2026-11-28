@@ -2,9 +2,11 @@
 -- summary"). Root of the tab SUMMARY of the postmatch root (ui_kit/cl_postmatch.lua opens it in POSTMATCH and closes
 -- it on VOTE or LOBBY). Left: the result banner and the final scoreboard. Right: the player's match: XP gained, the
 -- level bar animating from the level before to the level after (a LEVEL UP badge on each level-up), the currency
--- earned, the weapon levels gained and the medals. The data comes from PW.UI.Postmatch.Gather (pure parts in
--- ui_kit/sh_postmatch.lua); this file lays it out and paints it with the kit's tokens. Keys: Up/Down scroll the board,
--- Enter skips the animation, Esc closes, F2 / Start opens the match menu.
+-- earned, the XP by source with the rested bonus as its own line (06-progression.md d.10: no unannounced bonus), the
+-- unlocks opened and the next ones as plain levels (no near-miss framing), the weapon levels gained and the medals.
+-- The data comes from PW.UI.Postmatch.Gather (pure parts in ui_kit/sh_postmatch.lua); this file lays it out and
+-- paints it with the kit's tokens. Keys: Up/Down scroll the board, Enter skips the animation, Esc closes, F2 / Start
+-- opens the match menu.
 
 SCREEN.Tab = "summary"
 SCREEN.Root = true
@@ -20,7 +22,8 @@ SCREEN.Hints = {
 ---@field scroll DScrollPanel
 ---@field board PWMatchBoard
 ---@field xp Panel
----@field weaponsCard PWInfoCard
+---@field sourcesCard PWInfoCard
+---@field unlocksCard PWInfoCard weapon levels gained, unlocks opened, then the next unlocks
 ---@field medalsCard PWInfoCard
 ---@field started number RealTime when the bar animation started
 ---@field xpText string
@@ -147,7 +150,12 @@ local function fill(view)
     view.xpText = "+" .. kit().Postmatch.Number(summary ~= nil and summary.xp or 0) .. " XP"
     view.started, view.shownLevel, view.levelText = RealTime(), -1, ""
     view.earnedText = data.earned ~= nil and "+" .. kit().Postmatch.Number(data.earned) or nil
-    fillCard(view.weaponsCard, "Weapon levels", data.weapons, "No weapon levelled up this match.")
+    fillCard(view.sourcesCard, "XP earned", data.xpLines or {}, "No XP this match.")
+    ---@type { name: string, text: string }[]
+    local progressRows = {}
+    for _, entry in ipairs(data.weapons) do progressRows[#progressRows + 1] = entry end
+    for _, entry in ipairs(data.unlockLines or {}) do progressRows[#progressRows + 1] = entry end
+    fillCard(view.unlocksCard, "Levels and unlocks", progressRows, kit().Postmatch.EmptyUnlocks)
     fillCard(view.medalsCard, "Medals", data.medals, "No medals this match.")
 end
 
@@ -167,9 +175,14 @@ local function layout(view, w, h)
     local xpH = px(260)
     view.xp:SetPos(right.x, right.y)
     view.xp:SetSize(right.w, xpH)
+    ---@type number
     local y = right.y + xpH + gap
-    for _, card in ipairs({ view.weaponsCard, view.medalsCard }) do
+    -- A card without room for its header and one row is hidden rather than cut to a stub (1280x800).
+    local least = px(56 + 40 + 20)
+    for _, card in ipairs({ view.sourcesCard, view.unlocksCard, view.medalsCard }) do
+        ---@type number
         local height = math.min(card:WantedHeight(right.w), math.max(0, right.y + right.h - y))
+        card:SetVisible(height >= least)
         card:SetPos(right.x, y)
         card:SetSize(right.w, height)
         y = y + height + gap
@@ -220,7 +233,8 @@ function SCREEN:Build(ctx)
     view.board:SetViewport(view.scroll)
     view.board:Dock(TOP)
     view.xp = painted(view, "PWPostmatchXp", paintXp)
-    view.weaponsCard = vgui.Create("PWInfoCard", view) --[[@as PWInfoCard]]
+    view.sourcesCard = vgui.Create("PWInfoCard", view) --[[@as PWInfoCard]]
+    view.unlocksCard = vgui.Create("PWInfoCard", view) --[[@as PWInfoCard]]
     view.medalsCard = vgui.Create("PWInfoCard", view) --[[@as PWInfoCard]]
     fill(view)
     local hooks = view --[[@as PANEL]]

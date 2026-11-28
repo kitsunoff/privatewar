@@ -20,7 +20,16 @@ end
 ---@return PW.UIBoardRow
 local function publicRow(row)
     return { id = row.id, name = row.name, team = row.team, kills = row.kills, deaths = row.deaths,
-        score = row.score, bot = row.bot, me = row.me, spectator = row.spectator }
+        score = row.score, bot = row.bot, me = row.me, spectator = row.spectator, card = row.card }
+end
+
+function sb.AttachCards(rows, cards)
+    local lib_ = rawget(PW, "CallingCards") --[[@as PW.CallingCardsLib?]]
+    for _, row in ipairs(rows) do
+        local id = cards[row.id]
+        local valid = lib_ ~= nil and isstring(id) and id ~= "" and lib_._ValidChoice(id)
+        row.card = valid and id or nil
+    end
 end
 
 function sb.Sections(rows, opts)

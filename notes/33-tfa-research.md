@@ -3,7 +3,7 @@
 Date: 2026-11-21. Scope: what Private War needs to integrate TFA Base weapons on par with the ARC9 integration
 (catalogue, stats, full attachment support, customization lock, unlock levels, bots, Steam Deck performance profile).
 Research explains *why*; it is not a decision. Where it disagrees with `design/`, `design/` wins. The change record is
-`changes/planned/tfa-integration.md`.
+`changes/in-progress/tfa-integration.md`.
 
 ## 0. Sources, versions and evidence labels
 
@@ -456,3 +456,36 @@ none) and whether gameplay changes (G). Recommendation keys: **deck** = part of 
 | Default-selection race on remote clients | Checkpoint: a second client (or the host) sees a bot's attachments correctly |
 | First `Give` stall per class | Micro-benchmark, as for ARC9 |
 | `TFA_GetStat` path names for the stat keys | Debug print of the paths seen once per weapon |
+
+## 13. Installed version check (2026-11-28, T-3.7 step 0)
+
+Read on the Steam Deck through the dev bridge (`lua` prints of the live game), with TFA Base, ARC9 and the packs below
+mounted. Evidence label: **[deck]**.
+
+| Item | Found | Against sections 0 to 10 |
+| --- | --- | --- |
+| Version | `TFA_BASE_VERSION_STRING` `4.7.9.8` (`TFA_BASE_VERSION` 4.798) | matches |
+| Weapon methods used by the integration | `SetTFAAttachment`, `GetStatL`, `IsJammed`, `IsSafety`, `CycleFireMode`, `GetMaxBurst`, `GetFireDelay`, `IsFireModeAutomatic`, `GetActivityLength`, `GetAnimationRate`, `GetPrimaryAmmoType`, `InitAttachments`, `CanAttach`, `Attach`, `Detach` exist on the merged class table; `GetStatus`, `GetIronSights` and `GetFireMode` are network accessors that exist only on an instance | matches |
+| `IsProceduralReloadBased` | a boolean field, not a method | new detail |
+| `TFA.Enum` | `ReloadStatus` is a table; `STATUS_IDLE` is `0` | matches |
+| Instance flag | `weapons.Get(class).IsTFAWeapon` is `true`; `weapons.GetStored(class).IsTFAWeapon` is `nil` | matches section 11 item 6 |
+| ConVars of the change record sections 5.5, 6.1, 6.2 and 6.4 | all exist with the defaults of section 10; the `sv_tfa_*` ones are replicated | matches |
+| Hooks | `TFA_GetStat` has TFA's own handler; `TFA_PreCanAttach`, `TFA_PreCanDetach`, `TFA_FinalInitAttachments` and `TFA_AnimationRate` have none before the integration | matches |
+| Lock path | a server `SetTFAAttachment(cat, id, ply)` without force returns `false` and leaves `sel` unchanged while `TFA_PreCanAttach` answers `false`; a `TFA_CanAttach` refusal stops an attach without force | matches sections 3.2 and 3.4 (in-game cases) |
+| Bots | a bot fires and reloads a TFA rifle through `CUserCmd` with the reload tap (server viewmodel present) | confirms section 8 and section 12 item 2 |
+
+Installed content differs from the recommended test content of section 0: the Deck has a Call of Duty 4 style pack
+(classes `iw3_*`, 28 spawnable weapons) instead of the `[TFA][AT]` packs and the INS2 shared parts. Its facts:
+
+- `TFA.Attachments.Atts` holds 31 ids: the base's own (`am_gib`, `am_magnum`, `am_match`, `base`, `br_supp`,
+  `sg_frag`, `sg_slug`, `si_acog`, `si_aimpoint`, `si_eotech`, `si_rt_base`) and the pack's `iw3_att_*` (acog,
+  eotech, grenade, grip, laser, light, reflex, scope, silencer) and `iw3_camo_*` (skin-only reskins).
+- `SWEP.Type` is free text: the pack uses `Assault Rifle`, `Submachine Gun` and `Handgun` besides `Sniper Rifle`,
+  `Light Machine Gun`, `Shotgun` and `Launcher`. The integration maps the three extra names.
+- Each gun has one numeric attachment category for everything functional (for example the M4A1:
+  `iw3_att_grenade, iw3_att_reflex, iw3_att_acog, iw3_att_scope, iw3_att_eotech, iw3_att_silencer`), a second for
+  lights and lasers on some guns, and one for camouflage. No category has `sel`, `default` or `hidden`; no class has
+  `AttachmentDependencies` or `AttachmentExclusions`; no attachment changes `Primary.ClipSize`.
+- The merged `weapons.Get` copy keeps the inheritance key `BaseClass` inside `Attachments`; it is not a category.
+- Consequences for the tests: the conflicting-build case is skipped with a log line, and the class-default and
+  extended-magazine cases log that the installed content cannot exercise them. They run with the recommended packs.

@@ -33,7 +33,8 @@ Every item cites its decision as `<file> d.<n>` (files under `design/`). Types o
 | Kind `score_events` (the declaration) | core files, see "Core changes needed" | `lua/privatewar/kinds/score_events.lua` |
 | Event files `kill`, `headshot` | modes (T-2.1) | `lua/privatewar/score_events/` |
 | Event files `dom_capture` (T-2.4), `kc_confirm`, `kc_deny` (T-2.5) | modes | `lua/privatewar/score_events/` |
-| Other event files (assist, match win, medals, ...) | the lane that awards them; ids: "Open in design", item 1 | `lua/privatewar/score_events/` |
+| Module `match_awards` (assist, match win; event files `assist`, `match_win`) | progression/score | `lua/privatewar/modules/match_awards/` |
+| Other event files (medals, ...) | the lane that awards them; ids: "Open in design", item 1 | `lua/privatewar/score_events/` |
 
 ## `MODE` class table
 
@@ -200,8 +201,13 @@ tag denied, match win; medals: double kill, triple kill, revenge, first blood, 5
 | `dom_capture` | `#pw.score.dom_capture` | 200 | `nil` (= points) | `false` | `dom`: to every living player of the capturing team inside the flag when its owner changes ("point capture") |
 | `kc_confirm` | `#pw.score.kc_confirm` | 100 | `nil` (= points) | `false` | `kc`: to the collector of an enemy's tag ("tag confirmed") |
 | `kc_deny` | `#pw.score.kc_deny` | 50 | `nil` (= points) | `false` | `kc`: to the collector of a teammate's or one's own tag ("tag denied") |
+| `assist` | `#pw.score.assist` | 50 | `nil` (= points) | `false` | `match_awards`: to each player who dealt at least 25 % of the victim's max health within the 10 s before an enemy kill by another player; one per victim per player; never the killer, the victim or a teammate of the victim; none on world deaths, suicides, teamkills |
+| `match_win` | `#pw.score.match_win` | 500 | `nil` (= points) | `false` | `match_awards`: once per match at `PW_MatchEnd`, to every player of the winning team (team index at the end) or the FFA winner; none on a draw or an abort |
 
-The ids of the other events (assist, match win, the medals): "Open in design", item 1.
+The 25 % / 10 s thresholds and the values 50 (`assist`) and 500 (`match_win`) were chosen by the lane agent and are
+pending maintainer confirmation.
+
+The ids of the medals: "Open in design", item 1.
 
 ### `PW.Score.Award(ply, eventId, ctx?)`
 
@@ -422,6 +428,19 @@ recover at `bomb`. Loaded-world validation remains mandatory for both sources.
 The concrete `snd` child uses `round_base` and the approved preset in `design/02-modes.md` d.8. Its module
 `snd` separates shared plain-data rules (`Validate`, `NewRound`, `Step`, `Death`, `Disconnect`, `Admit`,
 `Snapshot`, `Objectives`, `HudText`) from world/input/replication wrappers. Types are in `types/snd.lua`.
+`NewRound(map, actors, now, generation, carrierId, attackSite?)` takes an optional `attackSite` id (an unknown or
+missing id falls back to the first site). `PickAttackSite(sites, random)` is pure: it draws one site id uniformly with
+`random(n) -> 1..n` (`math.random`), nil without sites, no memory of earlier rounds; the mode calls it once per round.
+`RefreshAttackSite(state, random)` is pure: when the bomb is carried by a different attacker than the one the site
+was drawn for (a pickup of the dropped bomb), it draws again and returns true. `state.attackSite` and
+`state.siteCarrier` are server-only: they are never in snapshots and the attackers' plant objective is the only
+consumer; defenders hold every site.
+`SplitDefenders(state, random) -> table<userId, siteId>` is pure: with two or more defending bots and two sites, one
+bot per site (drawn with `random(n) -> 1..n`, `math.random`) is pinned to hold only that site; every other bot keeps the
+nearest-site rule; with fewer than two bots it returns an empty table. `AssignDefenders(state, random)` stores the result
+in `state.defendSites` (once per round, in `PrepareRound`) and returns it. `state.defendSites` (defender bot UserID to
+site id) is server-only like `attackSite`: it is never in snapshots, and `Objectives` removes a pinned bot from the
+eligible list of the other site's `hold` objective.
 `Step` returns the round verdict and explicit planted-timeout deferral; it never awards rewards or damages players.
 
 The server roster binds a stable participant identity to the current connection UserID and a once-only life ticket.
@@ -930,7 +949,7 @@ Nothing here is invented. Each item says what is missing and which task it block
   to the user.
 
 1. **Score event ids and ownership.** (a) Partly decided: `dom_capture`, `kc_confirm` and `kc_deny` exist (T-2.4, T-2.5),
-   see "Score module". Still open: the ids of the other MVP events (assist, match win, medals): `06-progression.md`
+   see "Score module". `assist` and `match_win` exist (module `match_awards`, values pending confirmation). Still open: the ids of the medals: `06-progression.md`
    d.3 names them in prose. Blocks the progression lane. ~~(b) The `Required` list of the kind~~
    decided: `Name`, `Points`. ~~(c) Who writes the event files~~ decided for `kill` and `headshot` (T-2.1 wrote
    them); the other files belong to the lane that awards them.

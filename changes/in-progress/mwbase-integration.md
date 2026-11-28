@@ -1,14 +1,21 @@
 # MW Base integration and Steam Deck performance profile (T-3.8)
 
-Status: `planned`
+Status: `in-progress`
 
 Recorded: 2026-11-21
+
+Progress (2026-11-28): implemented on the local integration branch `integration/overnight-2026-11-28` (branch
+`feat/mwbase-integration`). Verified with the installed MW Base packs: the conflicting-build case finds a blocked
+attachment pair through the base's blocker rules on the installed packs. The `deck` profile was measured on the
+Deck (`docs/perf-report.md`, "MW Base"): penetration and bot tracers were the measure-then-decide levers and were
+measured and not cut, so no extra levers joined the profile. Contracts: `docs/api/adapter.md` "MW Base session
+ConVars". Human checkpoint is pending; this is not a completed verification.
 
 Approval (2026-11-22): the user approved every design change proposed in this record and the recommended
 default of every open question, except where an answer below says otherwise. This approves the design
 direction for implementation; push, PR, merge to `main` and publication still need separate approval.
 
-Related: [TFA integration](tfa-integration.md) shares the `PW.WeaponConVars` helper defined here (§6.5); whichever
+Related: [TFA integration](../in-progress/tfa-integration.md) shares the `PW.WeaponConVars` helper defined here (§6.5); whichever
 change lands first creates it. Weapon and attachment unlocks stay compatible with
 [programmatic unlocks](../done/unlock-entitlements.md).
 
@@ -16,7 +23,7 @@ Research: [MW Base research](../../notes/29-mwbase-research.md) (cited below as 
 [`notes/08`](../../notes/08-weapon-adapters.md) §3 and §6.3 and [`notes/12`](../../notes/12-weapon-stat-modifiers.md)
 §3. This record is tracking, not authorization: it does not authorize implementation, design changes, installing
 Workshop items, Steam Deck access, pushing or publication. It replaces the MW Base half of
-[`changes/blocked/weapon-integrations.md`](../blocked/weapon-integrations.md) once the orchestrator updates that
+[`changes/done/weapon-integrations.md`](../done/weapon-integrations.md) once the orchestrator updates that
 record and [`changes/INDEX.md`](../INDEX.md); this record does not edit them.
 
 Rails for the implementing agent: every name, path, value and order below is decided here or listed as an open
@@ -501,7 +508,15 @@ The user checks on the Deck with `mwbase.perf = deck` unless stated:
 3. **`mgbase_precacheatts 1`** (moves first-attach model loads to map load, raises precache pressure).
    Recommended: decide after §9.2 item 4; default not set.
 4. **Generated MW bot loadouts** (an MW counterpart of `bots_arc9_loadouts`). Recommended: a separate change after
-   this one; until then bots use MW guns only through player classes.
+   this one; until then bots use MW guns only through player classes. Done after the 2026-11-28 playtest as the
+   module `bots_mwbase_loadouts` (setting `bots_mwbase_loadouts.generate`, default on, the TFA naming; tests in
+   `bots_mwbase_generated.lua`). Question 6 stays open: builds keep the shared rule of at most two functional
+   attachments plus one cosmetic pick, and lasers are still allowed. Knife (maintainer decision, 2026-11-28: "the
+   knife is mandatory"): the installed MW2019 packs have no knife, which dropped the pistol archetype (15 candidates).
+   The generator now takes `PW.BotLoadouts.InstalledFallbackKnives(adapter)` when MW Base offers none: the knives of
+   the other installed bases, else the core default melee (the crowbar); 18 candidates (case `Knife fallback: without
+   an own knife all 18 candidates take the fallback knife, pistol included` in `bots_mwbase_generated.lua`). The order
+   (a mixed-base knife before the crowbar) is the TFA record's open question 9.
 5. **Logo** for `addons/privatewar-mwbase/logo.png`. Recommended: reuse the ARC9 integration's logo style; the user
    supplies or approves the image.
 6. **Bot build simplification for the Deck** (cap bots' MW builds at 3 non-cosmetic attachments and skip the

@@ -15,7 +15,7 @@ XP, unlocks, persistence.
      `unlockall`, addons) follow d.8.
    - Weapon level (XP per weapon) unlocks attachments (decision 2).
    - `server` setting `progression.unlockall`: the host opens everything with one switch (friends on a fresh install should not grind to play). Progression still accumulates.
-   - After MVP: prestige and per-weapon camo challenges. Weekly challenges are defined by d.9.
+   - After MVP: per-weapon camo challenges. Prestige is rejected: progress is never reset (d.4). Weekly challenges are defined by d.9.
 
 2. **Attachments and camos are curated inside the weapon entry; fallback by count.**
 
@@ -45,8 +45,8 @@ XP, unlocks, persistence.
 
    **Revision 2026-11-07 (user decision): stat-based default unlock levels for integrations, starting with ARC9.** A pack with hundreds of weapons cannot be curated by hand, so the integration derives the default levels from stats:
 
-   - Weapons: a power score from stats (damage and time-to-kill at close and mid range, rate of fire, recoil and spread, mobility: ADS time and sprint-to-fire). Weapons are ranked within their category and spread over player levels 1..55, so that 1-2 weapons per category are open at once.
-   - Attachments: ranked within their slot by stat gain and spread over weapon levels 1..30. Cosmetics unlock by weapon level as before. Attachments without numeric stats get the middle level of their slot (counted in the report).
+   - Weapons: a power score from stats (damage and time-to-kill at close and mid range, rate of fire, recoil and spread, mobility: ADS time and sprint-to-fire). Weapons are ranked within their category and spread over player levels, so that 1-2 weapons per category are open at once (spread range revised 2026-11-28, below).
+   - Attachments: ranked by stat gain and spread over weapon levels. Cosmetics unlock by weapon level as before (placement revised 2026-11-28, below).
    - The result is computed once per map and cached in a data file keyed by the weapon set.
    - It is registered `soft`, so hand curation always wins, option by option.
    - A host setting turns the automatic levels off (then the fallback by count applies).
@@ -55,6 +55,13 @@ XP, unlocks, persistence.
    - Camos are the bases' cosmetic attachment options (`cosmetic` flag). They unlock by weapon level or by an
      entitlement (d.8); the server enforces camo levels like attachment levels. An entitled option is not counted
      toward the weapon-level attachment count.
+   **Revision 2026-11-28 (user decision, record `../changes/in-progress/progression-rebalance.md`): weapons spread over the content-driven core, attachments spread across slots.** This replaces the spread ranges of the 2026-11-07 revision; the power score, the caching, `soft` registration, the host switch and the starter-class rule are unchanged.
+
+   - Weapons: ranked within their category by the power score. Per category, 5 weapons (K = 5) go to the core, chosen evenly across the ranking (the weakest, the strongest, the rest evenly between), and are spread over the core levels (d.4) with a per-level cap; 1-2 weapons per category are open at the start. The other weapons of the category are spread over the tail. A category with 5 or fewer weapons puts all of them in the core. Perks, killstreaks and equipment are always in the core. `Unlock = level` and `PW_UnlockOverride` remain the only exceptions.
+   - Attachments: all options of a weapon are ranked together by stat gain and opened round-robin across slots, about one option per weapon level, instead of per slot. One starter option opens at weapon level 1 or 2. Options without numeric stats are spread between the ranked options instead of the slot middle. Unlocks are front-loaded: dense in weapon levels 2 to 10, then smoothly sparser. The order is fixed (no choice or token system).
+   - Weapon level cap: the number of attachment options of the weapon, bounded to 10..40; levels without a gameplay option are padded with cosmetics.
+   - Every weapon has its own progression track.
+
    - Banning a single attachment for a match: `set` setting `loadout.bannedatts` with `"<adapter>:<option id>"` strings.
 
 3. **One source for match score, XP and streak progress: score events, a kind `score_events/`.**
@@ -82,16 +89,46 @@ XP, unlocks, persistence.
    - Weapon XP comes only from events awarded with `weapon` (usually kills and headshots).
    - MVP events: kill, headshot, assist, point capture, tag confirmed and tag denied (Kill Confirmed), match win; medals: double kill, triple kill, revenge, first blood, 5-kill streak, saviour.
 
-4. **Level curves (defaults, `server` settings).**
+4. **Level curves and pacing** (rewritten 2026-11-28, approved by the maintainer; record `../changes/in-progress/progression-rebalance.md`).
 
-   | Parameter | Default |
+   The previous curves (`1000 × L^1.2`, max player level 55; `500 × L^1.1`, max weapon level 30) are replaced in
+   steps 1-3 of that record; until step 3 lands the code keeps them. For the record, the old player formula gives
+   about 1 000 XP to the next level at level 1 and about 122 600 at level 55 (the earlier text "about 12 000" was
+   wrong).
+
+   Curves are expressed in **match-equivalents**: one match-equivalent is the average XP of one match, measured by
+   the local pacing log (below). A change of XP per match therefore does not change the pacing.
+
+   | Parameter | Decision |
    | --- | --- |
-   | Max player level | 55 |
-   | XP to next player level | `1000 × level^1.2` (about 1 000 at level 1, about 12 000 at level 55) |
-   | Max weapon level | 30 |
-   | Weapon XP to next level | `500 × level^1.1` |
+   | Reference match length | about 10 minutes in every mode |
+   | Player level counter | one visible counter, 1 to 500 |
+   | Core | content-driven; total time fixed at about 120 matches (about 30 sessions); at least about 96 levels |
+   | Core matches per level `m(L)` | from 0.5, rising smoothly to a cap of 2, no spikes; scaled so the core sum stays fixed |
+   | Tail | levels after the core up to 500, flat 1.5 matches per level, a calling card every 10 tail levels |
+   | Weapon level cap | the number of attachment options of the weapon, bounded 10..40 |
+   | Weapon track | about 20 matches (about 5 sessions) to level a weapon fully; front-loaded: fast from level 2 to 10, then smoothly slower |
+   | Prestige | none; progress is never reset |
 
-   - The coefficients are `server` settings, so a host can speed up progression (double XP) without `unlockall`.
+   - **Core and tail.** The core holds all gameplay unlocks. They are placed by `autounlock` with a per-level cap;
+     sparse core levels are filled with cosmetics. If content grows, the core gets more levels, not slower levels.
+     Per weapon category, K = 5 weapons go to the core, chosen evenly across the stat-score ranking (the weakest,
+     the strongest and the rest evenly between); the remaining weapons of the category are spread over the tail. A
+     category with 5 or fewer weapons puts all of them in the core. Perks, killstreaks and equipment are always in
+     the core. Exceptions go only through the existing `Unlock = level` and `PW_UnlockOverride`; integrations get
+     no new flags.
+   - **Existing players.** The level is recomputed from total XP and the new level is `max(old, recomputed)`;
+     unlocks are never lost. Levels are computed conditions (d.8), so curve changes apply retroactively.
+   - **Level calling cards.** `level_20`, `level_40` and `level_55` keep their ids and unlock at 20 % of the
+     core, 40 % of the core and the end of the core.
+   - **Rewards.** The best rewards are spread over the whole length, with one top reward at the very end. Tail
+     milestones are calling cards; cosmetic addons declare their own unlock through the unlock-entitlements API
+     (d.8); there is no auto-placement. Weekly challenge XP rewards (d.9) are re-tuned by hand after the pacing
+     measurement. Camo challenges are per weapon only (a future separate record).
+   - **Measurement first.** A local pacing log (XP per match, levels, unlocks, match length) and a pure
+     simulation come before any curve change. The log exists in dev builds and as a player opt-in; it is a local
+     file and is never sent anywhere.
+   - The coefficients stay `server` settings, so a host can speed up progression (double XP) without `unlockall`.
 
 5. **Storage and transfer: everything lives on the client.**
    - Client file `data/privatewar/progression.json` keeps its version 2 format, next to `classes.json`
@@ -131,8 +168,8 @@ XP, unlocks, persistence.
    - **Minimal cosmetics for MVP**, so bundles have something to sell: kinds `models/` (player models, "operators", visible in match and lobby) and `cards/` (calling cards); camos already exist (decision 2).
    - A player equips one calling card (client setting, validated by the server like the operator choice, d.7).
      When a player is killed by another human, only the killer sees a banner with the victim's name and calling
-     card, centred above the XP bar during `LIVE`. Team kills do not show a banner. Lobby, killfeed, killcam and
-     scoreboard placements stay future work.
+     card, centred above the XP bar during `LIVE`. Team kills do not show a banner. The card is also shown
+     in the scoreboard and the lobby (approved 2026-11-28). Killfeed and killcam placements stay future work.
    - After MVP, as separate modules: battle pass (100 reward tiers per season; season derived from the date, no backend), supply drops (random rewards for currency).
 
 7. **Operators and bot names** (decided with the user on 2026-11-07; module `operators`, `../docs/api/operators.md`).
@@ -182,6 +219,13 @@ XP, unlocks, persistence.
      Completing four challenges grants the default weekly bonus. The whole reward waits for
      `PW.Unlocks.IsReady` before claim lookup or queuing XP/currency. An empty item list can record a claim;
      XP and currency queued before the grant flush with it, and the client persists the claim first.
+10. **Catch-up and end-of-match summary** (approved 2026-11-28; record `../changes/in-progress/progression-rebalance.md`).
+    - **Rested XP.** A pool accrues 0.5 match-equivalent per day, up to 4 match-equivalents (d.4). While the pool
+      lasts, XP gains are doubled and the pool is drained by the bonus. It is a local, forgeable client value
+      (d.0). There is no descending first-matches-of-the-day bonus.
+    - **No unannounced bonuses.** Every XP and reward source is visible in the summary.
+    - **Summary.** The end-of-match `POSTMATCH` summary (d.5) shows the XP and levels gained and the progress
+      towards the next unlocks, without near-miss framing such as "almost there" or "N left".
 
 ## Interfaces
 

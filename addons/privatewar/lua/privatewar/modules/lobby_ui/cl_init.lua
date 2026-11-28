@@ -27,6 +27,7 @@ local lib = PW.Lobby --[[@as PW.LobbyLib]]
 ---@field picker? PW.LobbyPickerOpts the options of the map picker to open next (OpenPicker)
 ---@field flowKey? string the START button countdown label shown last ("" for the normal button)
 ---@field afterMatch? string last replicated vote.aftermatch value seen by the lobby
+---@field cards? string the party's calling cards key at the last refresh (PW.UI.PartyCardsKey)
 
 ---@type PW.LobbyClientView
 local view = rawget(lib, "_View") or { selection = {} }
@@ -313,8 +314,10 @@ local function watch()
     local over = lib._StartButton(flowFacts())
     local key = over ~= nil and over.label or ""
     local afterMatch = afterMatchSetting()
-    if count ~= view.players or key ~= view.flowKey or afterMatch ~= view.afterMatch then
-        view.players, view.flowKey, view.afterMatch = count, key, afterMatch
+    local ui = kit() --[[@as PW.UILib]]
+    local cards = ui.PartyCardsKey(ui.CollectPlayers())
+    if count ~= view.players or key ~= view.flowKey or afterMatch ~= view.afterMatch or cards ~= view.cards then
+        view.players, view.flowKey, view.afterMatch, view.cards = count, key, afterMatch, cards
         notify()
     end
 end

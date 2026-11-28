@@ -54,10 +54,43 @@ return {
                 local lib = integration()
                 expect(lib._AnimFor("stim_heal", lib.Anims)).to.equal("arc_vm_medshot_inject")
                 expect(lib._AnimFor("stim_speed", lib.Anims)).to.equal("arc_vm_medshot_inject")
-                expect(lib._AnimFor("stim_armor", lib.Anims)).to.beNil()
+                expect(lib._AnimFor("unknown_stim", lib.Anims)).to.beNil()
                 expect(lib._AnimFor("custom", { custom = "example" })).to.equal("example")
                 expect(lib.Anims.stim_heal.skin).to.equal(0)
                 expect(lib.Anims.stim_speed.skin).to.equal(1)
+            end
+        },
+        {
+            name = "Armor stim plays the shared injection animation with its configured gesture skin",
+            func = function()
+                local lib = integration()
+                local entry = lib.Anims.stim_armor --[[@as PW.StimAnimation?]]
+                expect(entry).toNot.beNil()
+                expect(lib._AnimFor("stim_armor", lib.Anims)).to.equal("arc_vm_medshot_inject")
+                expect(isnumber(entry and entry.skin)).to.beTrue()
+                ---@type string[]
+                local played = {}
+                ---@type integer[]
+                local skins = {}
+                local gesture = { IsValid = function() return true end,
+                    SetSkin = function(_, skin) skins[#skins + 1] = skin end }
+                local legacy = {
+                    GetAnim = function(_, name) return name == "arc_vm_medshot_inject" and {} or nil end,
+                    PlayAnim = function(_, name) played[#played + 1] = name return true end,
+                    GetVMGesture = function() return gesture end
+                }
+                local owner = { IsValid = function() return true end, Alive = function() return true end }
+                local clientModule = { IsValid = function() return true end }
+                local env = setmetatable({
+                    MODULE = clientModule, PW = { API = 1, StimsArctic = lib }, VManip = legacy,
+                    LocalPlayer = function() return owner end
+                }, { __index = _G })
+                rawset(env, "_G", env)
+                setfenv(assert(CompileFile("privatewar/modules/stims_arctic/cl_init.lua")), env)()
+                local notify = assert(rawget(clientModule, "PW_StimInjected"))
+                notify(clientModule, "stim_armor")
+                expect(played).to.deepEqual({ "arc_vm_medshot_inject" })
+                expect(skins).to.deepEqual({ entry and entry.skin })
             end
         },
         {

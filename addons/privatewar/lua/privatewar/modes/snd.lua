@@ -1,5 +1,5 @@
 -- Search and Destroy (02-modes.md d.8). The generic base owns the round loop; SND owns one round's facts only.
-MODE.Name = "Search and Destroy"
+MODE.Name = "(BETA) Search and Destroy"
 MODE.Short = "S&D"
 MODE.Description = "Plant or defuse one bomb. One life per round."
 MODE.Base = "round_base"
@@ -70,7 +70,10 @@ function MODE:PrepareRound(_round, _swapped)
     local attackers = {}
     for _, actor in ipairs(actors) do if actor.team == 1 then attackers[#attackers + 1] = actor.id end end
     local carrier = #attackers > 0 and attackers[math.random(#attackers)] or nil
-    self._SND = lib().NewRound(data, actors, CurTime(), lib().NextGeneration(), carrier)
+    -- Uniform per round, no memory of the previous round's site (maintainer decision 2026-11-28).
+    local site = lib().PickAttackSite(data.sites, math.random)
+    self._SND = lib().NewRound(data, actors, CurTime(), lib().NextGeneration(), carrier, site)
+    lib().AssignDefenders(self._SND, math.random) -- One defender bot per site when there are two or more.
     lib().AdmitRoster(self._SND)
     lib().Physical(self._SND)
     lib().Publish(self._SND, true)
@@ -104,6 +107,7 @@ function MODE:RoundWinner(_timedOut)
     if state == nil then return false, false end
     local phase, carrier = state.phase, state.carrier
     local winner, defer = lib().Step(state, CurTime(), lib().Actors(state))
+    lib().RefreshAttackSite(state, math.random) -- A new carrier after a drop draws the site again.
     awardCompletion(state)
     local changed = phase ~= state.phase or carrier ~= state.carrier
     if changed then

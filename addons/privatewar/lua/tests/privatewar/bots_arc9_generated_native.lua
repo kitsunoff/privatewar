@@ -102,6 +102,8 @@ return {
                     local banned = {}
                     stub(PW, "Setting").with(function(id)
                         if id == "bots_arc9_loadouts.generate" then return enabled end
+                        if id == "bots_tfa_loadouts.generate" then return false end -- count ARC9's own entries only
+                        if id == "bots_mwbase_loadouts.generate" then return false end
                         if id == "loadout.budget" then return budget end
                         if id == "loadout.bannedweapons" then return banned end
                         return setting(id)

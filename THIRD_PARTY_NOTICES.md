@@ -37,6 +37,18 @@ The ARC9 integration addon (`addons/privatewar-arc9/`) talks to the ARC9 weapon 
 API (its weapon tables, hooks and console variables) at run time. It includes no ARC9 code or assets; ARC9 must be
 installed separately and keeps its own licence.
 
+## TFA integration
+
+The TFA integration addon (`addons/privatewar-tfa/`) talks to TFA Base only through TFA's public Lua API (its weapon
+tables and methods, attachment registry, hooks and console variables) at run time. It includes no TFA code or assets;
+TFA Base and its weapon packs must be installed separately and keep their own licences.
+
+## MW Base integration
+
+The MW Base integration addon (`addons/privatewar-mwbase/`) talks to MW Base only through MW Base's public Lua API
+(its weapon tables and methods, attachment registry, hooks and console variables) at run time. It includes no MW Base
+code or assets; MW Base and its weapon packs must be installed separately and keep their own licences.
+
 ## Development tools (not shipped)
 
 GLuaTest (<https://github.com/CFC-Servers/GLuaTest>, GPL-3.0) runs the test suite during development. `flake.nix`

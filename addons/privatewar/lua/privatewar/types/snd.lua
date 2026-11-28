@@ -55,6 +55,9 @@
 ---@field pos Vector
 ---@field site? string
 ---@field fuse number
+---@field attackSite? string server-only: the site id the attackers' plant objective targets this round
+---@field siteCarrier? string server-only: the carrier the attack site was drawn for (a new carrier draws again)
+---@field defendSites? table<integer, string> server-only: defender bot UserID -> the only site it holds this round
 ---@field interaction? PW.SNDInteraction
 ---@field completed? PW.SNDCompletion consumed by the mode after the authoritative step, never published
 ---@field winner? integer|false
@@ -74,7 +77,16 @@
 ---@field Validate fun(data: any): boolean, string?
 ---@field Inside fun(site: PW.SNDSite|PW.BotObjectiveZone, pos: Vector): boolean
 ---@field NewRound fun(map: PW.SNDMapData, actors: PW.SNDActor[], now: number, generation: integer,
----    carrierId: string?): PW.SNDState
+---    carrierId: string?, attackSite: string?): PW.SNDState
+---Pure: one site id drawn uniformly with random(n) -> 1..n (math.random); nil without sites. No round memory.
+---@field PickAttackSite fun(sites: PW.SNDSite[], random: fun(n: integer): integer): string?
+---Pure: draws the attack site again when the bomb has a new carrier; returns whether it drew.
+---@field RefreshAttackSite fun(state: PW.SNDState, random: fun(n: integer): integer): boolean
+---Pure: with two or more connected defender bots, one bot pinned to each site (shuffled by random(n) in 1..n);
+---empty otherwise (every defender keeps the nearest-site rule).
+---@field SplitDefenders fun(state: PW.SNDState, random: fun(n: integer): integer): table<integer, string>
+---Pure: SplitDefenders stored as state.defendSites (once per round, in PrepareRound).
+---@field AssignDefenders fun(state: PW.SNDState, random: fun(n: integer): integer): table<integer, string>
 ---@field Step fun(state: PW.SNDState, now: number, actors: PW.SNDActor[]): integer|false|nil, boolean
 ---@field Death fun(state: PW.SNDState, id: string, userId: integer, pos: Vector, now: number): boolean
 ---@field Disconnect fun(state: PW.SNDState, id: string, userId: integer, pos: Vector, now: number): boolean
