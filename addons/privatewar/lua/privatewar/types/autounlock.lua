@@ -47,6 +47,10 @@
 ---@field defaultMagazine number magazine size for magazineAdd when a weapon gives none
 ---A category with at least this many weapons opens two at the first level, a smaller one opens one.
 ---@field openTwoFrom integer
+---Weapon level of the starter option (the first option of a weapon opens here).
+---@field optionStart integer
+---Options open one per weapon level from optionStart up to this level (front-loading), then sparser up to the cap.
+---@field optionDense integer
 
 ---Level caps of the spreading.
 ---@class PW.AutoUnlockCaps
@@ -57,7 +61,7 @@
 ---@field weapons integer weapons that got a level
 ---@field categories integer
 ---@field options integer options that got a level
----@field noStats integer options without numeric stats (middle level of their slot)
+---@field noStats integer options without numeric stats (spread between the ranked options)
 
 ---Raw features by weapon class (lib._WeaponFeatures of each).
 ---@alias PW.AutoUnlockFeatures table<string, table<string, number>>
@@ -65,9 +69,26 @@
 ---Levels by id (option id or class).
 ---@alias PW.AutoUnlockLevels table<string, integer>
 
----Levels of one slot's options and the number of options without stats.
+---Input of the cross-slot order: the ranked options of one slot (any order) and its options without stats.
+---@class PW.AutoUnlockOrderSlot
+---@field ranked { id: string, gain: number }[]
+---@field plain string[]
+
+---One option in unlock order: its id, the index of its slot and whether it had no stats.
+---@class PW.AutoUnlockOrderItem
+---@field id string
+---@field slot integer
+---@field plain boolean
+
+---Levels of one slot's options and the number of options without stats (legacy per-slot spread).
 ---@class PW.AutoUnlockSlotRes
 ---@field levels PW.AutoUnlockLevels
+---@field noStats integer
+
+---Levels of one weapon's options, their unlock order and the number of options without stats.
+---@class PW.AutoUnlockOptionRes
+---@field levels PW.AutoUnlockLevels
+---@field order PW.AutoUnlockOrderItem[]
 ---@field noStats integer
 
 ---The computed levels. The shape of the cache file's "result".
@@ -117,8 +138,17 @@
 ---@field _OpenCount fun(n: integer, weights: PW.AutoUnlockWeights): integer
 ---Pure: the stat gain of an option on a weapon (positive = stronger).
 ---@field _OptionGain fun(stats: PW.OptionStats, base: PW.Stats, weights: PW.AutoUnlockWeights): number
----Pure: weapon levels (1..n) of the options of one slot, and how many had no stats.
+---Pure: unlock order of a weapon's options across slots (round-robin, weakest first, consecutive options from
+---different slots where possible, options without stats spread between the ranked ones, every id once).
+---@field _OptionOrder fun(slots: PW.AutoUnlockOrderSlot[]): PW.AutoUnlockOrderItem[]
+---Pure: weapon levels of n options in unlock order: one per level from start to dense, then evenly up to cap; when n
+---exceeds the levels start..cap, evenly over start..cap (several per level).
+---@field _OptionLevels fun(n: integer, cap: integer, start: integer, dense: integer): integer[]
+---Legacy, pure (2026-11-07, not used by Run): weapon levels (1..n) of one slot's options, ranked within the slot, an
+---option without stats at the middle; kept for the T-11.7 cases until their wording follows the 2026-11-28 revision.
 ---@field _SlotLevels fun(s: PW.AutoUnlockSlot, b: PW.Stats, w: PW.AutoUnlockWeights, n: integer): PW.AutoUnlockSlotRes
+---Pure: weapon levels (1..cap) of the options of one weapon (the cross-slot spread), and how many had no stats.
+---@field _WeaponOptions fun(item: PW.AutoUnlockWeapon, w: PW.AutoUnlockWeights, cap: integer): PW.AutoUnlockOptionRes
 ---Pure: the whole computation.
 ---@field _Compute fun(list: PW.AutoUnlockWeapon[], w: PW.AutoUnlockWeights, c: PW.AutoUnlockCaps): PW.AutoUnlockResult
 ---Pure: a text with sorted keys for any plain value (the input of the cache key).
