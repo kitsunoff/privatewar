@@ -341,4 +341,6 @@ function lib.RetryPending()
     end
 end
 
-PW.HookFor(MODULE, "Think", function() lib.RetryPending() end)
+-- The performance profile (04-weapons.md d.7); its Think also runs RetryPending (InstallRealm).
+if SERVER then AddCSLuaFile("privatewar/modules/mwbase/sh_perf.lua") end
+include("privatewar/modules/mwbase/sh_perf.lua")
