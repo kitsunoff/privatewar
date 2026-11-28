@@ -168,13 +168,13 @@ return {
                 changed.Bullet.EffectiveRange = 90
                 changed.Primary.ClipSize = 40.5
                 changed.Cone.Hip = 1
-                changed.Cone.Ads = 2
+                changed.Cone.Ads = 1
                 changed.Animations.Reload = { Fps = 30, Length = 1 }
                 local stats = must(lib()._OptionStats(base, changed))
                 expect(near(stats.damage, 1.5)).to.beTrue()
                 expect(near(stats.range, 2)).to.beTrue()
                 expect(stats.magazineAdd).to.equal(10)
-                expect(near(stats.spread, 0.5 * 4 ^ 0.5)).to.beTrue()
+                expect(near(stats.spread, 0.5 * 2 ^ 0.5)).to.beTrue()
                 expect(near(stats.reloadTime, 0.5)).to.beTrue()
                 expect(stats.rpm).to.beNil()
                 expect(stats.recoil).to.beNil()
