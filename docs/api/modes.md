@@ -33,7 +33,8 @@ Every item cites its decision as `<file> d.<n>` (files under `design/`). Types o
 | Kind `score_events` (the declaration) | core files, see "Core changes needed" | `lua/privatewar/kinds/score_events.lua` |
 | Event files `kill`, `headshot` | modes (T-2.1) | `lua/privatewar/score_events/` |
 | Event files `dom_capture` (T-2.4), `kc_confirm`, `kc_deny` (T-2.5) | modes | `lua/privatewar/score_events/` |
-| Other event files (assist, match win, medals, ...) | the lane that awards them; ids: "Open in design", item 1 | `lua/privatewar/score_events/` |
+| Module `match_awards` (assist, match win; event files `assist`, `match_win`) | progression/score | `lua/privatewar/modules/match_awards/` |
+| Other event files (medals, ...) | the lane that awards them; ids: "Open in design", item 1 | `lua/privatewar/score_events/` |
 
 ## `MODE` class table
 
@@ -200,8 +201,13 @@ tag denied, match win; medals: double kill, triple kill, revenge, first blood, 5
 | `dom_capture` | `#pw.score.dom_capture` | 200 | `nil` (= points) | `false` | `dom`: to every living player of the capturing team inside the flag when its owner changes ("point capture") |
 | `kc_confirm` | `#pw.score.kc_confirm` | 100 | `nil` (= points) | `false` | `kc`: to the collector of an enemy's tag ("tag confirmed") |
 | `kc_deny` | `#pw.score.kc_deny` | 50 | `nil` (= points) | `false` | `kc`: to the collector of a teammate's or one's own tag ("tag denied") |
+| `assist` | `#pw.score.assist` | 50 | `nil` (= points) | `false` | `match_awards`: to each player who dealt at least 25 % of the victim's max health within the 10 s before an enemy kill by another player; one per victim per player; never the killer, the victim or a teammate of the victim; none on world deaths, suicides, teamkills |
+| `match_win` | `#pw.score.match_win` | 500 | `nil` (= points) | `false` | `match_awards`: once per match at `PW_MatchEnd`, to every player of the winning team (team index at the end) or the FFA winner; none on a draw or an abort |
 
-The ids of the other events (assist, match win, the medals): "Open in design", item 1.
+The 25 % / 10 s thresholds and the values 50 (`assist`) and 500 (`match_win`) were chosen by the lane agent and are
+pending maintainer confirmation.
+
+The ids of the medals: "Open in design", item 1.
 
 ### `PW.Score.Award(ply, eventId, ctx?)`
 
@@ -937,7 +943,7 @@ Nothing here is invented. Each item says what is missing and which task it block
   to the user.
 
 1. **Score event ids and ownership.** (a) Partly decided: `dom_capture`, `kc_confirm` and `kc_deny` exist (T-2.4, T-2.5),
-   see "Score module". Still open: the ids of the other MVP events (assist, match win, medals): `06-progression.md`
+   see "Score module". `assist` and `match_win` exist (module `match_awards`, values pending confirmation). Still open: the ids of the medals: `06-progression.md`
    d.3 names them in prose. Blocks the progression lane. ~~(b) The `Required` list of the kind~~
    decided: `Name`, `Points`. ~~(c) Who writes the event files~~ decided for `kill` and `headshot` (T-2.1 wrote
    them); the other files belong to the lane that awards them.
