@@ -34,6 +34,7 @@ local function api()
         end,
         role = function(id) return id == "camo" and "camo" or (id == "optic" and "optic" or nil) end,
         validate = function(_, build) return table.Copy(build), {} end,
+        fallbackKnives = function() return { "fallback_knife" } end,
         random = function(n) return n end
     }
 end
@@ -85,7 +86,24 @@ return {
             end
         },
         {
-            name = "Unavailable: zero weapons, missing ARC9 and missing knife preserve an empty generated pool",
+            name = "Knife fallback: without an own knife all 18 candidates take the fallback knife, pistol included",
+            func = function()
+                local input = api()
+                local weapons = input.weapons()
+                table.remove(weapons)
+                input.weapons = function() return weapons end
+                local entries = complete(input).entries
+                expect(#entries).to.equal(18)
+                local pistols = 0
+                for _, entry in ipairs(entries) do
+                    expect(entry.loadout.melee).to.equal("fallback_knife")
+                    if entry.category == "pistol" then pistols = pistols + 1 end
+                end
+                expect(pistols).to.equal(3)
+            end
+        },
+        {
+            name = "Unavailable: zero weapons, missing ARC9 and no knife anywhere preserve an empty generated pool",
             func = function()
                 local input = api()
                 input.weapons = function() return {} end
@@ -95,6 +113,7 @@ return {
                 local weapons = noKnife.weapons()
                 table.remove(weapons)
                 noKnife.weapons = function() return weapons end
+                noKnife.fallbackKnives = function() return {} end
                 local entries = complete(noKnife).entries
                 expect(#entries).to.equal(15)
                 for _, entry in ipairs(entries) do expect(entry.category ~= "pistol").to.beTrue() end

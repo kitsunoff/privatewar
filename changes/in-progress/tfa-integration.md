@@ -316,6 +316,11 @@ same tick; TFA's `Initialize` (with `InitAttachments`) has already run inside `G
   (`Primary.Projectile`), `IsGrenade`, `IsBow`; knife = `IsKnife` or holdtype `knife`.
 - [ ] `OptionRole(att, slotName)`: `camo` for cosmetic options; `optic`, `muzzle`, `grip`, `laser` from the slot name
   of §5.2; `nil` for Magazine, Ammo, Underbarrel and "Slot N" (never ammo types or launchers on bots).
+- [ ] Knife (maintainer decision, 2026-11-28: "the knife is mandatory"): every archetype, the pistol one included,
+  gets a knife. Without a TFA knife the generator takes `PW.BotLoadouts.InstalledFallbackKnives(adapter)`: the knives
+  of the other installed bases (melee with the knife hold type, or a one-handed melee named "knife"), else the core
+  default melee (`PW.Loadout.Default().melee`, the crowbar). So the generated pool has 18 candidates; only with no
+  knife and no default anywhere does the pistol archetype drop (15). Open question 9 below.
 - [ ] Builds: at most one camo and two functional accessories per weapon, only in slots without a class default
   (as the ARC9 generator), then `Validate`; candidates pass `Legal` (adapter `Validate` clean) before they join
   `PW_BotLoadoutCandidates`.
@@ -515,7 +520,8 @@ Every case name below is exact. In-game cases skip with one log line per file wh
 ### 8.5 `bots_tfa_generated.lua`
 
 - [ ] `Generate: 18 additive candidates, three per archetype, coherent slots and pistol-only knife`
-- [ ] `Unavailable: zero weapons, missing TFA and missing knife preserve an empty generated pool`
+- [ ] `Knife fallback: without an own knife all 18 candidates take the fallback knife, pistol included`
+- [ ] `Unavailable: zero weapons, missing TFA and no knife anywhere preserve an empty generated pool`
 - [ ] `Roles: optics, muzzles, grips and lasers only; never ammo, magazines or underbarrel launchers`
 - [ ] `Async: incomplete and failed jobs never publish a partial pool, errors remain isolated`
 - [ ] `Cache: matches and settings reuse exact data; map change and reload invalidate safely`
@@ -602,6 +608,12 @@ The user checks on the Deck with `tfa.perf = deck` unless stated:
    Recommended: accept for now (same behaviour class as ARC9); if it matters, a core change gives ammo after `Apply`.
 8. **Crosshair player reveal** (`sv_tfa_crosshair_showplayer 1`: TFA's crosshair turns the team colour on the aimed
    player). Recommended: keep (similar to CoD's red crosshair on enemies).
+
+9. **Knife fallback order for generated bot loadouts** (2026-11-28; the installed IW3-style pack has no knife).
+   Implemented, the most conservative reading of the maintainer's "the knife is mandatory": a knife of the same base,
+   else a knife of any other installed base (for example an ARC9 CS:GO knife on a TFA build), else the core default
+   melee (the crowbar). Open: should a mixed-base knife really win over the crowbar, or should the crowbar come right
+   after the own base?
 
 ## 11. Gates
 

@@ -41,6 +41,7 @@ end
 ---@return PW.WeaponInfo[]
 function ADAPTER:ListWeapons()
     local spawnable = arc9().SpawnableWeapons or {}
+    local keys = PW.Arc9.PhraseKeys(arc9().PhraseTable)
     ---@type PW.WeaponInfo[]
     local result = {}
     for _, stored in ipairs(weapons.GetList() --[[@as table<string, any>[] ]]) do
@@ -49,7 +50,7 @@ function ADAPTER:ListWeapons()
             local swep = weapons.Get(class) --[[@as table<string, any>]]
             if swep.NotAWeapon ~= true and swep.Spawnable == true and swep.AdminOnly ~= true then
                 local weptype = spawnable[class] or swep.ARC9WeaponCategory
-                result[#result + 1] = PW.Arc9._InfoFrom(swep, isnumber(weptype) and weptype or nil)
+                result[#result + 1] = PW.Arc9._InfoFrom(swep, isnumber(weptype) and weptype or nil, keys)
             end
         end
     end

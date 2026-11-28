@@ -51,6 +51,10 @@ local function generationApi(tfaAdapter)
         options = function(class, slot) return call("GetOptions", class, slot) end,
         validate = function(class, build) return call("Validate", class, build) end,
         role = function(id, slotName) return lib.OptionRole(PW.Tfa.Registry()[id], slotName, id) end,
+        fallbackKnives = function()
+            local bots = rawget(PW, "BotLoadouts") --[[@as PW.BotLoadoutsLib?]]
+            return bots ~= nil and bots.InstalledFallbackKnives(tfaAdapter) or {}
+        end,
         random = function(n) return math.random(n) end
     }
 end

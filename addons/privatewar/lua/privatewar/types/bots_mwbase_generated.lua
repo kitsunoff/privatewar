@@ -15,6 +15,8 @@
 ---@field role fun(option: string): string?
 ---@field validate fun(class: string, build: PW.Build): PW.Build, table<string, string>
 ---@field random fun(n: integer): integer
+---Knives when the base has none (PW.BotLoadouts.InstalledFallbackKnives); empty or nil drops the pistol builds.
+---@field fallbackKnives? fun(): string[]
 
 ---@class PW.MwBaseBotGenerationState
 ---@field map string

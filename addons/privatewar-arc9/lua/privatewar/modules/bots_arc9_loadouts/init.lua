@@ -50,6 +50,10 @@ local function generationApi(arcAdapter)
         options = function(class, slot) return call("GetOptions", class, slot) end,
         validate = function(class, build) return call("Validate", class, build) end,
         role = function(id) return lib.OptionRole(PW.Arc9.Offerable(id)) end,
+        fallbackKnives = function()
+            local bots = rawget(PW, "BotLoadouts") --[[@as PW.BotLoadoutsLib?]]
+            return bots ~= nil and bots.InstalledFallbackKnives(arcAdapter) or {}
+        end,
         random = function(n) return math.random(n) end
     }
 end
