@@ -46,6 +46,9 @@ end
 return {
     groupName = "PW Search and Destroy",
     cases = {
+        { name = "SND: the registered mode is labelled beta in its player-visible name", func = function()
+            expect(must(PW.Modes.Get("snd")).Name).to.equal("(BETA) Search and Destroy")
+        end },
         { name = "SND: a completed plant or defuse awards its score event to the actor once", func = function()
             local sndLib = lib()
             local plantSteamId = "76561198000000001"
