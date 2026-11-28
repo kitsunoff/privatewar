@@ -367,6 +367,132 @@ Not measured in this run:
 
 **Levers that joined `deck` after measurement: none.** The `deck` values stay those of the change record section 6.1.
 
+## MW Base (T-3.8, 2026-11-28)
+
+`design/04-weapons.md` d.7 and `changes/planned/mwbase-integration.md` section 6: the host setting `mwbase.perf`,
+`deck` by default, `off` restores the player's own MW Base values, through the shared helper `PW.WeaponConVars`; the
+per-weapon cuts (reverb, ricochet, other players' shells) are set on every build from the `OnBuildCustomizedGun`
+listener `PW.MwBase.Perf`. Penetration and bot tracers were the measure-then-decide levers (section 9.3).
+
+### MW Base scenario
+
+Steam Deck, Proton, listen server, `gm_construct`, TDM (score limit 1000, no time limit), `bots.fill 10` (9 bots and
+the idle host), `mwbase.perf = deck`. MW Base with all eight MW2019 packs installed (`notes/29` section 10); ARC9, TFA
+and their packs stayed installed. Each session started with `snap.sh` (deploy of this branch and a map reload without
+the test run). A dev-bridge timer gave every living bot one of the 24 MW AR or SMG classes with `PW.WeaponAmmo.Give`
+and selected it once a second whenever it held anything else; its probe line every 10 s counted 6 to 9 of 6 to 9
+living bots holding an MW gun. For each A/B run the bots' MW weapons were stripped after the toggle, so every run
+used weapons built (on the server and on the host's client) under the toggled values. The bots fired 10 to 20
+bullets per second in total (`bots_perception@EntityFireBullets` calls).
+
+The profiler times `hook.Add` callbacks only: MW Base's own per-weapon work (`SWEP:Think` with the reverb job, the
+bullet callback with penetration and ricochet) is not a hook, so it shows only in the server interval, which on a
+listen server follows the host's frames (its average is pinned at the 15 ms tick).
+
+### MW Base baseline (`mw_base` and `hl2_base`, 180 s of LIVE)
+
+| Run | Server interval avg / p99 / max (ms) | Server Lua hooks avg / p95 / p99 / max (ms) | Client frame avg / p99 / max (ms) |
+| --- | --- | --- | --- |
+| MW (`mw_base`) | 14.99 / 37.6 / 336 | 3.38 / 5.40 / 7.55 / 331 | 29.2 / 86.9 / 100 |
+| HL2 classes (`hl2_base`) | 15.00 / 35.5 / 250 | 4.19 / 6.19 / 9.09 / 203 | 27.6 / 93.4 / 100 |
+
+- The largest server maxima are the core's own spikes (`modules:match_rules@Tick` 324 ms once at the match start,
+  `modules:loadout@PlayerLoadout` 312 ms, `bots_loadouts@PostPlayerDeath` 175 ms, hot spot 1 of this report), not
+  MW Base.
+- No MW Base hook appears in the server's top 25. On the client, MW Base's per-frame `mw_utilsFullUpdatePreRender`
+  (`PreRender`, it walks every MW clientside model) costs 0.14 to 0.21 ms per frame, the only MW Base Lua above
+  0.1 ms per frame; it cannot be cut without detouring MW Base (`notes/29` section 6).
+- Net, per second to the one human client: `mgbase_viewmodelanim` 12 to 24 messages, 159 to 318 B;
+  `mgbase_fire_tracer` 9 to 15 messages, 126 to 211 B (reliable); `mgbase_tpanim` 11 to 19 messages, 79 to 135 B.
+
+Micro-benchmarks in the same match (`SysTime()` through the dev bridge):
+
+| Measure | Result |
+| --- | --- |
+| First `Give` of a class, 6 AR classes (first copy / second copy) | `mg_akilo47` 19.8 / 3.8 ms, `mg_anovember94` 13.6 / 4.2 ms, `mg_asierra12` 11.4 / 3.3 ms, `mg_falima` 19.9 / 4.2 ms, `mg_falpha` 21.2 / 4.1 ms, `mg_galima` 16.1 / 3.9 ms |
+| `Apply` on a bot's `mg_akilo47` from the default build (average of 5) | 1 attachment 4.9 ms, 3 attachments 13.4 ms, 5 attachments 22.4 ms |
+| One `wep:BuildCustomizedGun()` on the server (average of 20) | 2.75 ms with 5 attachments, 3.44 ms without |
+| Cold `GetOptionStats` of every option of one class (`mg_victor`, 65 options) | 36.7 ms (0.56 ms per option: a copy of the class table and the attachment's `Stats` per option, then memoized) |
+| One full reverb cycle (36 hull traces of 32768 units from a player spawn, the loop of `mw_reverbimpl.lua`) | 0.78 ms average over 33 spawn points (0.022 ms per trace); MW Base runs one cycle per armed weapon about every 0.1 s plus four frames, on each realm whose `Think` runs it |
+
+- The first `Give` stall (11 to 21 ms) is an order of magnitude below ARC9's (281 ms) and TFA's (112 to 176 ms), so
+  a weapon precache gains little on the server.
+- `Apply` costs one full build per attachment on the server (MW Base attaches one entity at a time), and every
+  client repeats each build when the attachment entity arrives: a 5-attachment bot build is about 22 ms on the server
+  at spawn. Fewer bot attachments (`changes/planned/mwbase-integration.md` section 10 question 6) would cut it
+  linearly; that belongs to the generated-loadout change.
+- Reverb, estimated from the cycle cost: about 7 ms per second of server time per armed bot indoors (outdoors the
+  loop ends early), so up to about 60 ms per second (0.9 ms per tick) with 9 armed bots; `deck` removes it on both
+  realms. It does not appear in the hook numbers below because `SWEP:Think` is not a hook.
+
+### MW Base penetration (`PerfWeaponCuts.deck.penetration`)
+
+Four 120 s profiles in one match, alternating the cut on (no penetration), off, on, off.
+
+| Run | Penetration cut | Server Lua hooks avg / p95 / p99 / max (ms) | Server interval p99 / max (ms) | Client frame avg / p99 (ms) |
+| --- | --- | --- | --- | --- |
+| `mw_penetration_on1` | on | 3.442 / 5.380 / 8.803 / 171.5 | 40.2 / 200.0 | 31.5 / 93.8 |
+| `mw_penetration_off1` | off | 3.546 / 5.864 / 9.253 / 187.8 | 47.8 / 194.9 | 40.9 / 100 |
+| `mw_penetration_on2` | on | 3.429 / 5.360 / 9.268 / 183.8 | 44.2 / 191.0 | 36.9 / 100 |
+| `mw_penetration_off2` | off | 3.345 / 5.281 / 7.372 / 199.6 | 41.0 / 212.7 | 39.6 / 100 |
+
+- Without the cut the average is 0.10 ms higher in the first pair and 0.08 ms lower in the second (threshold 0.5 ms
+  in both pairs); p99 is 0.45 ms higher and 1.90 ms lower (threshold 1.0 ms in both pairs).
+- **Decision: penetration is not cut; `deck` keeps `penetration = false`.**
+
+### MW Base bot tracers (`PerfWeaponCuts.deck.bot_tracers`)
+
+Four 120 s profiles in a second match, alternating the cut on (no tracers from bot-owned weapons), off, on, off.
+
+| Run | Bot tracer cut | Server Lua hooks avg / p95 / p99 / max (ms) | Server interval p99 / max (ms) | Client frame avg / p99 (ms) |
+| --- | --- | --- | --- | --- |
+| `mw_bot_tracers_on1` | on | 3.383 / 5.298 / 8.765 / 257.5 | 40.7 / 327.1 | 31.7 / 100 |
+| `mw_bot_tracers_off1` | off | 3.351 / 5.306 / 8.024 / 158.7 | 35.7 / 169.4 | 28.4 / 73.2 |
+| `mw_bot_tracers_on2` | on | 3.447 / 5.490 / 8.993 / 150.6 | 44.3 / 195.4 | 32.0 / 100 |
+| `mw_bot_tracers_off2` | off | 3.513 / 5.624 / 9.050 / 152.0 | 37.7 / 156.8 | 30.2 / 89.3 |
+
+- Without the cut the average is 0.03 ms lower and 0.07 ms higher; p99 0.74 ms lower and 0.06 ms higher: below both
+  thresholds in both pairs. The client frame was not better with the cut either.
+- With the cut `mgbase_fire_tracer` disappears from the net table (131 to 175 B/s without it), so the cut works; it
+  only saves bandwidth, which is not a Deck bottleneck on a listen server.
+- **Decision: bot tracers are not cut; `deck` keeps `bot_tracers = false`.** The visual check of section 9.4 item 5
+  is therefore not needed for the default.
+
+### MW Base profile A/B (`deck` against `off`)
+
+Four 120 s profiles in the second match, alternating `mwbase.perf` `deck`, `off`, `deck`, `off` (weapons rebuilt).
+
+| Run | Profile | Server Lua hooks avg / p95 / p99 / max (ms) | Server interval p99 / max (ms) | Client frame avg / p99 (ms) |
+| --- | --- | --- | --- | --- |
+| `mw_profile_deck1` | deck | 3.394 / 5.419 / 8.414 / 89.0 | 35.5 / 105.7 | 29.4 / 86.4 |
+| `mw_profile_off1` | off | 3.339 / 5.295 / 8.529 / 189.7 | 38.5 / 230.2 | 28.4 / 98.3 |
+| `mw_profile_deck2` | deck | 3.526 / 5.633 / 13.051 / 182.5 | 41.0 / 191.8 | 33.4 / 100 |
+| `mw_profile_off2` | off | 3.323 / 5.324 / 7.867 / 230.3 | 35.5 / 257.1 | 30.9 / 95.0 |
+
+- The hook numbers and the host's frame do not separate the two profiles: what `deck` removes runs outside hooks
+  (the reverb job in `SWEP:Think`, ricochet bullets in the bullet callback) or only in situations this idle-host
+  scenario rarely shows (explosion debris, blur while aiming or reloading, other players' shells on screen, debug
+  overlays). The reverb estimate above is the largest steady saving. A fixed-camera client A/B stays a manual
+  check (section 9.4 item 6).
+
+### MW Base attachment precache (`mgbase_precacheatts`)
+
+Two map reloads of `gm_construct` through `snap.sh` (deploy without changes, map reload without the test run, wait
+until the host's client has loaded), the first with the host's value 0, the second with 1; the host's value 0 was
+restored afterwards (log line `mwprecache restored 0`).
+
+| `mgbase_precacheatts` | Map reload until the host's client loaded | Precache lines in the console |
+| --- | --- | --- |
+| 0 | 111 s | 50, all "precache unknown particle system" (pack particles not shipped) |
+| 1 | 193 s | the same 50; no model precache warning |
+
+- Precaching every attachment model of the eight packs adds about 80 s to every map load on the Deck, while the
+  first `Give` it would shorten costs 11 to 21 ms on the server. **Recommendation for section 10 question 3: do not
+  set it** (the change record leaves it unset; no change).
+
+**Levers that joined `deck` after measurement: none.** The `deck` values stay those of the change record sections
+6.2 and 6.3.
+
 ## Infection cover-search opt-out (2026-11-10)
 
 The generic `PW_CanSearchBotCover` veto changes search admission only; Infection returns false only for

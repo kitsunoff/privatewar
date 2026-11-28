@@ -1,0 +1,152 @@
+---@meta
+-- Types of the MW Base integration addon (T-3.8; changes/planned/mwbase-integration.md; notes/29). Code: the separate
+-- addon addons/privatewar-mwbase/ (module mwbase, adapter mwbase). Also declares the small part of MW Base's public
+-- surface (the mg_base weapon base) the integration uses, so the type checker knows it. MW Base itself is not part
+-- of this project.
+
+---One registered MW Base attachment (MW_ATTS[class]) or an attachment in use on a weapon.
+---@class MwAttachment
+---@field ClassName string?
+---@field Name string?
+---@field Category string?
+---@field CosmeticChange boolean?
+---@field Icon any IMaterial on the client
+---@field Index integer? the index in its slot, on an attachment in use (1 is the slot default)
+---@field Stats fun(self: MwAttachment, weapon: table<string, any>)?
+
+---MW Base's attachment registry by attachment class name (MW Base's own global).
+---@type table<string, MwAttachment>?
+MW_ATTS = nil
+
+---An MW Base weapon instance (mg_base): the fields and methods the integration uses.
+---@class PW.MwBaseWeapon : Weapon
+---@field Customization table<integer, string[]> slot to attachment classes; index 1 is the slot default
+---@field Animations table<string, table<string, any>>
+---@field Bullet table<string, any>
+---@field Secondary table<string, any>
+---@field Primary table<string, any>
+---@field Recoil table<string, any>
+---@field Cone table<string, any>
+---@field Firemodes table<integer, table<string, any>>?
+---@field Projectile table<string, any>?
+---@field UseLauncherLogic boolean?
+---@field LastReverbState boolean?
+---@field pwMwStatModsPending boolean? internal: RefreshStatMods waits for the reload to end
+---@field pwMwCuts table<string, boolean>? internal: the per-weapon deck cuts of the last build
+---@field HasFlag fun(self: PW.MwBaseWeapon, flag: string): boolean
+---@field TrySetTask fun(self: PW.MwBaseWeapon, name: string)
+---@field ApplyFiremode fun(self: PW.MwBaseWeapon, index: integer)
+---@field GetFiremode fun(self: PW.MwBaseWeapon): integer
+---@field BuildCustomizedGun fun(self: PW.MwBaseWeapon)
+---@field GetAttachmentInUseForSlot fun(self: PW.MwBaseWeapon, slot: integer): MwAttachment?
+---@field GetAnimation fun(self: PW.MwBaseWeapon, name: string): table<string, any>?
+---@field GetAnimLength fun(self: PW.MwBaseWeapon, name: string, length: number?): number
+---@field GetViewModel fun(self: PW.MwBaseWeapon): Entity
+---@field CreateAndResumeReverbJob fun(self: PW.MwBaseWeapon)
+---@field FireTracer fun(self: PW.MwBaseWeapon, pos: Vector)
+---@field HandleEjection (fun(self: PW.MwBaseWeapon, name: string): boolean?)?
+
+---The facts of one weapon that decide which per-weapon deck cuts apply to it (PW.MwBase._PerfCuts).
+---@class PW.MwPerfFacts
+---@field realm "server"|"client"
+---@field localCarried boolean the local player carries the weapon (client)
+---@field botOwned boolean a bot owns the weapon
+
+---Values computed from MW Base's static tables, valid while the revision (lib.Revision) holds.
+---@class PW.MwBaseMemo
+---@field revision string?
+---@field values table<string, any>
+
+---Internal: session state of this realm (kept across a reload; same shape as PW._Arc9).
+---@class PW.MwBaseStore
+---@field lock PW.ConVarSwap the server lock ConVars
+---@field hud PW.ConVarSwap the client HUD ConVars
+---@field perf PW.ConVarSwap the perf profile's ConVars of this realm
+---@field memo PW.MwBaseMemo
+
+---Pure helpers, data and glue of the MW Base integration (module mwbase).
+---@class PW.MwBaseLib
+---Lower-case SubCategory to PW category; a SubCategory without an entry has none.
+---@field Categories table<string, string>
+---Server ConVars of the customization lock (session set).
+---@field LockConVars table<string, string>
+---Client ConVars that hide MW Base's firemode HUD and control tips (session set; the crosshair stays).
+---@field ClientHudConVars table<string, string>
+---Stat-mod key to the lower-case animation names (or prefixes, key reload_time) whose Fps it scales.
+---@field StatAnims table<string, string[]>
+---The profiles of the setting mwbase.perf in display order.
+---@field PerfProfiles string[]
+---The deck profile's ConVar values per realm (04-weapons.md d.7).
+---@field PerfConVars table<"server"|"client", table<string, string>>
+---Per profile, which per-weapon cuts are on (sh_perf.lua; read at every build, a dev toggle may change it).
+---@field PerfWeaponCuts table<string, table<string, boolean>>
+---Per cut, the realm it runs in: "both", "server" or "client".
+---@field PerfCutRealms table<string, "both"|"server"|"client">
+---The perf profile control of this realm, set by the realm's glue.
+---@field Perf PW.PerfControl?
+---Pure: the DATA path of the backup file of realm (one file per realm: a listen host shares data/).
+---@field PerfBackupPath fun(realm: "server"|"client"): string
+---The PW.WeaponConVars.InstallPerf options of realm over io (setting mwbase.perf, the realm's values and backup).
+---@field PerfOptions fun(realm: "server"|"client", io: PW.ConVarIO): PW.PerfInstallOpts
+---Pure: the per-weapon cut ids (sorted) of profile for a weapon with facts.
+---@field _PerfCuts fun(profile: string, facts: PW.MwPerfFacts): string[]
+---Sets the instance fields and methods of cuts on wep and undoes the cuts of its last build that are not in cuts
+---and that the build left behind.
+---@field ApplyCuts fun(wep: PW.MwBaseWeapon, cuts: string[])
+---Pure: the memo value of key for revision; computes it once and forgets every value when the revision changes.
+---@field _Memo fun(memo: PW.MwBaseMemo, revision: string, key: string, compute: fun(): any): any
+---Pure: a PW.WeaponInfo from a SWEP table of an MW Base weapon.
+---@field _InfoFrom fun(swep: table<string, any>): PW.WeaponInfo
+---Pure: the length in seconds of an animation (case-insensitive name, Base animation merged), nil when unknown.
+---@field _AnimLength fun(animations: table<string, any>?, name: string): number?
+---Pure: PW.Stats from an MW Base weapon table.
+---@field _StatsFrom fun(t: table<string, any>): PW.Stats
+---Pure (T-11.7): option stats of a changed copy of a class table against the class table; nil when nothing
+---numeric changes.
+---@field _OptionStats fun(base: table<string, any>, changed: table<string, any>): PW.OptionStats?
+---Pure: the fire kind from the weapon's flags ({ lowered }) and its Primary table.
+---@field _FireKind fun(flags: { lowered: boolean }, primary: table<string, any>?): "auto"|"semi"|"burst"|"safe"
+---Pure: PW.InputRules of an MW Base weapon table.
+---@field _BotRules fun(swep: table<string, any>): PW.InputRules
+---Pure: the offered slots of a Customization table (integer slots ascending, slot conversions skipped).
+---@field _SlotsFrom fun(customization: table<any, any>?, atts: table<string, MwAttachment>): PW.Slot[]
+---Pure: the options of a slot (indices 2..n with a registry entry); icons only when withIcons.
+---@field _OptionsFrom fun(customization: table<any, any>?, slotId: PW.SlotId, atts: table<string, MwAttachment>,
+---withIcons: boolean): PW.Option[]
+---Pure: whether option in slotId is cosmetic: nil without a Customization table.
+---@field _IsCosmetic fun(customization: table<any, any>?, atts: table<string, MwAttachment>, slotId: PW.SlotId,
+---option: PW.OptionId): boolean?
+---Pure: the static check of a build: clean part and reason per rejected slot (unknown_slot, unknown_option,
+---wrong_slot).
+---@field _Validate fun(customization: table<any, any>?, atts: table<string, MwAttachment>, build: PW.Build): PW.Build,
+---table<PW.SlotId, string>
+---Pure: the count and CRC of the sorted attachment class names.
+---@field _OptionSetKey fun(atts: table<string, any>): string
+---Pure: scales the animation rates, recoil and spread of an MW Base weapon table by the stat-mod multipliers.
+---@field _ScaleStats fun(t: table<string, any>, mults: table<string, number>)
+---Pure: the slot number of a slot id, nil when it is not an offered slot of customization.
+---@field _SlotOf fun(customization: table<any, any>?, slotId: any): integer?
+---MW Base's attachment registry (MW_ATTS), {} while MW Base is missing.
+---@field Registry fun(): table<string, MwAttachment>
+---What the memo depends on: the identity and size of MW_ATTS and the number of registered weapons.
+---@field Revision fun(): string
+---The merged SWEP table of a class (weapons.Get), read once per revision; nil for an unknown class. Callers must not
+---change it.
+---@field Stored fun(class: string): table<string, any>?
+---The Customization table of a stored class (weapons.GetStored), nil when it has none.
+---@field Customization fun(class: string): table<any, any>?
+---Glue (both realms): installs the realm's perf profile (PW.WeaponConVars.InstallPerf) and chains the stat-mod
+---retry into the module's Think; returns the realm's control.
+---@field InstallRealm fun(target: table, realm: "server"|"client", io: PW.ConVarIO): PW.PerfControl
+---Shared: marks wep for a stat-mod rebuild once its reload ends (the module's Think retries).
+---@field DeferRefresh fun(wep: PW.MwBaseWeapon)
+---Shared: rebuilds the weapons whose stat-mod refresh waited for a reload that has ended.
+---@field RetryPending fun()
+---Server: applies or lifts the lock ConVars. Idempotent.
+---@field SetLocked fun(locked: boolean)
+---Client: sets or restores the client HUD ConVars. Idempotent.
+---@field SetHudHidden fun(hidden: boolean)
+
+---@class PW
+---@field MwBase PW.MwBaseLib
+---@field _MwBase PW.MwBaseStore internal
