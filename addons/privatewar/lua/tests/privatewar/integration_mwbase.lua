@@ -191,8 +191,27 @@ end
 ---@field refused PW.SlotId the slot whose option MW Base reverts
 ---@field wanted PW.OptionId
 
----A pair the installed pack blocks through MW Base's blocker rule (ExcludedByAttachments or ExcludedByCategories of
----the refused option), in two different slots of one class; found at run time.
+---@param list any
+---@param value any
+---@return boolean
+local function listHas(list, value)
+    return istable(list) and value ~= nil and table.HasValue(list --[[@as table]], value)
+end
+
+---Whether attachment a, in use, makes MW Base refuse attachment b (its GetBlockerAttachment rules: a's
+---ExcludedAttachments or ExcludedCategories, or b's ExcludedByAttachments or ExcludedByCategories).
+---@param a table<string, any>
+---@param b table<string, any>
+---@param aId string
+---@param bId string
+---@return boolean
+local function blocks(a, b, aId, bId)
+    return listHas(a.ExcludedAttachments, bId) or listHas(a.ExcludedCategories, b.Category)
+        or listHas(b.ExcludedByAttachments, aId) or listHas(b.ExcludedByCategories, a.Category)
+end
+
+---A pair the installed pack blocks one way only through MW Base's blocker rules, the blocking option in the lower
+---slot (applied first), in two different slots of one class; found at run time.
 ---@param class string
 ---@return PWTestMwConflict?
 local function blockerIn(class)
@@ -202,12 +221,12 @@ local function blockerIn(class)
     for _, slot in ipairs(call("GetSlots", class, nil) --[[@as PW.Slot[] ]]) do
         for _, id in ipairs(ids(call("GetOptions", class, slot.id) --[[@as PW.Option[] ]])) do slotOf[id] = slot.id end
     end
-    for b, sb in pairs(slotOf) do
-        local att = atts[b] --[[@as table<string, any>]]
-        local byAtt = istable(att.ExcludedByAttachments) and att.ExcludedByAttachments or {}
-        local byCat = istable(att.ExcludedByCategories) and att.ExcludedByCategories or {}
-        for a, sa in pairs(slotOf) do
-            if sa ~= sb and (table.HasValue(byAtt, a) or table.HasValue(byCat, atts[a].Category)) then
+    for a, sa in pairs(slotOf) do
+        local attA = atts[a] --[[@as table<string, any>]]
+        for b, sb in pairs(slotOf) do
+            local attB = atts[b] --[[@as table<string, any>]]
+            if must(tonumber(sa)) < must(tonumber(sb)) and blocks(attA, attB, a, b)
+                and not blocks(attB, attA, b, a) then
                 return { class = class, build = { [sa] = a, [sb] = b }, first = sa, refused = sb, wanted = b }
             end
         end
