@@ -25,7 +25,8 @@ end
 ---@return PW.BotContact?
 local function heard(ctx)
     local lib = tactics()
-    if lib == nil or lib.Visible(ctx) ~= nil then return nil end
+    -- 07-bots.md d.17: the S&D bomb carrier never joins a heard fight.
+    if lib == nil or lib.Visible(ctx) ~= nil or lib.CarrierOf(ctx) ~= nil then return nil end
     local c = lib.Lost(ctx, lib.Config.fightSoundAge, fightSound)
     if c == nil or lib.FactsOf(ctx).pos:Distance(c.pos) > lib.Config.fightSoundRange then return nil end
     return c

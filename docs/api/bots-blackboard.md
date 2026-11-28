@@ -393,6 +393,24 @@ plus `cfg.walkMargin` (900) units.
 
 `Travel` does not start a sprint inside a zone and records `tactics.travelSprint` and `tactics.walkZones` when it does.
 
+### Carrier focus (`bots_tactics`, `sh_carrier.lua`)
+
+`07 d.17` (approved 2026-11-28): the Search and Destroy bomb carrier stays on task. The carrier is a bot for which
+`CarrierOf` returns a site; no blackboard field is added, the rule reads the objective facts the bot already has
+(`PW.BotObjectives.Facts(ctx)`: `mode`, `objectives`) and its user id.
+
+| Function | Meaning |
+| --- | --- |
+| `PW.BotTactics.CarrierSite(isSnd, objectives, botId) -> Vector?` | Pure: `pos` of a `plant` objective whose `eligible[botId]` is true, only when `isSnd`; else `nil` |
+| `PW.BotTactics.RouteLocal(botPos, point, site) -> boolean` | Pure: `point` within `cfg.carrierCoverRadius` (350) of the bot and `dist(bot, point) + dist(point, site) - dist(bot, site)` at most `cfg.carrierCoverDetour` (300) |
+| `PW.BotTactics.CarrierCover(cover, botPos, site) -> boolean` | Pure: `RouteLocal` holds for `cover.pos` and `cover.peek` |
+| `PW.BotTactics.CarrierOf(ctx) -> Vector?` | The carrier's site for the ctx's bot (`IsSnd(facts.mode)`, `facts.objectives`, `ctx.bot:UserID()`) |
+
+Consumers: `search` and `third_party` rank `false` for the carrier. `PW.BotTactics.CoverFor` returns `nil` for the
+carrier when `CarrierCover` fails (this covers `take_cover`, the `fight` hand-over and `reload_cover`). A carrier
+`take_cover` run ends after `cfg.carrierCoverTime` (5 s) or `cfg.carrierCoverCycles` (1) hide and peek cycles;
+`reload_cover` does not flank back after the carrier's reload. Tests: `bots_snd_carrier_focus.lua`.
+
 ## Aim API
 
 Module `bots_aim` (T-5.8): a spring-damper over the view angles, a focus error that shrinks while the aim is steady, target
@@ -598,12 +616,12 @@ The bucket is the rank a behaviour returns; `take_cover` and `reload_cover` retu
 | Id | Bucket | Weight | `Interval` / `MinRun` / `Cooldown`, s | Runs when |
 | --- | --- | --- | --- | --- |
 | `retaliate` | survival | 1.2 | 0.1 / 0.3 / 0.5 | damaged by an attacker it does not see (damage within 1.5 s); makes the attacker the aim target; ends when seen or after 2.5 s |
-| `take_cover` | survival, combat | survival 0.6 + 0.4 x (1 - health share), +0.1 outnumbered; combat 0.3 + `cover_chance`, at least 1 while running | 0.25 / 1.5 / 3 | `PW.BotTactics.CoverWanted` (T-11.6): a threat is known and a fresh cover with a peek point exists (a running take_cover keeps its own). Survival: health below 0.5, or damage within 2.5 s or two or more enemies in sight while the threat is at least 250 units away. Combat: the bot sees the enemy (or already takes cover), the enemy is farther than 500 units and `cover_chance` > 0; fight also hands over to it (ChangeTo) by `cover_chance` after 1.5 s of fighting. Runs to the cover (a sprint, aim released, when under pressure and farther than 150), then hide (crouched) and peek (stand up, or step out with a Quick Slide), at most 3 cycles |
-| `reload_cover` | survival, roam | survival 0.9 (empty magazine) or 0.7; 0.5 while flanking back; roam 0.5 | 0.2 / 0.5 / 1 | survival: a threat is known (8 s) and the magazine is at or below 25 %; goes to cover when one exists and the threat is farther than 400, reloads crouched, then flanks toward the threat. Roam: no threat and the magazine at or below 50 % (a calm reload in place) |
+| `take_cover` | survival, combat | survival 0.6 + 0.4 x (1 - health share), +0.1 outnumbered; combat 0.3 + `cover_chance`, at least 1 while running | 0.25 / 1.5 / 3 | `PW.BotTactics.CoverWanted` (T-11.6): a threat is known and a fresh cover with a peek point exists (a running take_cover keeps its own). Survival: health below 0.5, or damage within 2.5 s or two or more enemies in sight while the threat is at least 250 units away. Combat: the bot sees the enemy (or already takes cover), the enemy is farther than 500 units and `cover_chance` > 0; fight also hands over to it (ChangeTo) by `cover_chance` after 1.5 s of fighting. Runs to the cover (a sprint, aim released, when under pressure and farther than 150), then hide (crouched) and peek (stand up, or step out with a Quick Slide), at most 3 cycles; the S&D bomb carrier only uses route-local cover, at most 5 s and 1 cycle (`07 d.17`) |
+| `reload_cover` | survival, roam | survival 0.9 (empty magazine) or 0.7; 0.5 while flanking back; roam 0.5 | 0.2 / 0.5 / 1 | survival: a threat is known (8 s) and the magazine is at or below 25 %; goes to cover when one exists and the threat is farther than 400, reloads crouched, then flanks toward the threat (the S&D bomb carrier does not flank back, `07 d.17`). Roam: no threat and the magazine at or below 50 % (a calm reload in place) |
 | `fight` | combat | 1 | 0.25 / 0.5 / none | an enemy is visible; strafe (a direct sideways `drive`, the other side when the navmesh ends) or crouch by the profile in legs of 0.35 to 1.45 s (shorter for a higher `mobility`), approaches when farther than `engage_range` (a sprint by `mobility`), steps aside when blocked for 0.4 s; a fresh hit while strafing may be dodged with a Quick Slide; without a melee weapon a target within 110 units gets the adapter's `BotAction(ply, wep, "melee")` every 0.8 s (T-11.6) |
 | `melee` | combat | 1.6 | 0.2 / 0.4 / 0.5 | T-11.6: a visible enemy within 110 units (about 2 m), or within 350 while the gun is dry (empty magazine, no reserve), and the bot carries a melee weapon (catalogue `Kind` `"melee"`, else a melee hold type): selects it (`intent.weapon`), runs straight at the target (`drive`; a Quick Slide from 150 to 450 units) and lets the aim swing; ends when the target is lost or farther than 220 units with a gun that can shoot, then selects the previous weapon again. `reload_cover` yields to it |
-| `search` | combat | 0.3 to 0.7 (falls with the age of the contact) | 0.5 / 1 / 2 | an enemy was seen and lost (not a fight sound) within 12 s; walks the 5 search points of perception, 0.6 s pause at each, gives up after 20 s |
-| `third_party` | combat | 0.5 + 0.3 x `aggression` | 0.5 / 1 / 3 | gunfire or an explosion of an enemy was heard within 6 s and 3000 units and no enemy is visible; waits `third_party_delay`, flanks, then closes in; gives up after 15 s |
+| `search` | combat | 0.3 to 0.7 (falls with the age of the contact) | 0.5 / 1 / 2 | an enemy was seen and lost (not a fight sound) within 12 s; walks the 5 search points of perception, 0.6 s pause at each, gives up after 20 s; never for the S&D bomb carrier (`07 d.17`, "Carrier focus") |
+| `third_party` | combat | 0.5 + 0.3 x `aggression` | 0.5 / 1 / 3 | gunfire or an explosion of an enemy was heard within 6 s and 3000 units and no enemy is visible; waits `third_party_delay`, flanks, then closes in; gives up after 15 s; never for the S&D bomb carrier (`07 d.17`) |
 | `throw_equipment` | combat | 1 | 0.5 / 0.5 / 12 | an enemy seen within 4 s is lost, 300 to 1800 units away, and the bot has lethal equipment (`PW.Equipment.Count`); looks at the remembered position (the aim never fires at a remembered contact), waits 0.6 s for the turn (gives up waiting after 2 s when the aim error stays above 8 degrees), then uses the lethal slot through `PW.Equipment.Use`. Works since T-4.5 (the equipment module, `equipment.md`); without the module the bot has no lethal and the behaviour never runs |
 | `use_stim` | survival | 1 | 0.5 / 0.3 / 6 | With `stim_heal` in the tactical slot, uses remaining, health at or below 50%, and no visible enemy, call `PW.Equipment.Use` on the tactical slot. Missing equipment gives zero uses and no item. Speed and armor stims are not selected |
 | `objective` | objective | order: (0.55 + 0.45 x objective weight) x (0.5 + 0.5 x `teamwork`); local pick: 0.3 + 0.6 x score | 0.5 / 2 / none | there is an objective (the order, else `PW.BotObjectives.Resolve` over the derived objectives, see "Mode objectives"); `capture` and `hold` drift inside the zone, `defend` guards around it, `collect` and `deny` walk onto the tag |

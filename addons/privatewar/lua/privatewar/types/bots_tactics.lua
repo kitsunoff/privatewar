@@ -204,6 +204,16 @@
 ---@field NearZone fun(pos: Vector, zones: PW.BotWalkZone[]?, margin: number): boolean
 ---Whether a mode id is Search and Destroy or derives from it.
 ---@field IsSnd fun(modeId: string?): boolean
+---Pure (07-bots.md d.17): the plant site of the S&D bomb carrier: the position of a "plant" objective whose
+---eligible set holds botId, only when isSnd; nil for every other bot, mode or objective.
+---@field CarrierSite fun(isSnd: boolean, objectives: PW.BotObjective[]?, botId: integer): Vector?
+---Pure (07-bots.md d.17): whether a point is near the carrier (Config.carrierCoverRadius) and reaching the site
+---through it costs at most Config.carrierCoverDetour extra straight-line units.
+---@field RouteLocal fun(botPos: Vector, point: Vector, site: Vector): boolean
+---Pure (07-bots.md d.17): whether a cover and its peek point are both route-local for the carrier.
+---@field CarrierCover fun(cover: PW.BotCover, botPos: Vector, site: Vector): boolean
+---07-bots.md d.17: the carrier's plant site for the ctx's bot (objective facts and the bot's user id), else nil.
+---@field CarrierOf fun(ctx: PW.BotBrainCtx): Vector?
 ---Pure: drops a travel sprint (intent.sprint) once the bot is near a walk zone; true when it did.
 ---@field WalkGuard fun(intent: PW.BotIntent, f: PW.BotCombatFacts): boolean
 ---T-11.6: a direct move relative to the view (intent.drive); 0, 0 clears it.
