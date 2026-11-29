@@ -23,6 +23,10 @@ human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
 - [Bot-only simplified weapons ("potato weapons")](planned/potato-bot-weapons.md): undecided idea
+- [Starter classes per installed weapon base](planned/starter-loadouts-per-base.md): deterministic, labelled per
+  base ("ARC9 Run and Gun"); open questions on unlocks, visibility and bots
+- [In-game hint when no weapon base is installed](planned/no-weapon-base-hint.md): open questions on placement and
+  the button action
 
 ## In progress
 
