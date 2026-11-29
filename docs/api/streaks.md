@@ -63,7 +63,12 @@ Server:
 | `Use(ply, id) -> boolean` | Validates preparation and construction before consuming one inventory entry. `false` preserves inventory, including failed partial construction. Requires LIVE, a living player and a held id; used by the key message and bots |
 | `Ready(bot) -> string?` | The first inventory id whose `BotShouldUse` agrees (or that has none); `nil` when none |
 | `Give(ply, id) -> boolean` | Adds a streak to the inventory (tests, modes); `false` for an unknown id |
-| `StreakDamage(fn, ...)` | Runs `fn(...)` with a depth counter: score events inside it are streak kills and do not count unless `streaks.chain` is set. Errors are printed, not thrown |
+| `StreakDamage(fn, ...)`, `StreakDamage(streakId, fn, ...)` | Runs `fn(...)` with a depth counter: score events inside it are streak kills and do not count unless `streaks.chain` is set. The second form also names the streak for `DamageStreakId`. Errors are printed, not thrown |
+| `IsDamage() -> boolean` | Whether the call runs inside `StreakDamage` |
+| `DamageStreakId() -> string?` | The streak id given to the innermost named `StreakDamage`, `nil` outside it |
+| `EndEffects(ply)` | Ends only the owner's active instances and effects; keeps unused inventory ([role policy](role-policy.md)) |
+| `Revoke(ply)` | `EndEffects`, then clears the owner's progress, inventory and set |
+| `SnapshotDeath(ply) -> boolean` | Samples whether the counter persists through this death before any owner cleanup runs (see `perks.md`, "Approved expansion contract") |
 | `Jam(owner, duration)` | A Counter-UAV: hides the owner's side from hostile reveals and sends the jam notice to hostile players |
 | `Enemies(owner) -> Player[]` | The living enemies of the owner (`PW.IsEnemy`) |
 | `Viewer(owner) -> integer\|Player` | The reveal viewer of the owner: the team index when the team is active, else the owner |
@@ -73,7 +78,12 @@ Server:
 | `Set(ply) -> PW.StreakSetEntry[]` | The streak set `{ id, cost }`, sorted by cost |
 
 The inventory keeps at most `MaxInventory` (15) streaks; the oldest is dropped. It resets when LIVE starts (from
-PREMATCH), at the end of the match and on disconnect; death keeps it.
+PREMATCH), at the end of the match and on disconnect; death keeps it. `PW_RoundPreparing` ends the active instances
+and effects, `PW_PlayerTeamChanged` resets the effects; unused inventory stays. `PW_CanUseLoadoutKind(ply,
+"streaks")` answering exactly `false` blocks earning, `Give`, `Use` and `Ready`.
+
+Server notifications (`PW.Notify`): `PW_StreakEarned(ply, id)` once per streak the counter earns, and
+`PW_StreakActivated(ply, id)` after a successful `Use`.
 
 Client: `Progress(ply)`, `Inventory(ply)` and `Set(ply)` read the NW2 values below; `Blips()` the live radar blips
 (`{ index, pos, ends }`), `Jammed() -> boolean`, `Selected` the selected inventory index (1-based, reset when LIVE ends).
@@ -113,6 +123,9 @@ This is an additive API 1 extension, not a new position wire or a change to aim/
 - Kind 0, blips: `UInt(9)` duration in tenths of a second, `UInt(7)` count, then per blip `UInt(8)` entity index and
   three `Int(15)` coordinates (x, y, z) in units of 2 world units (rounded, clamped).
 - Kind 1, jam: `UInt(9)` duration in tenths of a second.
+
+`pw_reveal_reset` (server to client, no payload): clears the derived client radar after a source revocation; the
+surviving sources are replayed (see `role-policy.md`).
 
 ## NW2 values of the player
 
