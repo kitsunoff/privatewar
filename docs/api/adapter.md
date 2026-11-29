@@ -4,8 +4,8 @@ Status: frozen on 2026-11-07, changes only through the orchestrator.
 
 Extended on 2026-11-07 after T-3.1 to T-3.5: the items of "Open in design" that the lane agents decided in code
 (items 1, 2, 3, 5, 6, 7 and 8) are now in the main text. Read current implementations alongside this contract;
-decided design takes precedence and actual conflicts must be reported. ARC9 (T-3.6) is implemented in
-`addons/privatewar-arc9/`; TFA/MW Base (T-3.7/T-3.8) remain future integrations, not supported by assertion.
+decided design takes precedence and actual conflicts must be reported. ARC9 (T-3.6), TFA (T-3.7) and MW Base (T-3.8)
+are implemented in `addons/privatewar-arc9/`, `addons/privatewar-tfa/` and `addons/privatewar-mwbase/`.
 Values marked "lane agent" record implementation details; they are not authorization to change gameplay.
 
 Contract for the `weapons` lane (T-3.1 to T-3.8). It sits on top of `core.md` (kind `weapons`, weapon registration
@@ -24,6 +24,7 @@ differences are listed in "Differences from `notes/08` §5". What the design lea
 | Fallback adapter `sweps` | weapons (T-3.2) | `lua/privatewar/weapon_adapters/sweps.lua` |
 | Modules `weapons_core` (adapter lookup), `weapons_catalog`, `weapons_ammo`, `weapons_statmods` | weapons | `lua/privatewar/modules/weapons_*` |
 | Integrations (ARC9, TFA, MW Base) | weapons | separate addons `privatewar-arc9`, `privatewar-tfa`, `privatewar-mwbase` |
+| Adapter `pw_infection_fists` (Priority 50: claims only `weapon_fists`, lists nothing, `releaseBetweenShots` input) | Infection addon | `addons/privatewar-infection/lua/privatewar/weapon_adapters/pw_infection_fists.lua` |
 
 The core knows nothing about any weapon base. It provides the registration phase, the `soft` rule, `PW_PreRegister`
 and per-entry ConVars (`04 d.4`; `core.md`).
@@ -47,10 +48,11 @@ function ADAPTER:Claims(class) ... end
 - No `apiVersion` field and no `id` field: an adapter guards itself with `PW.API` (`04 d.1`;
   `01-extensibility.md` d.14); the id is the file name.
 - The namespace and compatibility guard are `PW` and `PW.API`; historical research using `COD.*` is not an API.
-- Adapters are not auto-subscribed: their methods are not `PW_*` hooks. `KIND.Subscribe` stays omitted (`"never"`).
+- Adapters are not auto-subscribed: their methods are not `PW_*` hooks. `KIND.Subscribe = "never"`.
 - Enable ConVar `pw_adapter_<id>_enabled` follows from `Global = "ADAPTER"` (`01-extensibility.md` d.11).
-- The core skips adapters whose `IsAvailable()` returns `false` and logs a single clear line per adapter at startup.
-  Failures are not silent (`04` "Registration").
+- The core skips adapters whose `IsAvailable()` returns `false`. `04` "Registration" asks for a single clear log line
+  per adapter at startup; the code skips them without that line today (`weapons_core/shared.lua`,
+  `weapons_catalog/shared.lua`).
 - Disabled adapters (ConVar or error) are not candidates: lookup should use `PW.WeaponAdapters.GetEnabledList()`
   (`core.md` "Registry": for anything picked in a match).
 - Every adapter method is called through `PW.Call` (`00-core.md` d.6; `core.md` "Entity calls"): `pcall`, and an
@@ -133,7 +135,6 @@ option ids are opaque strings: ARC9 slots are nested addresses, MW slots are int
 (`notes/08` §5, item 2). A build is `{ [slotId] = optionId }`.
 
 ```lua
----@alias PW.Realm "shared"|"server"|"client"
 ---@alias PW.WeaponKind "gun"|"melee"|"throwable"|"launcher"|"other"
 ---@alias PW.SlotId string          -- opaque; ARC9 "3" or "3.1", MW "2", TFA "1"
 ---@alias PW.OptionId string        -- attachment id; MW: class name (resolved to an index server-side)
@@ -219,7 +220,7 @@ Required methods: `IsAvailable`, `Claims`, `ListWeapons`. Everything else is opt
 | Method | Realm | Returns |
 | --- | --- | --- |
 | `ADAPTER:IsAvailable()` | shared | `boolean`: the base is installed |
-| `ADAPTER:Claims(class)` | shared | `boolean`: this adapter handles the SWEP class |
+| `ADAPTER:Claims(class, swep)` | shared | `boolean`: this adapter handles the SWEP class (`swep` is its stored table) |
 | `ADAPTER:ListWeapons()` | shared | `PW.WeaponInfo[]` |
 
 `ListWeapons` is called by the `weapons_catalog` module in `PW_RegisterWeapons` (see "Weapon catalogue"); an
@@ -326,7 +327,8 @@ through `CUserCmd`). The writer follows these core rules for all bases (`notes/0
 
 Per-base values (`notes/08` §6.2 to §6.4, research): ARC9 `forbidWithReload = IN_USE|IN_WALK`,
 `noSprintWhileFiring = true`; MW `reloadTap = false`, `reselectEveryTick = true`, `noSprintWhileFiring = true`;
-TFA `reloadTap = true`, `reloadTapMax = 0.3`, `forbidWithAttack = IN_USE`, `forbidWithReload = IN_USE`. The values of
+TFA `reloadTap` = not `sv_tfa_reloads_legacy`, `reloadTapMax = 0.3`, `forbidWithAttack = IN_USE`,
+`forbidWithReload = IN_USE`, `sprintToFire = 0.31`, `reselectEveryTick = true`. The values of
 the default (a base that implements nothing): see "Defaults".
 
 ### Bot actions (`BotAction`)
@@ -345,6 +347,9 @@ the default (a base that implements nothing): see "Defaults".
   or holster, sprinting or the barrel against a wall (unless `BashWhileSprint`), and no player, NPC or nextbot along
   the aim within the longer of `BashRange` and `BashLungeRange`, so a bot never whiffs into the cooldown. Unlike the
   key path, the gun's fire cadence (the next primary fire time) does not refuse it: a bot shoots until the bash.
+- MW Base: `"firemode"` (sets the firemode), `"safety_off"` (raises a lowered weapon; `true` when it is no longer
+  lowered) and `"melee"` (the base's melee task, only with a target in reach). TFA: `"firemode"` only, when the
+  weapon has more than two fire modes and is idle. Any other action answers `false`.
 - ARC9 reach and damage: `BashRange` 64 units from the eye (the base default; the MW2019 pack keeps 64, with
   `BashLungeRange` 0, `BashDamage` 55, `PreBashTime` and `PostBashTime` 0.2), against the bots' melee threshold of
   110 units between the feet (`bots-blackboard.md`, "Combat movement"): between about 80 and 110 units the adapter answers
@@ -354,7 +359,7 @@ the default (a base that implements nothing): see "Defaults".
 
 | Method | Realm | Default | Contract |
 | --- | --- | --- | --- |
-| `ADAPTER:IsHeadshot(dmginfo)` | server | `nil` (the core decides) | `boolean?`; called after the core's hitgroup check |
+| `ADAPTER:IsHeadshot(dmginfo)` | server | `nil` (the core decides) | `boolean?`; MW Base answers `true` for its head-hit damage marker. No core caller reads it today |
 | `ADAPTER:GetDisplayName(wep)` | shared | `language.GetPhrase(wep.PrintName)` | `string` |
 
 Headshots and hitgroups are owned by the core (`notes/08` §5, item 7; §6.1 rule 5). Damage scaling is applied once in
@@ -376,6 +381,7 @@ T-3.1; `PW.Adapters.Call`). Each is safe for a plain weapon: one without `Primar
 | `Apply(wep, build)` | `{}` (no gunsmith: nothing sticks) |
 | `SetCustomizationLocked(locked)` | No-op; one log line per adapter id (`weapon adapter "<id>" has no SetCustomizationLocked; its customization stays as it is`) |
 | `SuppressDefaultAmmo(wep)` | No-op |
+| `IsSelectionCosmetic(class, slot, option)` | `nil` |
 | `GetAmmoType(wep)` | `wep:GetPrimaryAmmoType()` |
 | `IsReloading(wep)` | `false` |
 | `IsAiming(wep)` | `owner:KeyDown(IN_ATTACK2)`; `false` without a valid owner |
@@ -454,7 +460,8 @@ Types: `lua/privatewar/types/weapons_statmods.lua`.
   - otherwise the loop calls `InstallStatMods(wep)` (only the first time for that weapon instance) and then
     `RefreshStatMods(wep)`, once per revision per weapon;
   - a weapon whose owner changed is refreshed again, with the new owner's values; weapons picked up later are
-    covered, because the loop reads the player's weapon list every tick once the player has been swept.
+    covered: on the client the loop reads the local player's weapon list every tick once swept; on the server it
+    reads a player's weapons only after the revision changed or the engine's `WeaponEquip` reported a new weapon.
 - Both adapter calls go through `PW.Adapters.CallFor` (the defaults are no-ops), so a weapon of a player with no
   modifiers is never touched.
 
@@ -549,7 +556,7 @@ fields `Category`, `Name` and `Unlock` are in `core.md`.
 | --- | --- | --- | --- |
 | `Category` | string? | `"ar"`, `"smg"`, ... | `04 d.3`; `core.md` |
 | `Name` | string? | Display name | `04 d.3`; `core.md` |
-| `Unlock` | integer? | Player level that unlocks the weapon; empty: `06-progression.md` decides the default | `04 d.3`; `06-progression.md` d.1, d.2 |
+| `Unlock` | `PW.UnlockField`? | Unlock rule (`progression.md`); a number is the player level; empty: `06-progression.md` decides the default | `04 d.3`; `06-progression.md` d.1, d.2 |
 | `Attachments` | `table<PW.OptionId, table>`? | Optional curation, keyed by option id | `06-progression.md` d.2 |
 | `Camos` | `table<string, table>`? | Cosmetic options by id | `06-progression.md` d.2 |
 | `Cost` | number? | Pick X cost; default 1 | `05-loadout.md` d.2 (an author may set another value, for example a sniper rifle 2) |
@@ -561,11 +568,11 @@ Entries of `Attachments` (per option id):
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `Unlock` | integer | Weapon level that unlocks the option |
+| `Unlock` | `PW.UnlockField` | Unlock rule; a number is the weapon level that unlocks the option |
 | `Cost` | number | Pick X cost of the option |
 | `Hidden` | boolean | Never offered |
 
-Entries of `Camos` (per camo id): `Unlock` (weapon level) (`06-progression.md` d.2).
+Entries of `Camos` (per camo id): `Unlock` (`PW.UnlockField`; a number is the weapon level) (`06-progression.md` d.2).
 
 ```lua
 function MODULE:PW_RegisterWeapons(reg)
@@ -789,6 +796,7 @@ Nothing here is invented. Each item says what is missing and which task it block
    `"pistol"`, `"lmg"`, `"special"` (`notes/08` §5), not a decision. The closed list, and the mapping from each base's
    own categories. Blocks T-3.3 for category filtering in the loadout; does not block the registry. In code: the HL2
    list of `sweps` uses `pistol`, `smg`, `ar`, `shotgun` and `special`; `GetByCategory` compares the string as given.
-10. **`PW_CanPickup`** (`01-extensibility.md` d.9): arguments, who fires it. Does not block P3.
+10. **`PW_CanPickup`** (`01-extensibility.md` d.9): arguments, who fires it. Does not block P3. Not in the code:
+    nothing fires or answers it.
 11. **In-game risks** of `notes/08` §7 (ARC9 instance tables, TFA client restore, bot viewmodel on TFA, `GetInfoNum`
     on bots) are checkpoint items of CP-3, not design questions.
