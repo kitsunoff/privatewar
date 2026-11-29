@@ -66,4 +66,24 @@ integration; the maintainer updates them manually), `docs/guide/*` and other `do
 
 ## 5. Verification
 
-Evidence is added below as it is produced.
+Branch verification on 2026-11-30 at `bd14a02`:
+
+- `set -o pipefail; nix develop --command make check`: exit 0 (`[lint] ok`, `[types] ok`, `[markdown] ok`,
+  `[rules] ok (686 files)`, `[agent-guides] ok`, gate, package, publish and export self-tests ok; the package
+  self-test stages `privatewar-stims` with its `addon.json`, Lua and licence files and without `lua/tests`).
+- `set -o pipefail; nix develop --command env PW_TEST_TIMEOUT=480 make test` on the Steam Deck: the first attempt
+  ended with exit 124 because the running game had stopped processing commands (console log unchanged for about
+  28 minutes, bridge command not consumed). After `scripts/deck/run.sh --restart` the retry reported
+  `passed=2697 failed=1 skipped=1` (2699 tests in 268 groups).
+  - All 49 stim cases ran and passed, none skipped: pure rules 11 (including the new addon-origin case), item
+    effects 15, equipment input 11, HUD 3, bots 3, Arctic integration 6 (the Arctic session case ran because
+    Arctic's addon is installed on the Deck).
+  - The one skip is the TFA case "Apply with a conflicting build returns what stuck" (no installed TFA pack has
+    a conflicting option), unrelated to this change.
+  - The one failure is "Setting: bots.tickbudget is a server float, default 2" (`bots_scheduler.lua`). It reads
+    the live server setting; the Deck's archived ConVar `pw_bots_tickbudget` is `2.48` (`cfg/server.vdf`), set
+    outside this branch, which touches neither the `bots` module nor that test. It is an environment state, not
+    a regression of this change; it needs the maintainer (reset the ConVar to 2) and was left as is.
+- RED for the new addon-origin case was not observed: the two attempts on the test-only commit `d2e069d` failed
+  on the environment (an SSH connection reset during deploy or polling), and the Deck was then in use by another
+  run. The case is expected to fail on `d2e069d` because the deployed core folder still held the stim files.
