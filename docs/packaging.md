@@ -62,7 +62,16 @@ The self-test builds into a temporary directory, asserts that the exclusions hol
 
 The Private War gamemode Workshop item is <https://steamcommunity.com/sharedfiles/filedetails/?id=3836206472> (ID `3836206472`). Update this item instead of creating another one. Visibility is managed on the Workshop page.
 
-The separate ARC9 integration Workshop item is <https://steamcommunity.com/sharedfiles/filedetails/?id=3836210106> (ID `3836210106`). Use this ID with `--addon privatewar-arc9` when updating the integration.
+Each integration addon has its own Workshop item. Use its ID with the matching `--addon` when updating it:
+
+| Addon | Workshop item |
+| --- | --- |
+| `privatewar-arc9` | <https://steamcommunity.com/sharedfiles/filedetails/?id=3836210106> (ID `3836210106`) |
+| `privatewar-tfa` | <https://steamcommunity.com/sharedfiles/filedetails/?id=3848139576> (ID `3848139576`) |
+| `privatewar-mwbase` | <https://steamcommunity.com/sharedfiles/filedetails/?id=3848143432> (ID `3848143432`) |
+| `privatewar-stims` | <https://steamcommunity.com/sharedfiles/filedetails/?id=3848143540> (ID `3848143540`) |
+
+`gmpublish` under Proton prints nothing, so the ID of a newly created item is not shown. Read it from the Steam client log on the Deck: `grep --text 'Create new workshop item' ~/.local/share/Steam/logs/workshop_log.txt | tail -n 1`. New items start hidden.
 
 Run the following on the development machine, with the Deck configured as in `scripts/deck/common.sh` and Steam signed in on the Deck. The script locks the Deck, stages the current working tree (including uncommitted changes) with the same checks as `make package`, transfers the selected addon to a temporary directory, and uses the Deck's `gmad` and `gmpublish`. It does not deploy into the game's addons directory.
 
