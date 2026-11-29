@@ -55,7 +55,7 @@ XP, unlocks, persistence.
    - Camos are the bases' cosmetic attachment options (`cosmetic` flag). They unlock by weapon level or by an
      entitlement (d.8); the server enforces camo levels like attachment levels. An entitled option is not counted
      toward the weapon-level attachment count.
-   **Revision 2026-11-28 (user decision, record `../changes/in-progress/progression-rebalance.md`): weapons spread over the content-driven core, attachments spread across slots.** This replaces the spread ranges of the 2026-11-07 revision; the power score, the caching, `soft` registration, the host switch and the starter-class rule are unchanged.
+   **Revision 2026-11-28 (user decision, record `../changes/done/progression-rebalance.md`): weapons spread over the content-driven core, attachments spread across slots.** This replaces the spread ranges of the 2026-11-07 revision; the power score, the caching, `soft` registration, the host switch and the starter-class rule are unchanged.
 
    - Weapons: ranked within their category by the power score. Per category, 5 weapons (K = 5) go to the core, chosen evenly across the ranking (the weakest, the strongest, the rest evenly between), and are spread over the core levels (d.4) with a per-level cap; 1-2 weapons per category are open at the start. The other weapons of the category are spread over the tail. A category with 5 or fewer weapons puts all of them in the core. Perks, killstreaks and equipment are always in the core. `Unlock = level` and `PW_UnlockOverride` remain the only exceptions.
    - Attachments: all options of a weapon are ranked together by stat gain and opened round-robin across slots, about one option per weapon level, instead of per slot. One starter option opens at weapon level 1 or 2. Options without numeric stats are spread between the ranked options instead of the slot middle. Unlocks are front-loaded: dense in weapon levels 2 to 10, then smoothly sparser. The order is fixed (no choice or token system).
@@ -89,7 +89,7 @@ XP, unlocks, persistence.
    - Weapon XP comes only from events awarded with `weapon` (usually kills and headshots).
    - MVP events: kill, headshot, assist, point capture, tag confirmed and tag denied (Kill Confirmed), match win; medals: double kill, triple kill, revenge, first blood, 5-kill streak, saviour.
 
-4. **Level curves and pacing** (rewritten 2026-11-28, approved by the maintainer; record `../changes/in-progress/progression-rebalance.md`).
+4. **Level curves and pacing** (rewritten 2026-11-28, approved by the maintainer; record `../changes/done/progression-rebalance.md`).
 
    The previous curves (`1000 × L^1.2`, max player level 55; `500 × L^1.1`, max weapon level 30) are replaced in
    steps 1-3 of that record; until step 3 lands the code keeps them. For the record, the old player formula gives
@@ -219,7 +219,7 @@ XP, unlocks, persistence.
      Completing four challenges grants the default weekly bonus. The whole reward waits for
      `PW.Unlocks.IsReady` before claim lookup or queuing XP/currency. An empty item list can record a claim;
      XP and currency queued before the grant flush with it, and the client persists the claim first.
-10. **Catch-up and end-of-match summary** (approved 2026-11-28; record `../changes/in-progress/progression-rebalance.md`).
+10. **Catch-up and end-of-match summary** (approved 2026-11-28; record `../changes/done/progression-rebalance.md`).
     - **Rested XP.** A pool accrues 0.5 match-equivalent per day, up to 4 match-equivalents (d.4). While the pool
       lasts, XP gains are doubled and the pool is drained by the bonus. It is a local, forgeable client value
       (d.0). There is no descending first-matches-of-the-day bonus.

@@ -1,5 +1,5 @@
 -- Progression rebalance step 2: the cross-slot attachment spread of autounlock
--- (changes/planned/progression-rebalance.md "Step plan" 2, decisions Q14, Q15, Q17, Q18; 06-progression.md d.2
+-- (changes/done/progression-rebalance.md "Step plan" 2, decisions Q14, Q15, Q17, Q18; 06-progression.md d.2
 -- revision 2026-11-28). Pure cases on fake option stats and Run cases with a fake adapter and fresh registries (the
 -- engine registry is not touched). The weapon level cap stays 30 in this step; the simulation of step 1 shares the
 -- same pure functions.

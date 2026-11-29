@@ -1,6 +1,6 @@
 -- Dev-only probe: Lua time of weapon methods that the engine calls directly (not hooks, so pw_dev_profile does not
 -- see them), per weapon base and method, split by owner (client: the local player or another player; server: a bot
--- or a human). Never shipped. Shared. Changes/in-progress/deck-perf-frame-drops.md.
+-- or a human). Never shipped. Shared. Changes/done/deck-perf-frame-drops.md.
 --   pw_dev_swepprobe start | stop        server (dev bridge line "pw_dev_swepprobe start")
 --   pw_dev_swepprobe_cl start | stop     client (dev bridge: "client pw_dev_swepprobe_cl start")
 -- Every second the probe wraps the listed methods on each weapon instance that is not wrapped yet; stop restores the

@@ -1,4 +1,4 @@
--- Frame spikes on the Steam Deck (changes/in-progress/deck-perf-frame-drops.md, docs/perf-report.md "Deck frame
+-- Frame spikes on the Steam Deck (changes/done/deck-perf-frame-drops.md, docs/perf-report.md "Deck frame
 -- spikes"). Each case pins one fix: the same answer as before without the work that made a long frame.
 --   * PW.Setting outside the match snapshot rebuilt the sorted mode and module lists on every call (about 23 us on
 --     the Deck, called about 2000 times when a bot death harvests a human's classes: a 50 to 70 ms frame). The

@@ -2,7 +2,7 @@
 
 **RESEARCH / NOT DECIDED.** Proposal and measurements only. No decision in `design/` and no contract in `docs/api/`
 changes through this note, and no runtime code was added. Research explains why; when this note and `design/`
-disagree, `design/` wins. Change record: [css-map-objectives](../changes/in-progress/css-map-objectives.md).
+disagree, `design/` wins. Change record: [css-map-objectives](../changes/done/css-map-objectives.md).
 
 Measured on the Steam Deck on 2026-11-28 with the integration build `integration/overnight-2026-11-28` at `62ce4f3`
 (dev bridge loaded, no GLuaTest), on the 18 installed CS:S maps (`addons/css_content/maps`, each with its `.nav`).

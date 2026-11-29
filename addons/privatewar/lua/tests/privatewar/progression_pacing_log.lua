@@ -1,4 +1,4 @@
--- Progression rebalance step 1: the local pacing log (changes/planned/progression-rebalance.md Q4, Q5 and "Step plan"
+-- Progression rebalance step 1: the local pacing log (changes/done/progression-rebalance.md Q4, Q5 and "Step plan"
 -- 1; 06-progression.md d.4 "Measurement first"). Pure cases over plain facts and the recorder over injected edges
 -- (enable check, file, clocks): record building (match length, XP, unlocks), rotation caps, dev/opt-in gating with a
 -- stubbed detection, sessions and the quit point, no network send, and the mode carried by the match summary.

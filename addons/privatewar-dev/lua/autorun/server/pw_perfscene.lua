@@ -1,4 +1,4 @@
--- Dev-only repeatable combat scene for frame-spike measurements (changes/in-progress/deck-perf-frame-drops.md).
+-- Dev-only repeatable combat scene for frame-spike measurements (changes/done/deck-perf-frame-drops.md).
 -- Never shipped. Server only; driven through the dev bridge ("lua PWDev.Scene.Start{...}").
 -- While running:
 --   * the host (Entity(1)) is invulnerable, holds opts.host, has its clip and reserve refilled every 0.5 s, fires in

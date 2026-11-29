@@ -1,8 +1,8 @@
 # Deck performance: frame drops while shooting with bots
 
-Status: `in-progress`  
+Status: `done`  
 Recorded: 2026-11-29  
-Updated: 2026-11-29 (measured on the Deck; bot-death stall fixed on branch `perf/deck-frame-drops`)
+Updated: 2026-11-29 (bot-death stall fix merged into `main` in PR #19; closed after the maintainer's playtest)
 
 ## User report
 
@@ -71,14 +71,16 @@ it is tolerable". Remaining ARC9 cost is tracked as the undecided
   counts) and spike lists, tests in `dev_profile.lua`.
 - `design/04-weapons.md` d.7 unchanged: no lever passed the measurement.
 
-## Open (maintainer)
+## Closure (2026-11-29)
 
-1. Decide whether to pursue fewer or simpler ARC9 weapons in bots' hands
-   ([bot-only simplified weapons](../planned/potato-bot-weapons.md)): bots holding ARC9 add 23 to 27 ms to the
-   average frame.
-2. Set the host setting `arc9.perf` back to `deck` on the Deck (SETTINGS, Host) unless `off` was chosen on purpose.
-3. In-game check: a match with bots, killing bots often: no hitch on a bot death; picture unchanged (no visual
-   lever was added).
+The fix and the dev tooling are in `main` (PR #19). The maintainer accepted the result after the 2026-11-29
+playtest on the Deck. The former open items:
+
+1. Fewer or simpler ARC9 weapons in bots' hands (bots holding ARC9 add 23 to 27 ms to the average frame) is not part
+   of this record; it stays an undecided idea in [bot-only simplified weapons](../planned/potato-bot-weapons.md).
+2. The host setting `arc9.perf` was set back to `deck` on the Deck for the playtest (see "Playtest feedback").
+3. In-game check: covered by the playtest feedback above ("much better ... now it is tolerable") and the
+   maintainer's acceptance; no separate per-item sign-off of "no hitch on a bot death" was reported.
 
 Related: [Disappearing hands with ARC9 weapons while bots carry MW Base weapons](../done/stim-hands-arc9.md);
 [Bot-only simplified weapons](../planned/potato-bot-weapons.md) (follow-up option if bot-held base logic dominates).

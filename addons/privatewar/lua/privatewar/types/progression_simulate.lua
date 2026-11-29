@@ -1,6 +1,6 @@
 ---@meta
 -- Types of the pure pacing simulation (06-progression.md d.2 revision and d.4; record
--- changes/planned/progression-rebalance.md step 1). Code: lua/privatewar/modules/progression/ (sh_simulate.lua,
+-- changes/done/progression-rebalance.md step 1). Code: lua/privatewar/modules/progression/ (sh_simulate.lua,
 -- sh_simulate_plan.lua, sh_simulate_run.lua, sv_pacing.lua: the dev command).
 
 ---Parameters of one simulated model. kind "current" reads the curve fields, kind "rebalance" the core/tail fields.

@@ -1,4 +1,4 @@
--- Dev-only frame-time sampler for spikes (changes/in-progress/deck-perf-frame-drops.md). Never shipped. Shared.
+-- Dev-only frame-time sampler for spikes (changes/done/deck-perf-frame-drops.md). Never shipped. Shared.
 -- Lighter than pw_dev_profile: it wraps nothing, so it does not change what it measures. While running, one Think
 -- hook per realm records the interval between frames (SysTime), and for every frame longer than the spike threshold
 -- the moment, whether the Lua heap shrank in that frame (a garbage collector step finished), the entities created

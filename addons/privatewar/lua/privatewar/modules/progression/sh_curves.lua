@@ -1,5 +1,5 @@
 -- Progression, pure part 1 (T-4.9; 06-progression.md d.4 rewritten 2026-11-28; record
--- changes/planned/progression-rebalance.md step 3): the level curves and the settings that tune them. Plain numbers in,
+-- changes/done/progression-rebalance.md step 3): the level curves and the settings that tune them. Plain numbers in,
 -- plain numbers out; the live settings and the content-driven core are read by thin wrappers. Loaded by shared.lua.
 --
 -- Account levels (one counter 1..maxLevel, default 500): a content-driven core whose matches per level m(L) rise

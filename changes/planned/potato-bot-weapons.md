@@ -14,5 +14,5 @@ expensive machinery while keeping the weapon's identity and balance-relevant sta
 
 Changing how bots hold and fire weapons changes `design/04-weapons.md` and `design/07-bots.md` and needs the
 maintainer's decision. Bring it up when the measurements of
-[Deck performance: frame drops while shooting with bots](../in-progress/deck-perf-frame-drops.md) show that bot-held weapon-base
+[Deck performance: frame drops while shooting with bots](../done/deck-perf-frame-drops.md) show that bot-held weapon-base
 logic dominates the cost.

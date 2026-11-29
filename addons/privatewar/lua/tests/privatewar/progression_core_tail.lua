@@ -1,4 +1,4 @@
--- Progression rebalance step 3a: the core and tail curves in force (changes/planned/progression-rebalance.md "Step
+-- Progression rebalance step 3a: the core and tail curves in force (changes/done/progression-rebalance.md "Step
 -- plan" 3; 06-progression.md d.2 revision and d.4, 2026-11-28). Pure cases over plain numbers, plain content and the
 -- autounlock computation with fake weapons: the core sum stays at about 120 matches while the core grows, m(L) and the
 -- tail keep their shape, levels round-trip from XP, a migrated save never loses a level, K = 5 per category (starters

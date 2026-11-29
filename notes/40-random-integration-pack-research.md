@@ -2,7 +2,7 @@
 
 **RESEARCH / NOT DECIDED.** A shortlist for the maintainer. Which items enter the pack, its name and its form are
 the maintainer's decisions. Research explains why; when this note and `design/` disagree, `design/` wins. Change
-record: [random-integration-pack-research](../changes/planned/random-integration-pack-research.md).
+record: [random-integration-pack-research](../changes/done/random-integration-pack-research.md).
 
 Collected on 2026-11-29 without the Steam Deck, without GMod and without downloading any item. Nothing was copied
 into the repository. Third-party content stays a Required Workshop item or a collection entry (`CLAUDE.md`,
@@ -81,7 +81,7 @@ the description for map scale:
 | medium | 100 to 300 MB, or HDR/colour-correction ports, or a large open map |
 | high | over 300 MB, or a big open world, or "cinematic"/upscaled texture packs |
 
-The open performance record [deck-perf-frame-drops](../changes/planned/deck-perf-frame-drops.md) concerns frame
+The performance record [deck-perf-frame-drops](../changes/done/deck-perf-frame-drops.md) concerns frame
 spikes while shooting; first-use loading of map materials and models is one of its suspected causes, so large maps
 and texture-heavy models add risk there too.
 

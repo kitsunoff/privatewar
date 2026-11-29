@@ -1,5 +1,5 @@
 -- Progression, local pacing log (06-progression.md d.4 "Measurement first"; record
--- changes/planned/progression-rebalance.md step 1, Q4 and Q5). One JSON file on the player's machine,
+-- changes/done/progression-rebalance.md step 1, Q4 and Q5). One JSON file on the player's machine,
 -- data/privatewar/pacing.json, with a record per match (XP of the account and per weapon, the rested bonus included in
 -- that XP, levels before and after, unlocks gained, length, mode, map, result) and per session (matches, XP, unlocks,
 -- the quit point). It is written only by the client, only in dev builds (the privatewar-dev addon is installed) or

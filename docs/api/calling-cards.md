@@ -37,7 +37,7 @@ download external material to clients. A peer playtest should install the same a
 
 ## Scoreboard and lobby
 
-Rebalance Q27 (`changes/in-progress/progression-rebalance.md`; record `changes/done/calling-card-scoreboard-lobby.md`):
+Rebalance Q27 (`changes/done/progression-rebalance.md`; record `changes/done/calling-card-scoreboard-lobby.md`):
 a player's shown card is visible to the other players in the live scoreboard and in the lobby party list.
 
 - `PW.CallingCards.PlayerCard(ply) -> string?` (shared) returns the replicated `pw_card` NW2 string when it is a

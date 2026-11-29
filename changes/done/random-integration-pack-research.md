@@ -1,7 +1,8 @@
 # Research: "Random Integration Pack 1" content from the Steam Workshop
 
-Status: `planned`  
-Recorded: 2026-11-29
+Status: `done`  
+Recorded: 2026-11-29  
+Updated: 2026-11-29 (research delivered; closed by the maintainer)
 
 ## User request
 
@@ -29,8 +30,11 @@ or milsim style.
   or a Workshop collection, never copied into this repository (`CLAUDE.md`, "Third-party code").
 - Which items enter the pack, its name and its form are the maintainer's decisions after the shortlist.
 
-Related: [Objective modes and spawns on CS:S maps](../in-progress/css-map-objectives.md) (map data pattern).
+Related: [Objective modes and spawns on CS:S maps](../done/css-map-objectives.md) (map data pattern).
 
 Research: [notes/40-random-integration-pack-research.md](../../notes/40-random-integration-pack-research.md)
 (2026-11-29, Workshop and Steam Web API only, no Deck or in-game check): ranked shortlist of 16 items (11 maps,
 5 operator packs) and four proposed playlists. Not a decision; the maintainer chooses the pack contents.
+
+The research scope above is complete. Choosing the pack contents, name and form is separate future work for the
+maintainer and is not tracked by this record.
