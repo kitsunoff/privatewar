@@ -54,8 +54,11 @@ without turning the picture into a potato where that is avoidable.
 ## Changes on branch `perf/deck-frame-drops`
 
 - `perf(core)`: registry revision (`registry._Revision`) and a settings index reused while the revisions hold
-  (`sh_registry.lua`, `sh_settings_store.lua`); tests `lua/tests/privatewar/perf_deck_spikes.lua` (5 cases, RED
-  observed on the Deck before the fix).
+  (`sh_registry.lua`, `sh_settings_store.lua`); tests `lua/tests/privatewar/perf_deck_spikes.lua` (5 cases).
+  RED on the Deck before the fix: 2689 passed, 8 failed, 1 skipped (the 5 new cases, the dev `Tail` case that found
+  a float rank bug, the known `bots.tickbudget` baseline case and one run of the timing-sensitive ARC9 startup
+  benchmark). GREEN after: 2696 passed, 1 failed (the `bots.tickbudget` baseline: the Deck's saved value is 2.48),
+  1 skipped.
 - Dev-only tooling (never shipped): frame sampler `pw_dev_frames`, combat scene `PWDev.Scene`, weapon method probe
   `pw_dev_swepprobe`, client Lua bridge `pw_dev_lua_cl`; `profile_stats.lua` gained `Tail` (p99.9 and threshold
   counts) and spike lists, tests in `dev_profile.lua`.
