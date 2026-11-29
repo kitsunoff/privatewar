@@ -77,7 +77,8 @@
 ---@field pending PW.SettingValues match values edited for the next match (server)
 ---@field snapshot? PW.SettingValues match values of the current match, taken on LOBBY -> PREMATCH (server)
 ---@field reported table<string, true> unknown ids already logged
----@field index? { modes: PW.Entity[], modules: PW.Entity[], index: PW.SettingIndex } the last index and its lists
+---The last index, the lists it was built from and the registries with their revisions at that time.
+---@field index? PW.SettingIndexCache
 
 ---The value a settings form shows for a definition.
 ---@alias PW.SettingValueFn fun(def: PW.SettingDef): any
@@ -182,3 +183,12 @@
 ---Class table inside a modes/ file.
 ---@type PW.Mode
 MODE = nil
+
+---@class PW.SettingIndexCache
+---@field modes PW.Entity[]
+---@field modules PW.Entity[]
+---@field index PW.SettingIndex
+---@field modesRegistry? PW.Registry
+---@field modulesRegistry? PW.Registry
+---@field modesRevision? integer
+---@field modulesRevision? integer

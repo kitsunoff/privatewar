@@ -203,6 +203,51 @@ return {
             end
         },
         {
+            name = "Tail gives p99, p99.9 and the count of samples over each threshold",
+            func = function()
+                local lib = stats()
+                ---@type number[]
+                local list = {}
+                for i = 1, 1000 do list[i] = 10 end
+                list[500], list[700], list[900] = 60, 120, 55
+                local tail = lib.Tail(seriesOf(list), { 50, 100 })
+                expect(tail.count).to.equal(1000)
+                expect(tail.p99).to.equal(10)
+                expect(tail.p999).to.equal(60)
+                expect(tail.max).to.equal(120)
+                expect(tail.over[50]).to.equal(3)
+                expect(tail.over[100]).to.equal(1)
+                local empty = lib.Tail(lib.NewSeries(4), { 50 })
+                expect(empty.count).to.equal(0)
+                expect(empty.p999).to.equal(0)
+                expect(empty.over[50]).to.equal(0)
+            end
+        },
+        {
+            name = "AddSpike keeps the first spikes in order up to the limit and counts the rest",
+            func = function()
+                local lib = stats()
+                local spikes = lib.NewSpikes(2)
+                lib.AddSpike(spikes, { t = 1, ms = 60 })
+                lib.AddSpike(spikes, { t = 2, ms = 70 })
+                lib.AddSpike(spikes, { t = 3, ms = 80 })
+                expect(#spikes.list).to.equal(2)
+                expect(spikes.list[1].t).to.equal(1)
+                expect(spikes.list[2].ms).to.equal(70)
+                expect(spikes.dropped).to.equal(1)
+            end
+        },
+        {
+            name = "TailLine prints the tail with the threshold counts in ascending threshold order",
+            func = function()
+                local lib = stats()
+                local line = lib.TailLine("frame_ms", { count = 10, avg = 9, p50 = 8, p99 = 30, p999 = 70, max = 90,
+                    over = { [100] = 0, [50] = 2 } })
+                expect(line).to.equal("frame_ms n=10 avg=9.000 p50=8.000 p99=30.000 p999=70.000 max=90.000"
+                    .. " over50=2 over100=0")
+            end
+        },
+        {
             name = "A present engine probe is reported in milliseconds; a non-function value is ignored",
             func = function()
                 local lib = stats()
