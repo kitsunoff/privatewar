@@ -260,6 +260,10 @@ end
 if SERVER then AddCSLuaFile("privatewar/modules/mwbase/sh_rules.lua") end
 include("privatewar/modules/mwbase/sh_rules.lua")
 
+-- The hands guard's pure rules; the glue is in cl_init.lua.
+if SERVER then AddCSLuaFile("privatewar/modules/mwbase/sh_hands.lua") end
+include("privatewar/modules/mwbase/sh_hands.lua")
+
 -- Thin glue over MW Base's tables, shared by the adapter's realms.
 
 function lib.Registry()

@@ -82,7 +82,8 @@ end
 function lib.Percentile(sorted, p)
     local n = #sorted
     if n == 0 then return 0 end
-    local rank = math.ceil(p / 100 * n)
+    -- The small epsilon keeps a float rank such as 99.9 / 100 * 1000 = 999.0000000000001 at 999.
+    local rank = math.ceil(p / 100 * n - 1e-9)
     return sorted[math.min(n, math.max(1, rank))]
 end
 
@@ -107,6 +108,82 @@ function lib.Summarize(series)
         p99 = lib.Percentile(sorted, 99),
         max = sorted[n] or 0
     }
+end
+
+---@class PWDev.ProfileTail
+---@field count integer
+---@field avg number
+---@field p50 number
+---@field p99 number
+---@field p999 number
+---@field max number
+---@field over table<number, integer> samples above each threshold
+
+---The tail of a series for frame spikes: p99, p99.9 and how many samples exceed each threshold.
+---@param series PWDev.ProfileSeries
+---@param thresholds number[]
+---@return PWDev.ProfileTail
+function lib.Tail(series, thresholds)
+    ---@type number[]
+    local sorted = {}
+    local sum = 0
+    for i = 1, series.count do
+        sorted[i] = series.values[i]
+        sum = sum + sorted[i]
+    end
+    table.sort(sorted)
+    local n = #sorted
+    ---@type table<number, integer>
+    local over = {}
+    for _, threshold in ipairs(thresholds) do
+        local count = 0
+        for i = n, 1, -1 do
+            if sorted[i] <= threshold then break end
+            count = count + 1
+        end
+        over[threshold] = count
+    end
+    return {
+        count = n, avg = n > 0 and sum / n or 0, p50 = lib.Percentile(sorted, 50), p99 = lib.Percentile(sorted, 99),
+        p999 = lib.Percentile(sorted, 99.9), max = sorted[n] or 0, over = over
+    }
+end
+
+---@param name string
+---@param tail PWDev.ProfileTail
+---@return string
+function lib.TailLine(name, tail)
+    ---@type number[]
+    local thresholds = {}
+    for threshold in pairs(tail.over) do thresholds[#thresholds + 1] = threshold end
+    table.sort(thresholds)
+    local parts = { string.format("%s n=%d avg=%.3f p50=%.3f p99=%.3f p999=%.3f max=%.3f", name, tail.count,
+        tail.avg, tail.p50, tail.p99, tail.p999, tail.max) }
+    for _, threshold in ipairs(thresholds) do
+        parts[#parts + 1] = string.format("over%d=%d", threshold, tail.over[threshold])
+    end
+    return table.concat(parts, " ")
+end
+
+---@class PWDev.Spikes
+---@field list table[] the first spikes, in the order they happened
+---@field limit integer
+---@field dropped integer spikes after the list was full
+
+---@param limit integer
+---@return PWDev.Spikes
+function lib.NewSpikes(limit)
+    return { list = {}, limit = math.max(0, limit), dropped = 0 }
+end
+
+---@param spikes PWDev.Spikes
+---@param spike table
+function lib.AddSpike(spikes, spike)
+    if #spikes.list < spikes.limit then
+        spikes.list[#spikes.list + 1] = spike
+    else
+        spikes.dropped = spikes.dropped + 1
+    end
 end
 
 ---@param entries table<string, PWDev.ProfileEntry>

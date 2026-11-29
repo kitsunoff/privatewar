@@ -36,3 +36,32 @@ PW.HookFor(MODULE, "ShutDown", function()
     lib.SetHudHidden(false)
     lib.Perf.Restore()
 end)
+
+-- Hands guard (sh_hands.lua): MW Base's c_hands draw hook may have parented the local hands to a bot's mg_viewmodel
+-- while the world drew; put them back on the local viewmodel before it draws (the hands draw right after it).
+---@type PW.MwHandsApi
+local handsApi = {
+    valid = function(ent) return IsValid(ent) end,
+    isPlayer = function(ent) return (ent --[[@as Entity]]):IsPlayer() end,
+    owner = function(ent) return (ent --[[@as Entity]]):GetOwner() end
+}
+
+---@type PW.MwHandsFacts
+local handsFacts = { alive = false, observing = false, hands = false, viewmodel = false, holder = nil, me = nil }
+
+PW.HookFor(MODULE, "PreDrawViewModel", function(_, _, ply)
+    local me = LocalPlayer()
+    if ply ~= me or rawget(_G, "MW_ATTS") == nil then return end
+    local hands = me:GetHands()
+    local vm = me:GetViewModel(0)
+    local valid = IsValid(hands)
+    handsFacts.alive = me:Alive()
+    handsFacts.observing = me:GetObserverMode() ~= OBS_MODE_NONE
+    handsFacts.hands = valid
+    handsFacts.viewmodel = IsValid(vm)
+    handsFacts.holder = valid and lib._HandsHolder(hands:GetParent(), handsApi) or nil
+    handsFacts.me = me
+    if not lib._HandsMisplaced(handsFacts) then return end
+    local attach = (hands --[[@as table<string, any>]]).AttachToViewmodel
+    if isfunction(attach) then attach(hands, vm) else hands:SetParent(vm) end
+end)

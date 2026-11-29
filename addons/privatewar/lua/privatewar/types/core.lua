@@ -63,6 +63,7 @@
 ---@field reported table<table, string> weak-keyed: the last required-field error logged per registered table
 ---@field registry PW.Registry
 ---@field isValid fun(self: PW.Entity): boolean
+---@field revision integer bumped by every Base resolution (ResolveAll, a late registration): GetList may change
 
 ---@class PW.RegisterOptions
 ---@field soft? boolean fill only missing fields of an existing entry, never overwrite
@@ -90,6 +91,9 @@
 ---Ids in keep stay valid (the active mode of a running match, 01-extensibility.md d.12).
 ---@field _Release fun(keep?: table<string, true>)
 ---@field _Released fun(): boolean internal: true after _Release (a reload replaced the registry)
+---Internal: a number that changes whenever GetList can answer differently (every Base resolution: ResolveAll and a
+---late registration). Lets the settings index skip GetList while it holds (docs/perf-report.md "Deck frame spikes").
+---@field _Revision fun(): integer
 
 ---@class PW.RegistryLib
 ---@field New fun(kind: string, opts?: PW.RegistryOptions): PW.Registry

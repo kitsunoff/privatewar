@@ -22,9 +22,14 @@ unresolved choices and unimplemented work. [Approved contracts](../docs/api/feat
 human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
+- [Bot-only simplified weapons ("potato weapons")](planned/potato-bot-weapons.md): undecided idea
+- [Research: "Random Integration Pack 1" content from the Steam Workshop](planned/random-integration-pack-research.md)
 
 ## In progress
 
+- [Deck performance: frame drops while shooting with bots](in-progress/deck-perf-frame-drops.md): the bot-death
+  stall is fixed on branch `perf/deck-frame-drops`; the remaining cost is ARC9 itself (no `deck` lever helped);
+  maintainer decision and in-game check pending.
 - [Objective modes and spawns on Counter-Strike: Source maps](in-progress/css-map-objectives.md): authored map data
   for 18 CS:S maps merged into `main`; respawn pool decision, game test run and human checkpoint pending; generated-layout
   revisions still await approval.
@@ -42,6 +47,9 @@ None.
 
 ## Done
 
+- [Disappearing hands with ARC9 weapons while bots carry MW Base weapons](done/stim-hands-arc9.md): root cause
+  is MW Base's c_hands draw hook (with VManip) reparenting the local hands to a bot's viewmodel; guard in
+  `privatewar-mwbase`; animations confirmed in a playtest, hands and spectator checks not reported separately.
 - [MW Base integration and Deck performance profile (T-3.8)](done/mwbase-integration.md): merged into `main`
   (PR #17) and playtested; section 9 checkpoint items not individually signed off.
 - [TFA Base integration with attachments (T-3.7)](done/tfa-integration.md): merged into `main` (PR #17) and

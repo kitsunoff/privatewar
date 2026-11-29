@@ -114,16 +114,46 @@ end
 -- rebuilt it on every call, about 0.25 ms on the Deck). A re-registration, a re-resolution of a Base chain or a
 -- reload gives an entity a new table, and a disable or release changes the list, so both lists compared by entity
 -- identity tell whether the cached index still holds.
+-- Fast path (Deck frame spikes, docs/perf-report.md): GetList sorts its registry on every call (about 23 us for the
+-- modules), and a bot death read about 2000 settings. While both registries are the same objects and their
+-- revisions (registry._Revision, moved by every Base resolution) did not move, the lists cannot have changed and
+-- are not read. A registry without _Revision (a test stand-in) always takes the list comparison.
+
+---@param registry PW.Registry?
+---@return integer?
+local function revisionOf(registry)
+    if registry == nil or not isfunction(registry._Revision) then return nil end
+    return registry._Revision()
+end
+
+---@param cached PW.SettingIndexCache?
+---@param modes PW.Registry?
+---@param modules PW.Registry?
+---@return boolean
+local function sameRevisions(cached, modes, modules)
+    if cached == nil or cached.modesRegistry ~= modes or cached.modulesRegistry ~= modules then return false end
+    local modesRevision, modulesRevision = revisionOf(modes), revisionOf(modules)
+    return modesRevision ~= nil and modulesRevision ~= nil and cached.modesRevision == modesRevision
+        and cached.modulesRevision == modulesRevision
+end
+
 function settingsLib._CurrentIndex()
     local store = PW._Settings
     local registries = store.registries()
-    local modes, modules = listOf(registries.modes), listOf(registries.modules)
+    local modesRegistry, modulesRegistry = registries.modes, registries.modules
     local cached = store.index
+    if cached ~= nil and sameRevisions(cached, modesRegistry, modulesRegistry) then return cached.index end
+    local modesRevision, modulesRevision = revisionOf(modesRegistry), revisionOf(modulesRegistry)
+    local modes, modules = listOf(modesRegistry), listOf(modulesRegistry)
+    ---@type PW.SettingIndex
+    local index
     if cached ~= nil and sameEntities(cached.modes, modes) and sameEntities(cached.modules, modules) then
-        return cached.index
+        index = cached.index
+    else
+        index = settingsLib._Index(modes, modules, logOnce)
     end
-    local index = settingsLib._Index(modes, modules, logOnce)
-    store.index = { modes = modes, modules = modules, index = index }
+    store.index = { modes = modes, modules = modules, index = index, modesRegistry = modesRegistry,
+        modulesRegistry = modulesRegistry, modesRevision = modesRevision, modulesRevision = modulesRevision }
     return index
 end
 

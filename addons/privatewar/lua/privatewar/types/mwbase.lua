@@ -146,6 +146,26 @@ MW_ATTS = nil
 ---@field SetLocked fun(locked: boolean)
 ---Client: sets or restores the client HUD ConVars. Idempotent.
 ---@field SetHudHidden fun(hidden: boolean)
+---Pure (sh_hands.lua): the player holding hands parented to parent: the first player in the owner chain of parent
+---(viewmodel -> player, mg_viewmodel -> weapon -> player), at most three links; nil without one.
+---@field _HandsHolder fun(parent: any, api: PW.MwHandsApi): any
+---Pure (sh_hands.lua): whether the local hands must be reattached to the local viewmodel.
+---@field _HandsMisplaced fun(facts: PW.MwHandsFacts): boolean
+
+---Engine access of PW.MwBase._HandsHolder (injectable for tests).
+---@class PW.MwHandsApi
+---@field valid fun(ent: any): boolean
+---@field isPlayer fun(ent: any): boolean
+---@field owner fun(ent: any): any
+
+---Facts of the local hands for PW.MwBase._HandsMisplaced.
+---@class PW.MwHandsFacts
+---@field alive boolean the local player is alive
+---@field observing boolean the local player is in an observer mode (spectator hands follow the observed player)
+---@field hands boolean the local player has valid hands
+---@field viewmodel boolean the local player has a valid viewmodel 0
+---@field holder any the holder of the hands' parent (PW.MwBase._HandsHolder), nil without one
+---@field me any the local player
 
 ---@class PW
 ---@field MwBase PW.MwBaseLib
