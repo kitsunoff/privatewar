@@ -1,6 +1,19 @@
 local cvarName = "arc_medshot_replacevial"
 local missingLogged = false
 
+-- The stims ship in the optional privatewar-stims addon; these cases skip when that addon is not mounted.
+local absentLogged = false
+
+---@return boolean
+local function absent()
+    if file.Exists("privatewar/modules/stims/shared.lua", "LUA") then return false end
+    if not absentLogged then
+        absentLogged = true
+        print("[PW] Arctic stim integration cases SKIPPED: the optional privatewar-stims addon is not mounted")
+    end
+    return true
+end
+
 ---@return table<string, any>
 local function integration()
     return assert(rawget(PW, "StimsArctic"), "Private War Arctic integration is not mounted")
@@ -14,6 +27,11 @@ local function missingArctic()
         print("[PW] Arctic stim session case SKIPPED: installed Arctic vial-replacement ConVar is absent")
     end
     return true
+end
+
+---@return boolean
+local function absentOrMissingArctic()
+    return absent() or missingArctic()
 end
 
 ---@param id string
@@ -39,6 +57,7 @@ return {
     cases = {
         {
             name = "PickBackend prefers GCAL, falls back to VManip, nil when the animation is missing",
+            skip = absent,
             func = function()
                 local backend = integration()._PickBackend
                 expect(backend(true, true, true, true)).to.equal("gcal")
@@ -50,6 +69,7 @@ return {
         },
         {
             name = "AnimFor returns the table entry or nil",
+            skip = absent,
             func = function()
                 local lib = integration()
                 expect(lib._AnimFor("stim_heal", lib.Anims)).to.equal("arc_vm_medshot_inject")
@@ -62,6 +82,7 @@ return {
         },
         {
             name = "Armor stim plays the shared injection animation with its configured gesture skin",
+            skip = absent,
             func = function()
                 local lib = integration()
                 local entry = lib.Anims.stim_armor --[[@as PW.StimAnimation?]]
@@ -95,6 +116,7 @@ return {
         },
         {
             name = "ShouldSwap only when the ConVar exists and is not 0",
+            skip = absent,
             func = function()
                 local swap = integration()._ShouldSwap
                 expect(swap(nil)).to.beFalse()
@@ -104,6 +126,7 @@ return {
         },
         {
             name = "Missing Arctic addon: integration does nothing and core stims still heal and boost",
+            skip = absent,
             func = function(state)
                 local processed = 0
                 ---@type table<string, number>
@@ -149,7 +172,7 @@ return {
         },
         {
             name = "With Arctic installed: vial replacement is off during the session and restored on shutdown",
-            skip = missingArctic,
+            skip = absentOrMissingArctic,
             func = function(state)
                 local cvar = assert(GetConVar(cvarName))
                 local module = assert(PW.Modules.Get("stims_arctic"), "Private War Arctic integration is not mounted")

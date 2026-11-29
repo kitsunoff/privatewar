@@ -3,6 +3,19 @@ local stimCounts = { stim_heal = 1, stim_speed = 2, stim_armor = 1 }
 ---@type { bot: Player?, owned: boolean }
 local pool = { owned = false }
 
+-- The stims ship in the optional privatewar-stims addon; these cases skip when that addon is not mounted.
+local absentLogged = false
+
+---@return boolean
+local function absent()
+    if file.Exists("privatewar/modules/stims/shared.lua", "LUA") then return false end
+    if not absentLogged then
+        absentLogged = true
+        print("[PW] stim item equipment cases SKIPPED: the optional privatewar-stims addon is not mounted")
+    end
+    return true
+end
+
 ---@return PW.EquipmentLib
 local function equipment()
     return assert(PW.Equipment)
@@ -193,6 +206,7 @@ return {
         },
         {
             name = "Speed stim has two uses and refuses the second while active",
+            skip = absent,
             func = function(state)
                 equipItem(state, "stim_speed")
                 ---@type function?
@@ -213,6 +227,7 @@ return {
         },
         {
             name = "Counts refill on spawn",
+            skip = absent,
             func = function(state)
                 for id, count in pairs(stimCounts) do
                     equipItem(state, id)
@@ -226,6 +241,7 @@ return {
         },
         {
             name = "Stockpile adds one use to a stim in the tactical slot",
+            skip = absent,
             func = function(state)
                 equipItem(state, "stim_speed")
                 local stockpile = assert(PW.Registries).perks.Get("stockpile")
@@ -239,6 +255,7 @@ return {
         },
         {
             name = "Item sounds exist in the mounted game content",
+            skip = absent,
             func = function()
                 for id in pairs(stimCounts) do
                     local definition = assert(equipment()._Lookup(id), id)
@@ -248,6 +265,7 @@ return {
         },
         {
             name = "Loadout accepts each stim in the tactical slot and rejects it in the lethal slot",
+            skip = absent,
             func = function(state)
                 local loadout = assert(PW.Loadout)
                 for id in pairs(stimCounts) do

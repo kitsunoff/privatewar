@@ -1,3 +1,16 @@
+-- The stims ship in the optional privatewar-stims addon; these cases skip when that addon is not mounted.
+local absentLogged = false
+
+---@return boolean
+local function absent()
+    if file.Exists("privatewar/modules/stims/shared.lua", "LUA") then return false end
+    if not absentLogged then
+        absentLogged = true
+        print("[PW] item-owned stim effect cases SKIPPED: the optional privatewar-stims addon is not mounted")
+    end
+    return true
+end
+
 ---@return table<string, any>
 local function stims()
     return assert(rawget(PW, "Stims"), "stims module is not implemented")
@@ -118,6 +131,7 @@ return {
     cases = {
         {
             name = "stim_heal: refused at or above max health, charge kept",
+            skip = absent,
             func = function(state)
                 local entry = equip(state, "stim_heal")
                 for _, hp in ipairs({ 400, 410 }) do
@@ -129,6 +143,7 @@ return {
         },
         {
             name = "stim_heal: heals after the use time in ticks and stops at max health",
+            skip = absent,
             func = function(state)
                 equip(state, "stim_heal")
                 state.hp = 355
@@ -149,6 +164,7 @@ return {
         },
         {
             name = "stim_heal: refused while its heal is pending or running",
+            skip = absent,
             func = function(state)
                 local entry = equip(state, "stim_heal")
                 entry.count = 3
@@ -163,6 +179,7 @@ return {
         },
         {
             name = "stim_armor: refused at or above stims.armor_max, charge kept",
+            skip = absent,
             func = function(state)
                 local entry = equip(state, "stim_armor")
                 for _, armor in ipairs({ 150, 155 }) do
@@ -174,6 +191,7 @@ return {
         },
         {
             name = "stim_armor: adds armor in ticks up to the cap",
+            skip = absent,
             func = function(state)
                 equip(state, "stim_armor")
                 expect(use(state)).to.beTrue()
@@ -192,6 +210,7 @@ return {
         },
         {
             name = "stim_speed: sets the move source after the use time and marks the end time",
+            skip = absent,
             func = function(state)
                 equip(state, "stim_speed")
                 expect(use(state)).to.beTrue()
@@ -205,6 +224,7 @@ return {
         },
         {
             name = "stim_speed: expiry removes the move source and clears the mark",
+            skip = absent,
             func = function(state)
                 local entry = equip(state, "stim_speed")
                 expect(use(state)).to.beTrue()
@@ -219,6 +239,7 @@ return {
         },
         {
             name = "stim_speed: refused while active, charge kept",
+            skip = absent,
             func = function(state)
                 local entry = equip(state, "stim_speed")
                 expect(use(state)).to.beTrue()
@@ -231,6 +252,7 @@ return {
         },
         {
             name = "stim_speed: OnUnequip removes the move source (death, match end, disable)",
+            skip = absent,
             func = function(state)
                 local module = assert(PW.Modules.Get("equipment"))
                 local registry = assert(PW.Registries).equipment
@@ -258,6 +280,7 @@ return {
         },
         {
             name = "Instance removal stops pending heal and armor ticks",
+            skip = absent,
             func = function(state)
                 for _, id in ipairs({ "stim_heal", "stim_armor" }) do
                     local pending = equip(state, id).instance
@@ -282,6 +305,7 @@ return {
         },
         {
             name = "Missing player_overrides module refuses the speed stim",
+            skip = absent,
             func = function(state)
                 local entry = equip(state, "stim_speed")
                 state.savedOverrides = PW.PlayerOverrides
@@ -292,6 +316,7 @@ return {
         },
         {
             name = "Round end and stims module disable cancel pending and active effects synchronously",
+            skip = absent,
             func = function(state)
                 local pending = equip(state, "stim_heal").instance
                 expect(use(state)).to.beTrue()
@@ -316,6 +341,7 @@ return {
         },
         {
             name = "Zero-duration health and armor apply at the end of injection without an active mark",
+            skip = absent,
             func = function(state)
                 local setting = PW.Setting
                 stub(PW, "Setting").with(function(id)
@@ -338,6 +364,7 @@ return {
         },
         {
             name = "A Base variant inherits OnUse and uses its own Mult and Time",
+            skip = absent,
             func = function(state)
                 local registry = PW.Registry.New("test_stim_items", { log = function() end })
                 local speed = item("stim_speed")
@@ -356,6 +383,7 @@ return {
         },
         {
             name = "Played sends pw_stim_used to the owner only with the item index",
+            skip = absent,
             func = function()
                 ---@type table[]
                 local signals = {}

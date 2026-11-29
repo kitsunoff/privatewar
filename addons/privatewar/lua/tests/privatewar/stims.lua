@@ -39,12 +39,14 @@ return {
     cases = {
         {
             name = "Ticks: 60 over 1.5 s at 0.25 s gives six ticks of 10",
+            skip = absent,
             func = function()
                 expect(lib()._Ticks(60, 1.5, 0.25)).to.deepEqual({ 10, 10, 10, 10, 10, 10 })
             end
         },
         {
             name = "Ticks: remainder is spread so the sum equals the amount",
+            skip = absent,
             func = function()
                 local ticks = lib()._Ticks(50, 1, 0.25) --[[@as number[] ]]
                 expect(#ticks).to.equal(4)
@@ -59,12 +61,14 @@ return {
         },
         {
             name = "Ticks: zero duration gives one immediate tick",
+            skip = absent,
             func = function()
                 expect(lib()._Ticks(60, 0, 0.25)).to.deepEqual({ 60 })
             end
         },
         {
             name = "Step: clamps to the cap",
+            skip = absent,
             func = function()
                 expect(lib()._Step(395, 10, 400)).to.equal(400)
                 expect(lib()._Step(80, 10, 100)).to.equal(90)
@@ -72,12 +76,14 @@ return {
         },
         {
             name = "Step: never lowers a value above the cap",
+            skip = absent,
             func = function()
                 expect(lib()._Step(175, 10, 150)).to.equal(175)
             end
         },
         {
             name = "Param: item field wins, nil falls back to the setting, Base-inherited field is used",
+            skip = absent,
             func = function()
                 stub(PW, "Setting").with(function(id)
                     assert(id == "stims.heal_amount")
@@ -95,6 +101,7 @@ return {
         },
         {
             name = "EffectLines: speed seconds rounded up to one decimal, then healing, then armor",
+            skip = absent,
             func = function()
                 local marks = { speed = 5.01, heal = 2, armor = 2.5 }
                 expect(lib()._EffectLines(0.9, marks)).to.deepEqual({ "SPEED 4.2", "HEALING", "ARMOR" })
@@ -104,6 +111,7 @@ return {
         },
         {
             name = "Settings: defaults and bounds match the record",
+            skip = absent,
             func = function()
                 local module = assert(PW.Modules.Get("stims"), "stims settings module is not registered")
                 local schema = PW.Settings._Schema(module, "modules", function(message) error(message) end)
@@ -119,6 +127,7 @@ return {
         },
         {
             name = "Mark writes each owner deadline only when it changes",
+            skip = absent,
             func = function()
                 ---@type table[]
                 local writes = {}
@@ -149,6 +158,7 @@ return {
         },
         {
             name = "Stim client notifies once for a valid item index and ignores malformed or unknown data",
+            skip = absent,
             func = function()
                 local source = assert(CompileFile("privatewar/modules/stims/cl_init.lua"), "stim receiver is missing")
                 ---@type string[][]
