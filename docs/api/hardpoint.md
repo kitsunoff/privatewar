@@ -1,7 +1,8 @@
 # Hardpoint API
 
 Status: **frozen by orchestrator review; runtime implemented** in `modes/hardpoint.lua`,
-`modules/hardpoint/` and `hud/hardpoint.lua`. Authored `gm_construct` data is included.
+`modules/hardpoint/`, `hud/hardpoint.lua` (Order 12, `LIVE`) and `hud/hardpoint_guidance.lua` (the active-zone
+waypoint, Order 14, `LIVE`). Authored `gm_construct` data is included.
 The earlier shared follower blocker is historical; current combined-base fixture evidence is recorded below.
 Observed test-first RED: 1396 passed / 12 failed / 0 skipped before implementation; activation/wire RED:
 1396 / 15 / 0. First runtime GREEN (before lifecycle/smoke additions): 1411 / 0 / 0.
@@ -66,7 +67,8 @@ Existing score clocks and the optional world marker remain. Client visual accept
 The coordinator-frozen generic objective extension is `PW.BotObjective.urgency?: number`, finite and clamped 0..1.
 Absent, mistyped or nonfinite urgency means the exact legacy behavior; malformed urgency never discards an otherwise
 valid objective. The sanitized field passes through commander orders and local resolution without enemy metadata.
-HP emits 1 for an empty, enemy-controlled or contested point, or while behind; a friendly leading hold emits 0.5.
+HP emits 1 for an empty, enemy-controlled or contested point, or while behind; an uncontested friendly hold that is
+not behind (leading or tied) emits 0.5.
 Only the current visit is eligible. Opt-in objective rank 31 beats ordinary combat/chase rank 30, never survival 40.
 A recognized visible threat at or within 400 units yields to ordinary combat, including during the cached rank
 interval. Distant recognized contacts remain legal aim targets during objective movement through `ctx:SetTarget`;
@@ -154,10 +156,10 @@ Hardpoint emits `PW_ObjectiveInvalidated(id, revision)`; the commander consumes 
 brain can end the old frame. Objectives carry a current UserID `eligible` allowset,
 `revision` and `zone = { pos, radius, above, below }`. Generic followers enforce projected **and actual**
 cylinder containment. Invalidating a visit releases commander orders **and** goals through public `ClearGoal`.
-The shared follower must record `frame.state.id` and `frame.state.revision` for matching running/suspended
-brain invalidation. Through the integrated commander/brain commits, that S&D-owned follower implementation is
-still missing: its legacy path accepts an outside projected goal and does not record the revision. The executable
-HP seam case stays RED rather than silently accepting metadata declarations as enforcement.
+The shared follower records `frame.state.id` and `frame.state.revision` for matching running/suspended
+brain invalidation (`bots_brain/sh_stack.lua`), and `PW.BotObjectives.ValidateGoal` clears a goal whose projected
+arrival does not fit the zone (`PW.BotCommander.ArrivalFits`). Earlier, before that shared implementation landed,
+the executable HP seam case was RED; it passes in the combined run below.
 Hardpoint emits one `hold` objective for the active visit, wants every eligible living bot of the requested team,
 and invalidates the previous identity on rotation, finish and cleanup. Without the shared invalidation API,
 `Objectives` fails closed with an empty list rather than claiming legacy metadata stripping is safe.
@@ -184,6 +186,10 @@ independent whole-team counters (`pw_hp_score_1`, `pw_hp_score_2`). Holding neve
 `MODE.HudScoreKey = "pw_hp_score_"` explicitly selects those objective counters for generic match status instead
 of inherited TDM kills. The matching presentation regressions were observed RED (3/2/0 across the five-case group)
 before the score-prefix and shared relative-palette runtime fix.
+
+Each activation increments the Global2 int `pw_hp_generation`, which seeds the snapshot generation; the bot
+objective id is `hp_<generation>_<visit>` with revision = visit. Server `PW.Hardpoint.Send(snapshot, recipient?)`
+broadcasts a snapshot, or sends it to one player.
 
 `pw_hp_state` is server-to-client only, written/read by `WriteSnapshot`/`ReadSnapshot`, in this exact order:
 
@@ -249,7 +255,10 @@ Latest executable case map:
 | `hardpoint_integration.lua` | 3 | pass: activation rejection, actual codec, real authored-map activation / preserved DOM |
 | `hardpoint_lifecycle.lua` | 5 | pass: cleanup, once-only invalidation, request rejection, activation failure, no hold rewards |
 | `hardpoint_bot_smoke.lua` | 1 | pass: real normal-input hold then rotation |
-| `hardpoint_shared_seam.lua` | 1 | **fail**: generic follower accepts an out-of-cylinder projected arrival disc; also requires frame id/revision |
+| `hardpoint_shared_seam.lua` | 1 | pass in the combined run above (earlier **fail**: generic follower accepted an out-of-cylinder projected arrival disc) |
+| `hardpoint_guidance.lua` | 8 | added later; no result recorded in this file |
+| `hardpoint_pressure.lua` | 8 | added later; no result recorded in this file |
+| `hardpoint_team_smoke.lua` | 1 | added later; no result recorded in this file |
 
 Preserve all 1395 baseline cases, especially T-2.4, T-2.9, T-5.10/11 and T-8.4, XP/streaks and health/ammo HUD.
 
