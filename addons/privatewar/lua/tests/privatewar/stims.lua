@@ -14,6 +14,26 @@ local function lib()
     return assert(rawget(PW, "Stims"), "Stims module is not implemented")
 end
 
+-- The stims ship in the optional privatewar-stims addon; its suites skip when that addon is not mounted.
+local absentLogged = false
+
+---@return boolean
+local function absent()
+    if file.Exists("privatewar/modules/stims/shared.lua", "LUA") then return false end
+    if not absentLogged then
+        absentLogged = true
+        print("[PW] pure stim rule cases SKIPPED: the optional privatewar-stims addon is not mounted")
+    end
+    return true
+end
+
+-- Lua paths (under lua/privatewar/) that belong to the privatewar-stims addon, not to the core gamemode addon.
+local addonFiles = {
+    "equipment/stim_heal.lua", "equipment/stim_speed.lua", "equipment/stim_armor.lua",
+    "modules/stims/shared.lua", "modules/stims/init.lua", "modules/stims/cl_init.lua",
+    "hud/stims.lua", "bot_behaviors/use_stim.lua", "types/stims.lua"
+}
+
 return {
     groupName = "PW pure stim rules",
     cases = {
@@ -163,6 +183,34 @@ return {
                 value = 255
                 receive(8)
                 expect(emitted).to.deepEqual({ { "PW_StimInjected", "stim_speed" } })
+            end
+        },
+        {
+            name = "Stims addon: items, module, HUD element and bot behaviour register from privatewar-stims, not core",
+            skip = absent,
+            func = function()
+                ---@type string[]
+                local missing = {}
+                ---@type string[]
+                local inCore = {}
+                for _, path in ipairs(addonFiles) do
+                    if not file.Exists("privatewar/" .. path, "LUA") then missing[#missing + 1] = path end
+                    -- The core addon folder as deployed for development (addons/privatewar/).
+                    if file.Exists("addons/privatewar/lua/privatewar/" .. path, "GAME") then
+                        inCore[#inCore + 1] = path
+                    end
+                end
+                expect(missing).to.deepEqual({})
+                expect(inCore).to.deepEqual({})
+                local registries = assert(PW.Registries)
+                for _, id in ipairs({ "stim_heal", "stim_speed", "stim_armor" }) do
+                    expect(registries.equipment.Get(id)).to.exist()
+                end
+                expect(PW.Modules.Get("stims")).to.exist()
+                expect(registries.hud.Get("stims")).to.exist()
+                expect(registries.bot_behaviors.Get("use_stim")).to.exist()
+                expect(rawget(lib(), "_StimWanted")).to.exist()
+                expect(rawget(assert(PW.BotTactics), "_StimWanted")).to.beNil()
             end
         }
     }
