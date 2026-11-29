@@ -4,6 +4,9 @@ Status: `done`
 
 Recorded: 2026-11-21
 
+Follow-up (2026-11-30): the stim code moved from the core gamemode addon into `addons/privatewar-stims/`; see
+[stims into the addon](../in-progress/stims-into-addon.md). Paths in this record describe the original core layout.
+
 Implementation started 2026-11-22 on `feat/stim-equipment` from `226330a`. Scope is the approved three stims,
 equipment input, bot and HUD support, and optional animation integration.
 
