@@ -22,12 +22,14 @@ unresolved choices and unimplemented work. [Approved contracts](../docs/api/feat
 human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
-- [Deck performance: frame drops while shooting with bots](planned/deck-perf-frame-drops.md)
 - [Bot-only simplified weapons ("potato weapons")](planned/potato-bot-weapons.md): undecided idea
 - [Research: "Random Integration Pack 1" content from the Steam Workshop](planned/random-integration-pack-research.md)
 
 ## In progress
 
+- [Deck performance: frame drops while shooting with bots](in-progress/deck-perf-frame-drops.md): the bot-death
+  stall is fixed on branch `perf/deck-frame-drops`; the remaining cost is ARC9 itself (no `deck` lever helped);
+  maintainer decision and in-game check pending.
 - [Objective modes and spawns on Counter-Strike: Source maps](in-progress/css-map-objectives.md): authored map data
   for 18 CS:S maps merged into `main`; respawn pool decision, game test run and human checkpoint pending; generated-layout
   revisions still await approval.

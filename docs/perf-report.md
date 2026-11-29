@@ -561,6 +561,140 @@ Infection-only provider is covered by `infection_rush_policy.lua`. Existing tact
 actual A* slicing/cancellation/FIFO assertions remain intact. Temporary explicit-only capture probes are
 removed after measurement; their committed history and the sight-only control retain reproducibility.
 
+## Deck frame spikes while shooting with bots (2026-11-29)
+
+[Change record](../changes/in-progress/deck-perf-frame-drops.md). Maintainer report: strong frame drops and freezes
+while shooting in a match with bots; bad with ARC9 in hand, smaller with MW Base, fine with HL2 weapons.
+
+### Spike scene and method
+
+- Steam Deck, Proton, listen server, `gm_construct`, TDM (score limit 1000, no time limit), `bots.fill 12`: 10 bots
+  and the host. Packs installed: ARC9 (FA:S 2 `arc9_fas_*`, CS:GO `arc9_go_*`), MW Base (MW2019 packs), TFA
+  (`iw3_*`).
+- Dev scene `PWDev.Scene.Start` (`addons/privatewar-dev/lua/autorun/server/pw_perfscene.lua`): the host is invulnerable,
+  holds one weapon with its ammo refilled, fires in bursts through its own console (2 s `+attack`, 0.7 s pause, so
+  the client predicts its own shots and draws their effects) and turns to the nearest visible enemy 10 times a
+  second; once a second every living bot that holds something else gets one of the listed classes. Classes:
+  HL2 `weapon_smg1`/`weapon_ar2`; ARC9 host `arc9_go_m4a4`, ARC9 bots `arc9_go_ak47`, `arc9_go_m4a4`, `arc9_go_mp7`,
+  `arc9_fas_ak47`, `arc9_fas_m4a1`, `arc9_fas_mp5`; MW host `mg_mike4`, MW bots `mg_akilo47`, `mg_mike4`, `mg_mpapa7`,
+  `mg_falpha`, `mg_galima`, `mg_victor`. "Natural" runs leave the bots their generated loadouts (a mix of ARC9, MW
+  Base, TFA and HL2).
+- Frame sampler `pw_dev_frames` (`addons/privatewar-dev/lua/autorun/pw_frames.lua`): one `Think` hook per realm, the
+  interval between frames (`SysTime`), p99, p99.9 and the count of frames over 33, 50, 100 and 200 ms, and for every
+  frame over 50 ms what happened since the previous frame (entities created by kind, a ragdoll, a weapon, `util.Effect`
+  names, a shrinking Lua heap). It wraps nothing else, so it does not change what it measures. On a listen server the
+  server realm's interval follows the host's frames.
+- Attribution: `pw_dev_profile` (hooks), the weapon method probe `pw_dev_swepprobe` / `pw_dev_swepprobe_cl`
+  (`addons/privatewar-dev/lua/autorun/pw_swep_probe.lua`: `Think`, `PrimaryAttack`, `DrawWorldModel` and other methods
+  the engine calls directly, per base and owner) and micro-benchmarks through the dev bridge.
+- Runs are 60 s (matrix) or 30 s (A/B pairs) of LIVE after a 15 s or 10 s warm-up. Run-to-run noise is large: two
+  identical 30 s ARC9 runs differed by up to 20 ms in the average client frame, so a lever counts only when it wins
+  in every pair.
+
+### Root cause 1: every bot death stalled the frame (fixed)
+
+Every frame in which a player ragdoll was created (a death) was a server spike: 24 of 24 in the HL2 scene. The
+profiler put `bots_loadouts@PostPlayerDeath` at 71 ms per call on average, 189 ms at most (0.5 deaths per second).
+The bot class pool harvests the host's classes on every death (`PW.Loadout.ClassState`), which read about 2000
+settings per call (1984 counted). `PW.Setting` outside the match snapshot compared the cached settings index with the
+mode and module lists, and `GetList` sorts the registry on every call: 23 us per lookup with 65 modules.
+
+Fix: registries count their Base resolutions (`registry._Revision`) and the settings index is reused without reading
+the lists while both registries and revisions are the same (`sh_registry.lua`, `sh_settings_store.lua`; tests
+`perf_deck_spikes.lua`).
+
+| Measure (in game) | Before | After |
+| --- | --- | --- |
+| `PW.Setting` of a server setting | 22.8 us | 1.09 us |
+| `PW.BotLoadouts.Harvest` (host's classes, every death) | 54.7 ms | 5.7 ms |
+| `PW.BotLoadouts.PoolFor` (every death) | 52.3 ms | 9.8 ms |
+
+HL2 host and HL2 bots, 60 s (before: `hh`; after: `hh2`, `hh3`):
+
+| Run | Client avg / p99 / p99.9 (ms) | Client frames > 50 / > 100 ms | Server frames > 50 / > 100 ms | Death frames that spiked (server) |
+| --- | --- | --- | --- | --- |
+| before | 18.7 / 74.6 / 199.5 | 57 / 16 | 34 / 14 | 24 of 24 |
+| after (`hh2`) | 18.9 / 47.0 / 129.1 | 29 / 4 | 12 / 2 | 5 of 24 |
+| after (`hh3`) | 18.5 / 52.6 / 152.8 | 34 / 6 | 15 / 3 | not recorded |
+
+Natural loadouts, HL2 in the host's hands, 60 s:
+
+| Run | `arc9.perf` | Client avg / p99 / p99.9 (ms) | Client frames > 50 / > 100 / > 200 ms |
+| --- | --- | --- | --- |
+| before the fix (`hl2_off_a`) | off | 41.5 / 172.1 / 298.2 | 275 / 60 / 10 |
+| after (`nat_off`) | off | 39.4 / 134.8 / 214.0 | 332 / 43 / 3 |
+| after (`nat_deck`) | deck | 32.1 / 97.8 / 173.2 | 173 / 18 / 0 |
+
+The bots' weapon mix differs between natural runs, so this table is a hint, not an A/B. The Deck's host setting
+`arc9.perf` was `off` when this session started (the default is `deck`); the natural pair above shows what that
+costs.
+
+### Root cause 2: ARC9 weapons are expensive every frame (not fixed; measured)
+
+After the fix, 60 s per run, profiles `deck` unless named:
+
+| Host / bots | Client avg / p99 / p99.9 (ms) | Client frames > 50 / > 100 / > 200 ms | Server frames > 50 ms |
+| --- | --- | --- | --- |
+| HL2 / HL2 (`hh3`) | 18.5 / 52.6 / 152.8 | 34 / 6 / 0 | 15 |
+| HL2 / ARC9, first minute of the classes (`cold_ha`) | 44.2 / 125.7 / 228.3 | 332 / 32 / 3 | 17 |
+| HL2 / ARC9 (`ha_deck`) | 41.2 / 134.9 / 211.9 | 310 / 40 / 3 | 27 |
+| HL2 / ARC9, `arc9.perf off` (`ha_off`) | 45.4 / 174.3 / 227.9 | 377 / 61 / 8 | 46 |
+| ARC9 / HL2, `off` (`ah_off`) | 33.8 / 94.4 / 190.8 | 188 / 15 / 1 | 35 |
+| ARC9 / HL2 (`ah_deck`) | 36.4 / 95.2 / 137.5 | 225 / 12 / 0 | 38 |
+| ARC9 / ARC9 (`aa_deck`) | 79.4 / 248.9 / 357.6 | 575 / 170 / 21 | 116 |
+| ARC9 / ARC9, `off` (`aa_off`) | 94.9 / 272.1 / 335.7 | 540 / 200 / 37 | 175 |
+| HL2 / MW, first minute (`cold_hm`) | 28.9 / 74.3 / 135.7 | 106 / 7 / 0 | 18 |
+| HL2 / MW (`hm_deck`) | 28.1 / 70.3 / 139.7 | 73 / 7 / 0 | 18 |
+| MW / HL2 (`mh_deck`) | 22.5 / 45.5 / 90.2 | 17 / 0 / 0 | 3 |
+| MW / MW (`mm_deck`) | 41.2 / 107.6 / 202.3 | 259 / 19 / 2 | 30 |
+| MW / MW, `mwbase.perf off` (`mm_off`) | 40.0 / 106.0 / 168.9 | 192 / 20 / 0 | 18 |
+
+- ARC9 in the host's hands adds about 16 ms to the average frame, ARC9 in the bots' hands about 23 to 27 ms, both
+  together 60 to 76 ms (10 to 12 fps). The long frames are not isolated spikes: the whole distribution moves (p50 66 to
+  80 ms with ARC9 on both sides). MW Base costs much less: 4 ms in the host's hands, 10 ms in the bots' hands.
+- The first minute of new ARC9 or MW classes is only slightly worse than the following minutes (44.2 against 41.2 ms,
+  28.9 against 28.1 ms): first-use loading is not what the player sees here (the gamemode already sets the ARC9 model precache, see "ARC9" above).
+- Lua the hook profiler does not see (weapon methods, `aa` scene, per second): on the server the bots' ARC9 `Think`
+  76 ms (155 to 183 us per call), the host's `PrimaryAttack` 30 to 42 ms (3.6 to 5.0 ms per shot, up to 84 ms), the
+  bots' `PrimaryAttack` 21 to 30 ms; on the client the host's `PrimaryAttack` 40 ms (4.8 ms per shot, prediction),
+  `GetViewModelPosition` 12 to 14 ms, `Think` 10 to 11 ms, the other players' `DrawWorldModel` 11 ms. The hooks add
+  about 5 ms per frame on the client (`ARC9_StartCommand` 120 us per command, `ARC9_TranslucentDraw` 276 us per
+  call).
+- Lua allocation: server 11.1 MB/s with ARC9 against 8.3 MB/s with HL2 (the gamemode's bots allocate most of the
+  8.3), client 11.3 MB/s against 2.9 MB/s. A full collection takes 114 ms (client) and 124 ms (server) for about
+  60 MB live; few spike frames had a shrinking heap (3 to 7 of 29 to 57), so the garbage collector is not the main
+  cause.
+- The rest of the frame is engine work that Lua cannot see (rendering, networking of ARC9's many weapon network
+  variables, server simulation inside the host's frame; on a listen server a long frame makes the next frame
+  simulate more server ticks).
+
+### Levers measured and not added to `deck`
+
+A/B in the scenes above, alternating, 30 s per run (none won in every pair, so none joins `deck`):
+
+| Lever | Scene | Runs (client avg ms / frames > 50 ms) | Result |
+| --- | --- | --- | --- |
+| `arc9_mod_penetration 0` | ARC9 / ARC9 | off 80.3/281, on 100.0/238, off 84.1/274, on 83.3/282; host `PrimaryAttack` 3.6 and 5.0 ms per shot without, 4.0 and 4.5 ms with | no effect |
+| other players' weapons not drawn (dev `SetNoDraw`) | ARC9 / ARC9 | base 95.0/332, hidden 106.0/318, base 110.3/249, hidden 95.8/290, base 107.4/281 | no effect: drawing the bots' ARC9 models is not the cost |
+| bots' sounds dropped on the server (dev hook) | ARC9 / ARC9 | muted 96.2/298, base 83.5/308, muted 95.3/297, base 102.4/272 | no effect |
+| `r_shadows 0` | ARC9 / ARC9 | 98.3/283 against 64.8/304 with shadows | no effect |
+| `r_drawparticles 0` | ARC9 / ARC9 | 81.1/296 against 71.2/304 | no effect |
+| `arc9_muzzle_light 0` (own shots) | ARC9 / HL2 | on 42.0/176, off 38.1/136, on 42.5/175, off 37.7/140, on 38.2/132 | 3 to 5 ms and 35 to 40 fewer long frames per pair, inside the spread of identical runs (38.2/132 with the light on); p99 and p99.9 not better: not added |
+| `arc9_fx_adsblur_new 0` (aiming down sights) | ARC9 / HL2, `+attack2` | on 40.2/142, off 44.2/164, on 48.4/223, off 40.3/150, on 34.4/98 | no effect |
+
+**Levers that joined `deck` after measurement: none.** `design/04-weapons.md` d.7 is unchanged. What the
+measurements leave as levers needs a maintainer decision: fewer ARC9 weapons in the bots' hands (the undecided
+[bot-only simplified weapons](../changes/planned/potato-bot-weapons.md); the bots' ARC9 weapons cost 23 to 27 ms per
+frame, about 76 ms per second of server `Think` alone) and the host setting `arc9.perf` back to `deck`.
+
+### Other spikes left
+
+- Respawns: frames in which a bot gets a weapon with an MW Base viewmodel and attachments (`mg_viewmodel`,
+  `mg_attachment`) spiked in 4 of 7 frames after the fix (up to 295 ms before it); the server's
+  `modules:loadout@PlayerLoadout` is 11.5 ms on average and 36 ms at most per spawn. MW Base builds the gun once per
+  attachment on the server and again on the client (see "MW Base" above).
+- Deaths after the fix: 5 of 24 death frames still spiked (the 9.8 ms pool plus the ragdoll and death effects).
+
 ## Manual checks
 
 For the local manual checklist (not published) (owned by the docs lane):

@@ -70,5 +70,5 @@ GREEN after it.
 2. Switch to an MW Base weapon and back: hands correct in both; VManip actions (Quick Slide, Arctic stim) still play.
 3. Spectate a bot in-eye after death: no regression of the spectator view.
 
-Related: [Deck performance: frame drops while shooting with bots](../planned/deck-perf-frame-drops.md) (bot-held
+Related: [Deck performance: frame drops while shooting with bots](../in-progress/deck-perf-frame-drops.md) (bot-held
 viewmodels are drawn or at least processed on the client; a possible frame-time cost).
