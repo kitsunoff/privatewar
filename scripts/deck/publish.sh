@@ -3,32 +3,45 @@
 set -o errexit -o nounset -o pipefail
 usage() {
     echo 'Usage: publish.sh create --addon NAME --icon FILE.jpg' >&2
-    echo '       publish.sh update --addon NAME --id ID --changes TEXT [--icon FILE.jpg]' >&2
+    echo '       publish.sh update --addon NAME --id ID (--changes TEXT | --changes-file FILE) [--icon FILE.jpg] [--check]' >&2
+    echo '--changes is one ASCII line; --changes-file may hold several ASCII lines (Steam BBCode).' >&2
+    echo '--check validates the arguments, prints the change note and exits without connecting.' >&2
 }
 mode="${1:-}"
 case "$mode" in create | update) shift ;; *) usage; exit 2 ;; esac
-addon=privatewar id= changes= icon=
+addon=privatewar id= changes= changes_file= icon= check=
 while (($#)); do
     case "$1" in
-        --addon | --id | --changes | --icon)
+        --addon | --id | --changes | --changes-file | --icon)
             [[ $# -ge 2 && -n "$2" ]] || { usage; exit 2; }
             case "$1" in
                 --addon) addon="$2" ;; --id) id="$2" ;;
-                --changes) changes="$2" ;; --icon) icon="$2" ;;
+                --changes) changes="$2" ;; --changes-file) changes_file="$2" ;;
+                --icon) icon="$2" ;;
             esac
             shift 2 ;;
+        --check) check=1; shift ;;
         *) usage; exit 2 ;;
     esac
 done
 [[ "$addon" =~ ^privatewar(-[a-z0-9]+)*$ && "$addon" != privatewar-dev ]] || { echo 'Invalid addon name' >&2; exit 2; }
 if [[ "$mode" == create ]]; then
-    [[ -n "$icon" && -z "$id" && -z "$changes" ]] || { usage; exit 2; }
+    [[ -n "$icon" && -z "$id" && -z "$changes" && -z "$changes_file" && -z "$check" ]] || { usage; exit 2; }
 else
-    [[ "$id" =~ ^[0-9]+$ && -n "$changes" ]] || { usage; exit 2; }
-    [[ "$changes" != *$'\n'* && "$changes" != *$'\r'* ]] || { echo 'Changes must be a single line' >&2; exit 2; }
-    LC_ALL=C grep -q '^[ -~]*$' <<<"$changes" || { echo 'Changes must use ASCII characters' >&2; exit 2; }
+    [[ "$id" =~ ^[0-9]+$ ]] || { usage; exit 2; }
+    if [[ -n "$changes_file" ]]; then
+        [[ -z "$changes" ]] || { echo 'Use either --changes or --changes-file' >&2; exit 2; }
+        [[ -f "$changes_file" ]] || { echo 'Changes file not found' >&2; exit 2; }
+        if LC_ALL=C grep -q $'\r' "$changes_file"; then echo 'Changes file must use LF line endings' >&2; exit 2; fi
+        changes="$(cat -- "$changes_file")"
+    else
+        [[ "$changes" != *$'\n'* && "$changes" != *$'\r'* ]] || { echo 'Changes must be a single line' >&2; exit 2; }
+    fi
+    [[ "$changes" =~ [^[:space:]] ]] || { echo 'Changes must not be empty' >&2; exit 2; }
+    if LC_ALL=C grep -q -v '^[ -~]*$' <<<"$changes"; then echo 'Changes must use ASCII characters' >&2; exit 2; fi
 fi
 [[ -z "$icon" || -f "$icon" ]] || { echo 'Icon file not found' >&2; exit 2; }
+if [[ -n "$check" ]]; then printf '%s\n' "$changes"; exit 0; fi
 
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 [[ -f "$REPO_ROOT/addons/$addon/addon.json" ]] || { echo 'Addon not found' >&2; exit 2; }

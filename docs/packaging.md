@@ -71,7 +71,11 @@ nix develop --command bash scripts/deck/publish.sh create --addon privatewar --i
 nix develop --command bash scripts/deck/publish.sh update --addon privatewar --id 3836206472 --changes 'Fix bot navigation'
 ```
 
-`--addon` defaults to `privatewar`; use `privatewar-arc9` for the separate integration. Create requires a 512×512 baseline JPEG icon; update accepts an optional `--icon`. The script does not validate the image format. Update requires the existing numeric Workshop ID and a single-line ASCII change note. Save the ID printed by the first upload; do not use create to update an existing item. Review the staged content and change note before running either command: both immediately upload to Workshop. Set the description, screenshots and visibility on the Workshop page.
+`--addon` defaults to `privatewar`; use `privatewar-arc9` for the separate integration. Create requires a 512×512 baseline JPEG icon; update accepts an optional `--icon`. The script does not validate the image format. Update requires the existing numeric Workshop ID and a change note: either a single ASCII line with `--changes`, or a file of ASCII lines with LF endings with `--changes-file` (Steam BBCode such as `[list]` is allowed). Add `--check` to an update to validate the arguments and print the resulting change note without connecting to the Deck:
+
+```bash
+nix develop --command bash scripts/deck/publish.sh update --addon privatewar --id 3836206472 --changes-file notes.txt --check
+``` Save the ID printed by the first upload; do not use create to update an existing item. Review the staged content and change note before running either command: both immediately upload to Workshop. Set the description, screenshots and visibility on the Workshop page.
 
 The script uses the Linux `gmad` and `gmpublish` binaries if present; otherwise it attempts the Windows binaries with GMod's configured Proton and compatibility prefix. Steam must be signed in on the Deck. Failed uploads may leave an empty Workshop item; inspect Workshop before retrying create.
 
