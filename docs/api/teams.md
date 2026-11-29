@@ -19,8 +19,10 @@ A mode declares `MODE.Teams = N` (`0` = FFA). Teams are indices `1..N`; names an
 | Function | Realm | Contract |
 | --- | --- | --- |
 | `PW.Teams.GetActive() -> integer[]` | shared | The list `{ 1, ..., N }` of the current match; empty in FFA and outside a match. The returned table is cached and shared: do not modify it |
-| `PW.Teams.Smallest() -> integer?` | shared | The active team with the fewest players (by `Player:Team()` of every player); ties go to the lowest index; `nil` when there are no active teams |
+| `PW.Teams.Smallest() -> integer?` | server | The active team with the fewest players (by `Player:Team()` of every player); ties go to the lowest index; `nil` when there are no active teams |
 | `PW.Teams.Swap(players?) -> integer` | server | Swaps the sides for round modes (`modes.md` "`round_base`", T-2.3): every player of an active team moves one team along, team `i` to `i + 1` and the last team to `1` (two teams: a plain swap). Players outside `1..N` keep their team. `players` defaults to every connected player (in `UserID` order). Returns how many players changed team. `N` is `#PW.Teams.GetActive()`; with no active teams it moves nobody and returns `0` |
+| `PW.Teams.PlaceLate(ply) -> integer?` | server | Validated late placement during `LIVE` (see "Late join" and "Managed placement and transitions"); `nil` when the module is disabled, the player is invalid, the phase is not `LIVE` or nobody is placed. Returns the new team |
+| `PW.Teams.Transition(ply, to, reason) -> boolean, string?` | server | Managed role change, see "Managed placement and transitions" |
 | `PW.IsEnemy(a, b) -> boolean` | shared | Asks the question hook `PW_IsEnemy(a, b)` first; a boolean answer wins (other answers are ignored). Otherwise: the same player is never an enemy; with no active teams (FFA, or outside a match) everyone else is an enemy; else players on different teams are enemies |
 
 Internal, pure: `PW.Teams._SwapMap(n)` is the table team to destination team; `_SwapAssignment(n, assignment)` is a
@@ -91,8 +93,10 @@ observer bodies are eligible; observer mode alone does not exclude them. `PW_Can
 to, reason)` must answer exactly `true`. **First non-nil answer wins**: an earlier false blocks, but a
 later false cannot override an earlier true. There is no global false-veto priority.
 
-Invalid/reentrant requests fail without mutation/events; authorized same-team requests succeed without
-events. Changed-team order, synchronously before return:
+Invalid/reentrant requests fail without mutation/events, with the reason `inactive` (module, mode, phase or a
+reentrant call), `not admitted` (player), `invalid request` (destination or reason) or `unauthorized` (the
+question did not answer `true`); an error inside the change is raised again. Authorized same-team requests succeed
+without events. Changed-team order, synchronously before return:
 
 1. Notification `PW_PlayerTeamChanging(ply, from, to, reason)` stops all managed brains, including
    their OnEnd callbacks, before `SetTeam`.
