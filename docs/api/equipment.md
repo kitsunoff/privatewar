@@ -91,6 +91,7 @@ The slots `lethal` and `tactical` (kind `equipment`, filter `{ slot }`) are decl
 | `Count(ply, slot)` | Uses left (integer). Server: the server state, mirrored into the grenade SWEP's ammo. Client: the ammo of the slot's grenade SWEP when the player holds it, else the networked value; 0 when the slot is empty |
 | `Item(ply, slot)` | The item id in the slot, `nil` when empty |
 | `Use(ply, slot, use?)` | Server. In `LIVE`, for a living player with uses left and the cooldown passed, uses the slot; equips the player first when they have no state yet. For an item with a grenade SWEP: selects the SWEP (giving it when missing), calls `OnUse` with `use` and the SWEP, and returns to the previous weapon once the grenade is in hand: from `BotHold` after the throw it checks every `BotPoll` seconds, up to `BotPollMax`, because a weapon base may finish the switch to the grenade only after its holster animation (the return is not fixed at `BotHold`). For an item without one: calls `OnUse` directly. On success the count drops, the cooldown starts and the count is published. Returns whether the item was used. **Bots use this function directly** (`bot_behaviors/throw_equipment.lua`) |
+| `Revoke(ply)` | Server. Removes the owner's live projectiles (`PW.Throwables.Revoke`), cancels a cook, strips the grenade SWEPs, zeroes their ammo, ends the instances and forgets the previous weapon ([role policy](role-policy.md)) |
 | `_Release(ply, wep, use?)` | Server. The grenade SWEP's release: uses the SWEP's slot (only when the slot's item names this SWEP class) with `use` and the SWEP; then the store's `afterThrow` (after the last grenade: switch back after `SwitchDelay`). Returns whether a grenade was thrown |
 | `_ClientUse(ply, slot)` | Server. Resolve a usable entry; reject missing entries and any item with a grenade SWEP. Return whether spending the weapon-less use succeeded |
 | `_KeyAction(itemId, weaponClass, count)` | Shared, pure. Return nil for no item or no charge, `"select"` for a grenade SWEP or `"use"` for a weapon-less item |
@@ -107,7 +108,9 @@ Life cycle (server): the spawn hook equips in `LIVE` only, resolving the loadout
 `PW_PlayerLoadout` and a picked class count) and refilling every count. After the loadout's weapons are given
 (`PW_LoadoutGiven`, one tick later so perks and wildcards are equipped) the grenade SWEPs are given with ammo = count; a
 new loadout in the same life gives them again with the count left. Death (`PostPlayerDeath`), disconnect and the end of
-the match (`PW_MatchEnd`) end the instances and empty the slots. Equipment is spent on death and refilled on spawn.
+the match (`PW_MatchEnd`) end the instances and empty the slots; `PW_RoundPreparing` revokes every owner
+(`Revoke`). Equipment is spent on death and refilled on spawn. `PW_CanUseLoadoutKind(ply, "equipment")` answering
+exactly `false` blocks equipping, using and giving the grenade SWEPs.
 
 State reaches the client as NW2 values of the player, written only when they change: `pw_eq_<slot>` (item id string,
 empty when none) and `pw_eqn_<slot>` (count); the count is also the grenade SWEP's ammo.
@@ -177,9 +180,10 @@ owner)` runs and the entity is removed.
 | `drop` | Drop at the owner's body (waist height, the body's velocity) instead of throwing from the eye; allowed for a dead owner |
 
 Defaults (`PW.Throwables.Defaults`): speed 900 units per second along the aim plus 180 up, spawned 18 units in front of
-the eye, the thrower's velocity added; fuse 3 s, clamped to 0.05 to 10 s. The generic projectile is the entity
+the eye, the thrower's velocity added; fuse 3 s, clamped to 0.05 to 10 s (`minFuse`, `maxFuse`). The generic projectile is the entity
 `pw_grenade` (`PW.Throwables.EntityClass`): a physics model with an owner that does not collide with it, bounce sounds
-only. Live projectiles are removed without detonating at the end of the match (`PW.Throwables._RemoveAll`).
+only. Live projectiles are removed without detonating at the end of the match (`PW.Throwables._RemoveAll`);
+server `PW.Throwables.Revoke(owner)` removes only that owner's live projectiles, also without detonating.
 
 | `PW.Throwables` | Contract |
 | --- | --- |
@@ -204,7 +208,7 @@ factor is 1 when the player faces the flash within 60 degrees, down to 0.2 when 
 
 `PW_Blinded(ply, strength, seconds)`: notification (`PW.Notify`), server. Fired by `PW.Throwables.Blind` for every
 blinded player, bots included, so the bot perception may listen. `strength` is 0..1, `seconds` is the blind duration.
-Flash resistance scales strength before this notification. The resolved 8-bit strength and
+Flash resistance (`PW.Stat(ply, "flash_strength", strength)`) scales strength before this notification. The resolved 8-bit strength and
 its derived duration are identical for human packets and bot status. A weaker simultaneous
 flash cannot shorten a stronger remaining status. Ordinary bots suppress new visual
 recognition and weapon firing while impairment exceeds 0.05; legitimate old memory and
