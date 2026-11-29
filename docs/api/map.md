@@ -2,7 +2,7 @@
 
 Status: frozen on 2026-11-07, changes only through the orchestrator.
 
-Approved revision (2026-11-11), not implemented: [feature contracts](feature-contracts.md#snd-map-eligibility-and-activation)
+Approved revision (2026-11-11), implemented, game verification pending: [feature contracts](feature-contracts.md#snd-map-eligibility-and-activation)
 supersede the authored-only S&D rule and extend ModeFits/readiness/generated-data lookup. The legacy descriptions
 below remain implementation history for those affected seams, not permission to ignore the new activation guard.
 Other objective modes and all ordinary spawn APIs are unchanged.
@@ -89,9 +89,10 @@ Types: `lua/privatewar/types/map.lua`.
 | `PW.Map.Get(mapName?) -> MAP?` | shared | The map data entry of a map (default: the current map, `game.GetMap()`), looked up by `PW.Map.Id`. `nil` without a file or when the entry is disabled |
 | `PW.Map.GetModeData(modeId) -> table?` | shared | The `MAP.Modes.<modeId>` table of the current map. Returns the first existing entry along the mode's `Base` chain: `hardcore_dom` has no entry, its base `dom` has one, so it gets `MAP.Modes.dom`. `nil` when no mode of the chain has an entry, when the map has no data file, or when the entry is not a table (`03-mapdata.md` d.6) |
 | `PW.Map.GetSpawns(firstTeam?) -> table<integer, { pos: Vector, yaw: number }[]>` | server | The spawn points of the current map by team index, after the layers of "Spawn sources". Optional integer `firstTeam` preserves an existing detected team pool on the quality-fallback path (see below); it does not change authored spawns or the legacy `<8` fallback. Empty when no layer has a point. Do not modify the result |
-| `PW.Map.GetDetectedSpawns() -> ...` | server | Layer 2 only: the auto-detected spawn points, grouped like `Spawns`. Collected once per map at `InitPostEntity` (and on first use if the cache is empty); the cache survives `pw_reload`. Do not modify the result |
+| `PW.Map.GetDetectedSpawns() -> ...` | server | Layer 2 only: the auto-detected spawn points, grouped like `Spawns`. Collected at `InitPostEntity` and again after `PostCleanupMap` (and on first use if the cache is empty); the cache survives `pw_reload` only during `PREMATCH`, `LIVE` or `POSTMATCH` (a reload in another phase drops it, see "Hooks"). Do not modify the result |
 | `PW.Map.GetNavSamples() -> { pos: Vector, yaw: number }[]` | server | The navmesh fallback points (layer 3), any team. Empty without a navmesh or before the navmesh was read. Do not modify the result |
-| `PW.Map.ModeFits(mode, mapName) -> boolean, string?` | shared | Whether a mode is offered on a map, for any map that has a data file (not only the current one); see "`MODE.MapData` and `MODE:ValidateMapData`" |
+| `PW.Map.ModeFits(mode, mapName) -> boolean, string?, string?` | shared | Whether a mode is offered on a map, for any map that has a data file (not only the current one); the third return is `"authored"`, `"provisional"` or `"generated"` for a mode with `MapData` (see "`MODE.MapData` and `MODE:ValidateMapData`" and [feature contracts](feature-contracts.md#snd-map-eligibility-and-activation)) |
+| `PW.Map.GetModeReadiness(modeId)`, `PW.Map.GetModeAvailability(modeId, mapName?)`, `PW.Map.SetModeReadiness(...)`, `PW.Map.SetGeneratedModeData(modeId, data?)`, `PW.Map.IsNavReady()` | server (`GetModeAvailability` shared) | Readiness and generated mode data of the current map; see [feature contracts](feature-contracts.md#snd-map-eligibility-and-activation) |
 | `PW.Map.PauseNav(paused)` | server | Navmesh generation (`navgen`, below) calls it: `true` pauses the fallback sampler and drops the cached navmesh areas (the generation destroys the navmesh; `GetNavAreas` is empty, the already sampled points stay); `false` resumes it. The map reloads when generation ends, which starts the sampling over |
 | `PW.Map.GetNavAreas() -> CNavArea[]` | server | Every navmesh area, read once after the map loaded (`navmesh.GetAllNavAreas` allocates a new table each call, so read this instead; for the bots). Empty without a navmesh or before it was read. Do not modify the result |
 
@@ -140,8 +141,11 @@ a reason:
 | `mode.MapData ~= true` | `true` (no data needed) |
 | the map has no data file (`PW.Map.Get` is `nil`) | `false`, `no map data` |
 | no `MAP.Modes.<id>` along the mode's `Base` chain (the same walk as `GetModeData`) | `false`, `no data for <mode id>` |
+| no authored data, but the mode's `MapCandidate(mapName)` accepts the map (S&D on `de_` maps) | `true`, third return `"provisional"`, or `"generated"` once the current map's generated data is ready |
+| the current map's readiness of a `MapReadiness` mode is `rejected` | `false`, the readiness reason |
+| an authored entry that is not a table | `false`, `Authored map data is invalid` |
 | the mode has no `ValidateMapData` method | `true` |
-| `PW.Call(mode, "ValidateMapData", data)` returns `true` | `true` |
+| `PW.Call(mode, "ValidateMapData", data)` returns `true` | `true` (third return `"authored"`) |
 | any other answer | `false`, the reason it gave (`ValidateMapData failed` when it is not a string); one log line per map and mode pair (`map <map>: invalid data for mode <id>, the mode is hidden there: <reason>`), not repeated |
 
 Absent data is not logged, only invalid data is. The test does not check that the map is installed or that the mode is
@@ -190,8 +194,9 @@ Thresholds `PW.Map._NavRules` (lane agent decision, T-2.8; `03-mapdata.md` d.7):
 - The samples are the centres of the eligible areas, spread evenly over the list (one slot per point); a centre where
   a standing player hull does not fit (a hull trace at the centre lifted by the step height, `MASK_PLAYERSOLID`) is
   replaced by the next area of its slot. Each point faces the middle of all samples.
-- The sampling runs once per map, in the first `Think` after `InitPostEntity` (the engine loads the `.nav` after it;
-  retried up to 5 times, 1 s apart, while the area count is 0). The areas are cached for `PW.Map.GetNavAreas`. Without
+- The sampling runs in the first `Think` after `InitPostEntity` (the engine loads the `.nav` after it;
+  retried up to 5 times, 1 s apart, while the area count is 0), and again after `PostCleanupMap`, after a reload
+  outside a match and after `PauseNav(false)`. The areas are cached for `PW.Map.GetNavAreas`. Without
   a navmesh: one log line (`map <name>: no navmesh; navmesh spawn fallback unavailable`), no samples.
 - Pausing the sampler during navmesh generation (`notes/11-navmesh-generation.md`, "What the server does on confirm",
   step 2): `PW.Map.PauseNav(true)`, called by the `navgen` module (see "Navmesh generation").
@@ -227,7 +232,7 @@ these extra checks or change its first-spawn behavior.
   `StartSolid` and `AllSolid` false. A brush-only floor trace from 8 units above to 32 below must hit within 8 units
   of `pos`, with neither solid flag and a normal within the existing 30-degree slope limit.
 - Validation runs in `_LoadNav`, not per spawn; the resulting supplements are cached in `PW._Map.nav` alongside
-  the samples and survive `pw_reload`. A detected-spawn refresh invalidates supplements; `PauseNav(true)` drops
+  the samples and survive `pw_reload` during a match (`PREMATCH`, `LIVE`, `POSTMATCH`). A detected-spawn refresh invalidates supplements; `PauseNav(true)` drops
   supplements and areas while retaining legacy samples. `GetSpawns` only layers the cached results; it does not
   rebuild the graph or revalidate supplements on demand. Missing/rejected supplements leave detected spawns intact.
 - Supplements append only to `AnyTeam`; detected lists are not rewritten. On this quality path,
@@ -246,7 +251,8 @@ these extra checks or change its first-spawn behavior.
 - The module answers the question hook `PW_SelectSpawn(ply)` itself (a module listener, during `LIVE`, for player
   entities only) with `Pick(ply)` and default `opts`; the hook is fired by the `match_rules` module from
   `GM:PlayerSelectSpawn` (`modes.md` "Match rules module"), which applies the `{ pos, yaw }` answer when the player
-  spawns. A mode may answer the hook first, or call `Pick` with its own `opts`.
+  spawns. When the active mode has a `PW_SelectSpawn` method, the module listener returns that method's answer
+  (through `PW.Call`) instead of `Pick`; such a mode may call `Pick` with its own `opts`.
 - Return value: a new table `{ pos, yaw }` (`PW.SpawnPoint`), or `nil` (no `mapdata` module, the map has no point, or
   every sampled point is hull-blocked): the base gamemode then chooses. The chosen point is remembered as recently
   used.
@@ -519,11 +525,19 @@ entity class; no generation without the privilege or outside `LOBBY`.
 
 ## Hooks
 
-The map lane defines no new hooks in the design. It takes part in:
+The map lane defines no new hooks in the design. The approved readiness revision added one notification:
+
+- `PW_MapDataInvalidated(reason, cause?)` (server, `PW.Notify`, no return): fired by the `mapdata` module after
+  generated mode data and readiness are dropped: at `InitPostEntity`, `PostCleanupMap`, `PauseNav(true)` and on
+  `PW_RegistriesLoaded` with `cause = "reload"`. Except for a reload during `PREMATCH`, `LIVE` or `POSTMATCH`, it
+  also drops the navmesh and detected-spawn caches and clears the Global2 bool `pw_map_nav_ready`. The S&D owner consumes it
+  ([feature contracts](feature-contracts.md#snd-map-eligibility-and-activation)).
+
+It takes part in:
 
 | Hook | Type | Arguments | Role | Source |
 | --- | --- | --- | --- | --- |
-| `PW_SelectSpawn` | question | `ply: Player` | The spawns module answers it with `PW.Spawns.Pick`; a mode may answer first. Returns an entity or `{ pos, yaw? }`. Fired by the `match_rules` module (`modes.md`) | `02-modes.md` d.7; `03-mapdata.md` d.7 |
+| `PW_SelectSpawn` | question | `ply: Player` | The spawns module answers it with `PW.Spawns.Pick`, or with the active mode's `PW_SelectSpawn` method when it has one. Returns an entity or `{ pos, yaw? }`. Fired by the `match_rules` module (`modes.md`) | `02-modes.md` d.7; `03-mapdata.md` d.7 |
 | `PW_IsEnemy` | question | `a, b` | Used by `Pick`; documented in `teams.md` | `03-mapdata.md` d.7 |
 | `PW_RegistriesLoaded` | notification | none | After it every `maps/` entry is registered and `Base` is resolved (`core.md`) | `01-extensibility.md` d.5 (open question 5) |
 
