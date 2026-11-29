@@ -14,6 +14,7 @@
 ---@field bots string[]? classes for the bots; empty or nil: the bots keep their loadouts
 ---@field burst number? seconds of +attack (default 2)
 ---@field pause number? seconds of -attack (default 0.7)
+---@field ads boolean? the host aims down the sights (+attack2) for the whole scene
 
 PWDev = PWDev or {}
 local lib = {}
@@ -101,6 +102,8 @@ function lib.Start(opts)
         timer.Create("PWDev.Scene.Fire", firing and burst or pause, 1, fireStep)
     end
     timer.Create("PWDev.Scene.Fire", 1, 1, fireStep)
+    local first = host()
+    if first ~= nil then first:ConCommand(opts.ads and "+attack2" or "-attack2") end
     timer.Create("PWDev.Scene.Aim", 0.1, 0, function()
         local ply = host()
         if ply ~= nil then aim(ply) end
@@ -127,6 +130,7 @@ function lib.Stop()
     local ply = host()
     if ply ~= nil then
         ply:ConCommand("-attack")
+        ply:ConCommand("-attack2")
         ply:GodDisable()
     end
 end
@@ -164,4 +168,25 @@ function lib.Probe()
     print(string.format("[PW] scene probe bots_armed=%d %s host=%s arc9.perf=%s mwbase.perf=%s", alive,
         table.concat(parts, " "), IsValid(wep) and wep:GetClass() or "-", tostring(PW.Setting("arc9.perf")),
         tostring(PW.Setting("mwbase.perf"))))
+end
+
+---@param ent Entity
+---@return boolean
+local function botSource(ent)
+    if not IsValid(ent) then return false end
+    if ent:IsPlayer() then return (ent --[[@as Player]]):IsBot() end
+    local owner = ent:GetOwner()
+    return IsValid(owner) and owner:IsPlayer() and (owner --[[@as Player]]):IsBot()
+end
+
+---A/B experiment: sounds emitted by bots and their weapons on the server are dropped while on.
+---@param on boolean
+function lib.MuteBots(on)
+    if not on then
+        hook.Remove("EntityEmitSound", "PWDev.Scene.Mute")
+        return
+    end
+    hook.Add("EntityEmitSound", "PWDev.Scene.Mute", function(data)
+        if botSource(data.Entity) then return false end
+    end)
 end
