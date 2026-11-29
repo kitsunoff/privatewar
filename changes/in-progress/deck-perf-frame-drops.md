@@ -11,6 +11,13 @@ drops and freezes. With ARC9 in hand it is bad; MW Base shows smaller issues; HL
 **strong frame drops (spikes), not low average FPS**. The `deck` mode must be tuned hard so it does not freeze,
 without turning the picture into a potato where that is avoidable.
 
+## Playtest feedback (2026-11-29)
+
+The maintainer played `de_train` (12 slots, bots) on the Deck with the integration branch and `arc9.perf` switched
+back to `deck` (it had been `off` on that device). Translated: "it got much better; not the mess it was before, now
+it is tolerable". Remaining ARC9 cost is tracked as the undecided
+[bot-only simplified weapons](../planned/potato-bot-weapons.md) idea.
+
 ## User decisions (2026-11-29)
 
 1. The `deck` profile may cut everything that a measurement shows helps against the drops, including ARC9

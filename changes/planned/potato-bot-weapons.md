@@ -5,6 +5,9 @@ Recorded: 2026-11-29
 
 Undecided idea, saved by the maintainer for the future; not scheduled and not authorized for implementation.
 
+Measurements (2026-11-29, `docs/perf-report.md`) show that bot-held ARC9 weapon logic is the largest remaining
+frame cost on the Deck. After the playtest the maintainer kept this as a future idea to think about, not scheduled.
+
 Weapon packs for GMod weapon bases are heavy (penetration, ballistics, effects) and cost frame time when many bots
 shoot. Idea: a layer that takes the existing weapon bases (ARC9, MW Base, TFA) and, for bot-held weapons, drops the
 expensive machinery while keeping the weapon's identity and balance-relevant stats.
