@@ -77,11 +77,18 @@ the saved human operator or the bot's existing session choice. The Infection can
 | `PW.Operators.CheckChoice(choice) -> boolean` | Shared, pure syntax check; the server also validates existence and unlocks before storing |
 | `PW.Operators.BotPick(entries, roll) -> entry?` | Shared, pure |
 | `PW.Operators.Colour(facts) -> { r, g, b }` | Shared, pure, in 0..1 |
-| `PW.Operators.Cards(entries, choice, auto) -> cards, selected` | Shared, pure: the picker cards (`Auto` first; locked cards use `PW.Unlocks.LockText` for the requirement, including `"<price> CR"`, `"LV <n>"` or `"REWARD"`) |
-| `PW.Operators.LiveInput(unlocked?)` | Shared: the stock models and the enabled economy entries |
+| `PW.Operators.Cards(entries, choice, auto, isNew?) -> cards, selected` | Shared, pure: the picker cards (`Auto` first; locked cards use `PW.Unlocks.LockText` for the requirement, including `"<price> CR"`, `"LV <n>"` or `"REWARD"`; an open store entry gets the badge `STORE`, and `isNew(id)` marks a new store entry) |
+| `PW.Operators.LiveInput(unlocked, requirement)` | Shared: the stock models and the enabled economy entries; `requirement(id)` returns the entry's `PW.UnlockRequirement` |
+| `PW.Operators.OptionIds(entries) -> string[]` | Shared, pure: `auto` followed by the entry ids (the options of the setting) |
+| `PW.Operators.ParseColour(text) -> number[]?`, `NormalPath(path)`, `Pretty(name)` | Shared, pure: a `cl_playercolor` value `"r g b"` in 0..1; a lowercase path with forward slashes; a display name (`male_07` to `Male 07`) |
+| `PW.Operators.Send()` | Client: sends `pw_operator_model` with `LocalChoice()` |
 | `PW.Operators.LocalList()`, `LocalChoice()`, `LocalModel()` | Client: the local list, the setting, the resolved model path |
 | `PW.Operators.Choose(choice) -> boolean` | Client: writes the setting (false for a locked or unknown choice) |
 | `PW.Operators.OpenPicker()` | Client: switches the open menu to LOADOUT and pushes `loadout_operator`; console command `pw_operator` |
+
+Constants: `Auto` (`"auto"`), `FallbackName` (`"kleiner"`), `FallbackPath` (`models/player/kleiner.mdl`),
+`MaxChoiceBytes` (64), `DefaultColour` (`{ 0.24, 0.34, 0.41 }`), `Setting` (`"operators.model"`) and `NetName`
+(`"pw_operator_model"`).
 
 Internal: `_NewStore`, `_ListFor`, `_OnRequest`, `_OnSetModel` and the state `PW._Operators`.
 The economy entries in the pure list input can carry a `PW.UnlockRequirement`; without a live requirement
