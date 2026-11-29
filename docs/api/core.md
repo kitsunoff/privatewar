@@ -164,6 +164,7 @@ every resolved entity that has no field of that name (the loader gives `modes` a
 | `Register(tbl, id, opts?) -> boolean` | Fires `PW_PreRegister` first; `false` from it or invalid arguments → returns `false`. Re-registering an id replaces it (d.12). `opts.soft = true` fills only missing fields of an existing entry, nested tables merged per key, never overwrites (`04` d.3). After the main load, a registration (also a soft one) re-resolves at once only the registered id and the entities whose stored `Base` chain includes it; every other resolved table stays the same and valid |
 | `Get(id) -> PW.Entity?` | Resolved entity (base fields, then own fields), `nil` if unknown, unresolved or failing the required-field check (see "Required fields") |
 | `GetStored(id) -> table?` | The table as registered, without `Base` applied |
+| `Kind` (field) | The kind id the registry was created for, for example `"modes"` |
 | `GetList() -> PW.Entity[]` | Resolved non-abstract entities that passed the required-field check, sorted by id |
 | `GetEnabledList() -> PW.Entity[]` | `GetList()` without disabled entities (by an enable ConVar or after an error), sorted by id. Use it for anything shown or picked in a match (mode vote, loadout, HUD, bots) |
 | `ResolveAll()` | Resolves `Base` for every entry. Missing base, failed base and cycles: one log line, the entity is unresolved (`Get` returns `nil`) |
@@ -200,8 +201,9 @@ Source: `sh_registry.lua`, `sh_loader.lua` (T-1.7), `design/01-extensibility.md`
 
 - `KIND.Subscribe` is `"always"` or `"never"`. Omitted or unknown means `"never"`; an unknown value logs one line
   (`<kind>: Subscribe must be "always" or "never", got "<value>"; using "never"`) when the registry is created.
-- The built-in `modules` kind is `"always"`; the built-in `kinds` kind is `"never"`. A future `modes` kind must
-  declare `"never"`: the active mode is dispatched through `PW.ActiveMode`, never subscribed (d.18).
+- The built-in `modules` kind is `"always"`; the built-in `kinds` kind is `"never"`. The `modes` kind declares
+  `"never"` (`lua/privatewar/kinds/modes.lua`): the active mode is dispatched through `PW.ActiveMode`, never
+  subscribed (d.18).
 - In an `"always"` registry, every function field whose name starts with `PW_` (sorted) of a resolved, enabled,
   non-abstract entity is subscribed with `hook.Add(name, entity, fn)`; GMod passes the entity as `self`. Other
   names (engine hooks) are never subscribed; modules add those with `hook.Add` themselves.
@@ -234,6 +236,7 @@ Internal (d.14), listed so other lanes do not depend on them:
 | `registry._DisabledReason(id) -> string?` | The reason given to `_Disable`, `nil` when enabled |
 | `registry._Release(keep?)` | Removes every subscription and invalidates every entity of the registry (it is replaced), except the ids in `keep` (`{ [id] = true }`), which stay valid |
 | `registry._Released() -> boolean` | Whether `_Release` ran |
+| `registry._Revision() -> integer` | A counter that grows on every full or partial re-resolution; the settings store uses it to cache |
 | `PW.Registry._HookMethods(tbl) -> string[]` | Names of the `PW_*` functions of a table, sorted |
 | `entity._Registry` | The registry that resolved the entity |
 
@@ -412,7 +415,8 @@ Source: `sh_reload.lua` (shared), `sv_reload.lua` (server), `sh_loader.lua`, `sv
   `PW.Reload.Run("pw_reload from the server")`.
 - `GM:OnReloaded` (auto refresh) runs `PW.Reload.Run("auto refresh")` on each realm on its own and sends nothing
   to clients. Auto refresh of a gamemode file also re-runs `shared.lua`, which boots once more.
-- A reload does not touch the running match: `PW.ActiveMode` stays valid (its old registry keeps that id), and the
+- A reload does not touch the running match: `PW.ActiveMode` and the match's pinned dependency definitions
+  (`MODE.Dependencies`, see "Phases and match") stay valid (their old registries keep those ids), and the
   enable and settings snapshots are kept. The next match (`Start` or a rotation) uses the reloaded definition of
   the mode; if the mode no longer exists, `Start` logs `match start ignored: mode <id> is no longer registered
   (reloaded)` and returns `false`, and a rotation aborts to `LOBBY` with that reason.
@@ -559,10 +563,11 @@ Source: `gamemodes/privatewar/gamemode/core/sh_phase.lua` (shared rules), `sv_ma
 
 | Function | Contract |
 | --- | --- |
-| `Start(mode, map?) -> boolean` | Only in `LOBBY` and outside a phase change, with a table that has a string `ClassName` and a `map` that is `nil` or a string; otherwise one log line and `false`. Clears the abort reason. If the mode has a `_Registry`, its current table is taken from `registry.Get(ClassName)`. While a map change is running: one log line and `false`. With no map or the current map: enters `PREMATCH` for `pw_prematch_timeout` seconds. With another map: writes the pending file, then runs `changelevel` and returns `true`; the phase stays `LOBBY` (see "Map change"); `false` with one log line if the file could not be written |
+| `Start(mode, map?) -> boolean` | Only in `LOBBY` and outside a phase change, with a table that has a string `ClassName` and a `map` that is `nil` or a string; otherwise one log line and `false`. Clears the abort reason. If the mode has a `_Registry`, its current table is taken from `registry.Get(ClassName)`. While a map change is running: `false`. A mode with `MapReadiness = true` first passes the readiness preflight (header above): `true` with the request waiting in `LOBBY`, or `false` when refused. With no map or the current map: enters `PREMATCH` for `pw_prematch_timeout` seconds. With another map: schedules the change (`PW.MapChange.Schedule`, see "Map change") and returns `true`; the phase stays `LOBBY`. A pending file that cannot be written when the change begins aborts later |
 | `Finish(result?) -> boolean` | Called by the mode when the match is over: `LIVE -> POSTMATCH` for `pw_postmatch_time` seconds; `result` is passed to `PW_MatchEnd`. Outside `LIVE` the transition is rejected (one log line, `false`). During a phase change (for example from `MODE:Start`) it is queued, runs right after it, and returns `true` |
 | `EndVote() -> boolean` | Ends `VOTE` now, with the same step as the `VOTE` timer: asks `PW_NextMatch` (see "Hooks") and starts the answer in `PREMATCH` for `pw_prematch_timeout` seconds, or changes the map ("Map change"). Used by the vote module for an early end (every human voted) and for the host's pick. Returns `false` outside `VOTE`, without a mode, and while `VOTE` has no timer (the map change below is already running). During a phase change it is queued like `Finish` and returns `true`. Without a valid answer the same mode repeats |
-| `Abort(reason) -> boolean` | Stores `tostring(reason)` as the abort reason and logs `match aborted: <reason>` (always, also in `LOBBY`), then goes to `LOBBY`. In `LOBBY` returns `false`. Queued like `Finish` during a phase change |
+| `Abort(reason) -> boolean` | Stores `tostring(reason)` as the abort reason and logs `match aborted: <reason>` (always, also in `LOBBY`), notifies `PW_MatchStartRefused` with the bounded reason, cancels a scheduled map change and a waiting start, tells the playlist module the start failed, then goes to `LOBBY`. In `LOBBY` returns `false`. Queued like `Finish` during a phase change |
+| `Dependency(kind, id) -> PW.Entity?` | The exact definition pinned for the current match by `MODE.Dependencies` (`modes.md`), else the registry entry |
 | `SetReady(ply, ready?)` | Marks a player ready (`ready ~= false`) or not ready. The ready set is cleared on entering `LOBBY`. On entering a new `PREMATCH` it is refilled with every player already loaded on this map (`pw_client_ready` received, see "Map change"); a player who loads later becomes ready at once. A disconnecting player leaves both sets |
 | `GetPhase() -> PW.PhaseName` | Current phase of the machine (server state, not the NW2 global) |
 | `GetPhaseEnd() -> number` | `CurTime()` at which the phase ends, `-1` if it has no end (`LOBBY`, `LIVE`) |
@@ -574,8 +579,12 @@ Source: `gamemodes/privatewar/gamemode/core/sh_phase.lua` (shared rules), `sv_ma
   set through `LIVE`, `POSTMATCH` and `VOTE`, and is cleared on entering `LOBBY`, after `PW_PhaseChange`.
 - `MODE:Start()` runs on entering `LIVE`, `MODE:Cleanup()` on leaving it, both through `PW.Call`. A mode error
   aborts the match (see "Entity calls").
+- Dependencies: on entering a new `PREMATCH` the core pins the definitions named by `MODE.Dependencies`; a missing
+  one aborts with `mode dependency failed: <reason>`. Disabling a pinned definition during `PREMATCH` or `LIVE`
+  aborts the same way (a `PW_EntityDisabled` listener `"PW.Match.Dependencies"`). Source: `sv_dependencies.lua`.
 - At the end of `POSTMATCH`, the current `PW_AfterMatch(mode)` answer chooses the route. `"rotation"` goes to `VOTE`
-  for `pw_vote_time` seconds; `"lobby"`, nil or an invalid answer goes to `LOBBY`. The core does not read vote or
+  for `pw_vote_time` seconds (but `LOBBY` while the playlist module reports its playlist incomplete);
+  `"lobby"`, nil or an invalid answer goes to `LOBBY`. The core does not read vote or
   playlist settings directly. When voting ends (or earlier through `PW.Match.EndVote`), the next match is the answer
   of the question hook
   `PW_NextMatch(mode)`, asked once at that step (`mode` is `PW.ActiveMode`): a table `{ mode = <mode entity>,
@@ -589,13 +598,18 @@ Source: `gamemodes/privatewar/gamemode/core/sh_phase.lua` (shared rules), `sv_ma
   next tick does not start the next match again; `EndVote` is refused meanwhile. If the pending file could not be
   written the machine goes to `LOBBY` with `PW.Match.Abort("map change to <map> failed: the pending file could not
   be written")`. A mode that a reload removed is not started: one log line and the machine goes to `LOBBY`. While a
-  map change is in progress the step refuses with one log line (`match start ignored: a map change is in progress`).
+  map change is in progress the step returns `false`. A rotation from `VOTE` whose playlist expired aborts with
+  `playlist expired; rotation cancelled`.
 - Late registration during a match: other entities keep their tables (see "Registry"). Re-registering the active
   mode itself, or an entity in its `Base` chain, makes the old table invalid until the next match takes the new one
   (`Start`, or the next rotation). Meanwhile `PW.Call` skips the old table (`MODE:Think` and `MODE:Cleanup` do not
   run), while `PW.Ask` and `PW.Notify` still dispatch to it through `PW.ActiveMode`.
-- Internal: `PW.Match._SetPhase` (the only function that changes the phase and writes the phase NW2 globals),
-  `_Definition`, `_Publish`, `_SetLoaded`, `_Tick`, `_ReadSettings`, `_NewStore`, `_AbortCommand`, and the state `PW._Match`.
+- Internal: `PW.Match._SetPhase` (the only function that changes the phase and writes the phase NW2 globals; it
+  returns `true` once the transition ran, also when a step inside it raised an error, which is logged),
+  `_Definition`, `_Publish`, `_SetLoaded`, `_Tick`, `_ReadSettings`, `_NewStore`, `_AbortCommand`, `_RefusePhase`,
+  the readiness preflight (`sv_start_preflight.lua`: `_StartReason`, `_RefuseStart`, `_StartPreflight`,
+  `_ReleaseStartMap`, `_PinStartMap`, `_TickStart`), the dependencies (`sv_dependencies.lua`: `_CheckDependencies`,
+  `_BindDependencies`, `_DependencyEntities`), and the state `PW._Match`.
 
 ConVars (server, `FCVAR_ARCHIVE`, read when the phase that needs them starts):
 
@@ -649,6 +663,7 @@ Source: `gamemodes/privatewar/gamemode/core/sv_mapchange.lua` (server), `cl_read
 | `teams` | object | Team by SteamID64 string: the answer to the question hook `PW_PendingTeams(mode)` if it is a table, else `{}` |
 | `createdAt` | integer | `os.time()` when written |
 | `mapChangeCount` | integer | `game.GetMapChangeCount()` on the map that wrote the file |
+| `playlist` | string? | Playlist id of an accepted playlist start (`PW.Playlist._PendingStart`), bound to this record's mode and map |
 
 On the new map, one tick after server `InitPostEntity` (`timer.Simple(0)`: `game.GetMapChangeCount()` grows only
 from the first tick), the core reads the file and deletes it, then accepts it only if, checked in this order:
@@ -659,10 +674,13 @@ from the first tick), the core reads the file and deletes it, then accepts it on
 4. `map == game.GetMap()` (else `map`);
 5. `game.GetMapChangeCount() == mapChangeCount + 1` (else `count`);
 6. the age `os.time() - createdAt` is `>= 0` and `< 120` s (else `age`);
-7. `PW.Registries.modes.Get(mode)` returns a mode (else `mode`).
+7. `PW.Registries.modes.Get(mode)` returns a mode (else `mode`);
+8. a `playlist` continuation is restored by the playlist module (else `start`, with an abort);
+9. `PW.Match.Start(mode)` succeeds (else `start`, with an abort).
 
 A valid file starts the match on this map (`PW.Match.Start(mode)`, `PREMATCH`) and then fires
-`PW_PendingMatchApplied`. A rejected file leaves the server in `LOBBY` with one log line (reason, file content and
+`PW_PendingMatchApplied`; while a readiness preflight waits, the notification is deferred until `PREMATCH` is
+entered. A rejected file leaves the server in `LOBBY` with one log line (reason, file content and
 this map's facts); a missing file logs nothing. `settings` is restored as the pending values before the match
 starts; `teams` is handed to modules through `PW_PendingMatchApplied` (the teams module restores it); `bots` is read
 by the bots manager from the same hook: it pins the bot target for `PREMATCH` (capped by the free slots) and brings
@@ -761,7 +779,8 @@ Internal: every `PW.Net._*` function (`_NewStore`, `_TakeToken`, `_Decide`, `_Sh
 ## Privileges
 
 Source: `gamemodes/privatewar/gamemode/core/sh_privileges.lua` (shared), `design/00-core.md` d.7. Modules declare
-privileges; the core declares none (`01` d.16). Usergroups (`PW.Usergroup`): `"user"`, `"admin"`, `"superadmin"`.
+their own privileges (`01` d.16); the core declares only `pw.match.abort`, `pw.settings.change` and `pw.reload`
+(all `superadmin`). Usergroups (`PW.Usergroup`): `"user"`, `"admin"`, `"superadmin"`.
 
 | Function | Contract |
 | --- | --- |
@@ -793,13 +812,14 @@ method with the hook's name as the default implementation, called after the list
 | `PW_PreRegister` | question, via `PW.Ask` | `kind: string, id: string, tbl: table` | Runs before every registration (file or programmatic, early or late), before `Base` resolution. Edit `tbl` in place to patch; return `false` to veto. Any other return value is ignored (d.10) |
 | `PW_EntityDisabled` | notification, via `PW.Notify` | `kind: string, id: string, definition: table, reason: string` | Both realms, locally. Once per actual enabled-to-disabled transition, after invalidation, unsubscription and exact-definition live-instance cleanup. Cleanup-only stable listeners must not return, error, regrant or perform gameplay; see "Disable cleanup notification" |
 | `PW_PhaseChange` | notification, via `PW.Notify` | `phase: PW.PhaseName, oldPhase: PW.PhaseName, endsAt: number` | Server. Fired on every transition (also the `PREMATCH -> PREMATCH` countdown), after the phase and its end time (`CurTime()` based, `-1` = none) are stored. Order: exit actions of the old phase (`MODE:Cleanup`, `PW_MatchEnd`), then `PW_PhaseChange`, then entry actions (`PW.ActiveMode` set or cleared, `MODE:Start`, `PW_MatchStart`) |
-| `PW_MatchStart` | notification, via `PW.Notify` | — | Server. Entering `LIVE`: after `PW_PhaseChange` and after `MODE:Start` |
+| `PW_MatchStart` | notification, via `PW.Notify` | — | Server. Entering `LIVE`: after `PW_PhaseChange` and after `MODE:Start`. Skipped when a mode with `PrepareRound` queued an abort or another request during that transition |
+| `PW_MatchStartRefused` | notification, via `PW.Notify` | `reason: string` | Server. A start was refused by the readiness preflight or a match was aborted (`PW.Match.Abort`); the reason is control-free and at most 256 bytes. Listeners return nothing (the lobby replays it through `pw_lobby_error`) |
 | `PW_MatchEnd` | notification, via `PW.Notify` | `result: any` | Server. Leaving `LIVE` (to `POSTMATCH`, or to `LOBBY` by abort): after `MODE:Cleanup`, before `PW_PhaseChange`. `result` is the value given to `Finish`, `nil` on abort. `MODE:Cleanup` and `PW_MatchEnd` run only if the match started (`LIVE` was entered); an abort from `PREMATCH` fires neither. The core removes every live instance here |
 | `PW_PhaseChanged` | notification, via `PW.Notify` | `phase: PW.PhaseName, endsAt: number, seq: integer` | Client. Fired once per new `seq` the client sees: one frame after the `pw_phase_seq` NW2 proxy (`timer.Simple(0)`), reading the three globals then. Also fired once at client `InitPostEntity` with the current values (first sync, no delay). Transitions made in one server tick arrive as one call with the last values. Leaving `LIVE` ends the client instances first. On the client `PW.ActiveMode` is `nil`, so only listeners run |
 | `PW_AfterMatch` | question, via `PW.Ask` | `mode: table?` (current match mode, nil without one) | Server. Read with the phase settings; the current answer at the end of `POSTMATCH` wins. Return `"rotation"` to vote or `"lobby"` to return; nil and invalid values fall back to `LOBBY`. Keep answers cheap and side-effect-free. The vote module answers from the host setting and playlist state |
 | `PW_NextMatch` | question, via `PW.Ask` | `mode: table` (`PW.ActiveMode`, the mode that just ended) | Server. Asked once at the `VOTE` to `PREMATCH` step (timer end, or `PW.Match.EndVote`). The answer is `{ mode = <mode entity>, map = <string?> }` (`PW.NextMatch`); the core starts it through its usual path, a map change included. `nil` or an invalid answer: the same mode repeats on this map (an invalid non-nil answer logs one line). The first non-nil answer wins, the active mode's method of the same name is the default. Answered by the vote module (`modes.md`) |
 | `PW_PendingTeams` | question, via `PW.Ask` | `mode: table` (the target mode) | Server. Asked when `PW.Match.Start` writes `pending_match.json` for another map. The answer (`table<string, integer>?`, team by SteamID64 string) is written to `teams`; a non-table answer or none writes `{}`. The core does not check the content (the file check only needs a table). Answered by the teams module (`teams.md`) |
-| `PW_PendingMatchApplied` | notification, via `PW.Notify` | `pending: PW.PendingMatch` | Server. Fired on the new map after a valid pending file started the match: after `PW.Match.Start` entered `PREMATCH` (so after that `PW_PhaseChange`). Not fired for a rejected or missing file |
+| `PW_PendingMatchApplied` | notification, via `PW.Notify` | `pending: PW.PendingMatch` | Server. Fired on the new map after a valid pending file started the match: after `PW.Match.Start` entered `PREMATCH` (so after that `PW_PhaseChange`); for a mode with a pending readiness preflight, when `PREMATCH` is actually entered. Not fired for a rejected or missing file |
 | `PW_RegistriesLoaded` | notification, via `PW.Notify` | — | Fired after `PW.Loader.Boot` resolved every registry. Listeners must not return a value |
 | `PW_RegisterWeapons` | notification, via `PW.Notify` | `reg: PW.Registry` (the weapons registry) | Both realms. Fired by the weapon registration phase: at `InitPostEntity` (once per map) and after every later `Boot`. Register with `reg.Register(tbl, class, opts?)`, `{ soft = true }` for a soft registration. Must tolerate repeats. An error is logged by `pcall` (see "Weapon registration phase") |
 | `PW_WeaponsLoaded` | notification, via `PW.Notify` | — | Both realms. Fired right after `PW_RegisterWeapons`, also when a listener of it failed. Consumers re-read `PW.Weapons` on every call |
