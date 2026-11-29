@@ -41,6 +41,13 @@ function lib._Step(current, add, cap)
     return math.min(current + add, cap)
 end
 
+-- Bot rank rule of the use_stim behaviour: a heal stim left, no visible enemy, health at or below half.
+function lib._StimWanted(facts, visible)
+    local tactics = PW.BotTactics
+    return tactics ~= nil and not visible and facts.tacticalItem == "stim_heal" and (facts.tactical or 0) > 0
+        and tactics.HealthFrac(facts) <= 0.5
+end
+
 function lib._EffectLines(now, marks)
     ---@type string[]
     local lines = {}

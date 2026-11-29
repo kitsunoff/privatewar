@@ -5,9 +5,9 @@ BEHAVIOR.Cooldown = 6
 ---@param ctx PW.BotBrainCtx
 ---@return PW.BotRank
 function BEHAVIOR:Rank(_, ctx)
-    local tactics = PW.BotTactics
-    if tactics == nil then return false end
-    return tactics._StimWanted(tactics.FactsOf(ctx), tactics.Visible(ctx) ~= nil) and "survival" or false
+    local tactics, stims = PW.BotTactics, PW.Stims
+    if tactics == nil or stims == nil then return false end
+    return stims._StimWanted(tactics.FactsOf(ctx), tactics.Visible(ctx) ~= nil) and "survival" or false
 end
 
 ---@return number

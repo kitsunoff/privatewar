@@ -17,7 +17,7 @@ end
 ---@param visible boolean
 ---@return boolean
 local function wanted(f, visible)
-    local choose = assert(rawget(assert(PW.BotTactics), "_StimWanted"), "bot stim rank seam is not implemented")
+    local choose = assert(rawget(assert(rawget(PW, "Stims")), "_StimWanted"), "bot stim rank seam is not implemented")
     return choose(f, visible)
 end
 
