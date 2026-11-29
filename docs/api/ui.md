@@ -92,8 +92,8 @@ restyling is one table. Since U-1 it holds the colour tokens of "Kit v1" and the
 Decisions: `design/10-frontend.md` d.3 to d.13; option analysis and token tables: `notes/16-frontend-d1-proposal.md`.
 Code: `lua/privatewar/modules/ui_kit/` (`sh_style.lua`, `sh_layout.lua`, `sh_focus.lua`, `sh_input.lua`, `sh_router.lua`
 shared and pure; `cl_init.lua`, `cl_root.lua` client glue). Types: `lua/privatewar/types/ui.lua`, `ui_focus.lua`,
-`ui_router.lua`, `ui_components.lua`. The component set is U-4, see "Components (U-4)"; the real screens are not built
-yet (`TASKS.md` "UI rework", U-5 to U-9).
+`ui_router.lua`, `ui_components.lua`. The component set is U-4, see "Components (U-4)"; the screens of U-5 to U-9
+live in `lua/privatewar/screens/` (see "Kind `screens` and `SCREEN` (U-3)").
 
 ### Style tokens and fonts (U-1)
 
@@ -201,7 +201,9 @@ the Personal settings screen) turns the buttons and their HUD glyphs off. Engine
 ### Kind `screens` and `SCREEN` (U-3)
 
 Kind `screens` (`lua/privatewar/kinds/screens.lua`): folder `screens/`, class table `SCREEN`, one file per screen in
-`lua/privatewar/screens/` (the folder is empty in the game; the only screen is the dev showcase, see "Dev showcase"). `Subscribe = "never"`
+`lua/privatewar/screens/` (17 screens: `lobby_hub`, `lobby_custom`, `lobby_playlist`, `map_picker`, `match_classes`,
+`match_pause`, `postmatch`, `settings`, `loadout_classes`, `loadout_editor`, `loadout_gunsmith`, `loadout_operator`,
+`loadout_card`, `progress_home`, `progress_challenges`, `store_home`, `store_bundle`). `Subscribe = "never"`
 (`01-extensibility.md` d.18): the router calls `Build` through `PW.Call`, so an error disables the screen only. The
 enable ConVar is `pw_screen_<id>_enabled`. `Required = { Build = "function", Tab = "string" }`.
 
@@ -311,7 +313,7 @@ The pause menu has two tabs, `MATCH` and `LOADOUT` (Q/E). The LOADOUT tab is the
 ### Screen `match_classes`
 
 `Tab = "class"`, `Root = true`, `Title = "Choose class"`, hints `Use class` and `Close`. A `PWCardList` of the cards from
-`PW.UI.Match.ClassCards(state)`: the presets, then the custom classes; the current class (the selected ref of
+`PW.UI.Match.ClassCards(state)`: the custom classes, then the presets that are not `Hidden`; the current class (the selected ref of
 `PW.Loadout.GetClassState()`) has the badge `CURRENT` and the text `In use from your next spawn.`; an unavailable class is
 locked with the badge `N/A`, the reason as text and `Not available: <reason>` as the tooltip.
 `PW.UI.Match.Choose(state, ref, send) -> "sent"|"current"|"locked"|"unknown"` sends the pick (`PW.Loadout.SendPick`) only
@@ -331,7 +333,7 @@ the first state); when no state has arrived it sends the class upload once more.
 | The phase changes while the pause menu is open | Rebuilt inside `PREMATCH`, `LIVE` and `POSTMATCH` (the items depend on the phase), closed in any other phase (`VOTE`, `LOBBY`) |
 
 The picker opens only when no other root is open (`otherRoot`), `ui_kit` and the loadout module are valid and the
-setting `deathpicker` is on. `PW.UI.Match.PausePhases = { PREMATCH, LIVE, POSTMATCH }`.
+setting `deathpicker` is on. `PW.UI.Match.PausePhases = { PREMATCH = true, LIVE = true, POSTMATCH = true }` (a set).
 
 ### Escape fallbacks (the GMod menu)
 
@@ -404,7 +406,7 @@ glue `cl_paint.lua` (helpers), `cl_components.lua`, `cl_hint_bar.lua`, `cl_cards
 | `PW.UI.Pager.State(count, perPage, index) -> PW.UIPagerState` | `page`, `pages`, `first`, `last`, `atStart`, `atEnd` of the page holding row `index` |
 | `PW.UI.Seen.IsNew(seen, key)`, `PW.UI.Seen.Mark(seen, key) -> boolean` | The seen-set is a `table<string, true>`; `Mark` returns `true` when the key was new |
 | `PW.UI.Tabs.SeenKey(id)`, `PW.UI.Tabs.Items(tabs, active, seen) -> PW.UITabItem[]` | `"tab:<id>"`; tab bar items (a tab is `new` when unlocked and not seen) |
-| `PW.UI.PlayerList(players, opts) -> PW.UIPlayerSection[]` | In `LOBBY` one `PARTY` section (neutral, with `capacity` and the bots row `max(bots, botsFill - humans)`); from `PREMATCH` one section per active team, coloured `friendly`/`enemy` relative to `localTeam`; without teams one `PLAYERS` section. Humans: host first, then by name; bots collapse to `"+N bot(s)"` in `botsText` |
+| `PW.UI.PlayerList(players, opts) -> PW.UIPlayerSection[]` | In `LOBBY` one `PARTY` section (neutral, with `capacity` and the bots row `max(bots, quota)`, where `quota` is `PW.BotsManager._Quota({ fill = botsFill, maxPlayers, humans })` (one slot kept free), or `botsFill - humans` without the bots manager or `maxPlayers`); from `PREMATCH` one section per active team, coloured `friendly`/`enemy` relative to `localTeam`; without teams one `PLAYERS` section. Humans: host first, then by name; bots collapse to `"+N bot(s)"` in `botsText` |
 | `PW.UI.Monogram(mode) -> string` | The mode badge text: `mode.Short` upper-cased; else the initials of up to three words of `Name`; else `"?"` |
 | `PW.UI.FormatTime(seconds) -> string` | `M:SS`, rounded up, never negative |
 | `PW.UI.Status(info) -> PW.UIStatus` | The status line, `PHASE  ·  M:SS  ·  N/M  ·  note` (timer only when `remaining >= 0`); `warning` while the timer shows 10 s or less |
@@ -438,7 +440,7 @@ All are registered with `vgui.Register`; the buttons derive from `PWButton`. Foc
 | `PWOperator` | The local player's model in an idle pose (a `DModelPanel`), see "Operator (U-9)" |
 | `PWVoteCard` | One vote option as a tall card (`SetCard(PW.VoteCard)`), a focusable `PWButton`: see "Vote screen (`vote`)" |
 
-`PWButton` (v0) gained `SetVariant("primary"|"secondary"|"danger")`, `SetEnabled(false)` (skipped by focus) and
+`PWButton` (v0) gained `SetVariant("primary"|"secondary"|"danger"|"countdown")`, `SetEnabled(false)` (skipped by focus) and
 `SetLocked(locked, reason)` (stays focusable, shows the reason in the hint bar, does nothing on accept). `PWRoot` gained
 `Act(action)`, `OpenModal(panel, first)` and `CloseModal()`. Helpers in `PW.UI.Draw`: `Px`, `Rect`, `Outline`,
 `EdgeBar`, `Lock`, `Badge`, `KeyCap`, `Backdrop`, `Wrap`, `Fit`; `PW.UI.SetLocked(panel, locked, reason?)`.
@@ -606,12 +608,10 @@ Client helpers: `PlayerVisible()` and `WeaponState` (current owner/weapon identi
 the module `hud` above. The names differ only in case; a script that wants the elements uses `PW.Hud`, one that scales
 a coordinate uses `PW.HUD`. `PW.HUD` is `nil` when the module is missing.
 
-### Built-in element `phase_label`
+### Former element `phase_label`
 
-`lua/privatewar/hud/phase_label.lua` proves the pipeline: `Order = 10`, `Phases = { "PREMATCH", "LIVE", "POSTMATCH",
-"VOTE" }`. It draws the name of the current phase at the top centre (design position 960, 24; font `phase`, 28 units, weight
-700) in the `PW.UI.Style.text` colour (white when `ui_kit` is off). It is temporary: T-6.2 and `U-8` replace it with the real
-match status (`TASKS.md`).
+The temporary `hud/phase_label.lua` (T-6.1) was removed once the match status (below) replaced it; a regression in
+`hud_match_status.lua` checks that it is absent.
 
 Mandatory cases (`TASKS.md` T-6.1): the element registry order and visibility by phase; an element that errors is disabled
 without breaking the others.
@@ -673,7 +673,7 @@ Pure functions (`PW.HUD`): `_ScoreRows(scores, count, own, ffa, limit, out) -> n
 number?`, `_ScoreEase(current, target, dt, rate)`, `_ScoreLayout(width, height, rows, limited, out)` (pixels:
 `x`, `top`, `barWidth`, `barHeight`, `pitch`, `line`, `tick`, `numberX`, `timerX`, `timerY`, `right`, `bottom`),
 `_ScoreBarRects(layout, slot, fraction, out)` (fill, outline line and tick rectangles, number centre); and from U-8
-`_Remaining`, `_FormatTime`, `_TimerEnd`, `_PrematchText`, `_Verdict`, `_Lead`. Types: `PW.ScoreRow`,
+`_Remaining`, `_FormatTime`, `_TimerEnd`, `_Verdict`, `_Lead`. Types: `PW.ScoreRow`,
 `PW.ScoreLayout`, `PW.ScoreBarRects`, `PW.ScoreBarsConfig` in `types/hud.lua`.
 
 Mandatory cases: `TASKS.md` T-6.2, U-8 and T-11.5 (`lua/tests/privatewar/hud_match_status.lua`,
@@ -854,6 +854,11 @@ Client to server, all through `PW.Net.Receive` (`core.md` "Client messages"):
 | `pw_lobby_start` | `pw.match.start` | `LOBBY` | 2 per s | 256 bytes | `WriteString(mode id)`, `WriteString(map)` |
 | `pw_lobby_enable` | `pw.entities.toggle` | any | 10 per s | 256 bytes | `WriteString(kind id)`, `WriteString(entity id)`, `WriteBool(enabled)` |
 
+Server to client: `pw_lobby_error`, one `WriteString`, the bounded start-refusal reason (`PW.Match._StartReason`):
+sent to the requester of a refused `pw_lobby_start`, to a `pw_lobby_request` sender while `PW.Match.GetAbortReason()`
+is set, and to everyone on `PW_MatchStartRefused`. The client accepts 1 to 256 bytes of valid UTF-8 without control
+characters, ignores a repeat of the last reason, shows a notification and a chat line, and requests the state again.
+
 Server to client: `pw_lobby_state`, sent to one player in answer to `pw_lobby_request` and after that player's
 accepted `pw_lobby_enable`. Explicit writes, no `net.WriteTable` (DESIGN.md global rule 4), in this order:
 
@@ -924,7 +929,7 @@ screens read, sends the requests and opens and closes the root; it decides nothi
   screen closes in its next watch tick, `pw_lobby_state` is ignored, and the three server messages are dropped as
   `disabled` before their handlers run (`PW.Net.Receive` `owner`, `core.md` "Client messages"). The same holds while
   `ui_kit` is disabled.
-- `PW.Lobby._ShouldShow` (true in `LOBBY` with the module and `ui_kit` valid) and
+- `PW.Lobby._ShouldShow` (true in `LOBBY` and `PREMATCH` with the module and `ui_kit` valid) and
   `PW.Lobby._ShouldRequest(open, waiting)` are internal pure rules.
 - On open the client sends `pw_lobby_request` and `pw_playlist_request` (the second only with the `playlists` module)
   and redraws from the answers: each `pw_lobby_state` and each `pw_playlist_list` calls the open screen's `PWRefresh`.
@@ -1032,6 +1037,9 @@ Right: the MATCH card and PARTY. START is a command, not a section: it sends the
 Guests see the same screen with every action locked and Game Setup read only. Esc goes back to the hub. The centre is
 rebuilt only when its key (section, selected mode, `canEdit`, `canToggle`, toggle count, navmesh line) changes, so the
 focus survives refreshes.
+
+Client: `PW.Lobby.Close()` closes the root and marks the playlists seen; `PW.Lobby.OpenPlaylist(id)` pushes
+`lobby_playlist` for a playlist and `PW.Lobby.PlaylistSetupId() -> string` returns that id to the screen.
 
 Internal client helpers (not contract): `PW.Lobby.OpenCustom(section)`, `TakeSection()`, `SetCards(list, cards,
 selected)` (updates the card panels in place when the ids are the same), `Refocus()`, `SetFrame(note, hints)` (the status
@@ -1156,13 +1164,15 @@ no traffic; the text of a slot is rebuilt only when its item, count or key chang
 ## Screen `loadout_classes` (T-4.7)
 
 `lua/privatewar/screens/loadout_classes.lua` (`05-loadout.md` d.12 and d.13; `10-frontend.md` d.3). `Tab = "loadout"`,
-`Root = true`, `Order = 10`, `Title = "Classes"`, hints `Use class` (accept) and `Back`. It is the only screen of the
-LOADOUT tab, so the tab is unlocked (without a root screen the router locks a tab with the reason `"soon"`). The data
+`Root = true`, `Order = 10`, `Title = "Classes"`, hints `Use class` (accept), `Edit class` (secondary), `New class`
+(tertiary) and `Back`. It is the root screen of the LOADOUT tab (the editor, gunsmith, operator and calling card
+screens are pushed on top of it), so the tab is unlocked (without a root screen the router locks a tab with the reason `"soon"`). The data
 and the net messages are in `loadout.md` "Classes"; this section is the screen.
 
 - **Layout.** `PW.UI.Layout.Columns` with a 96-unit margin: a `PWCardList` of the classes in the left column (560 units),
   a `PWInfoCard` with the contents in the centre column.
-- **Cards.** `PW.Loadout._ClassCards(state)`: the presets first, then the player's custom classes. Badge `N/A` for an
+- **Cards.** `PW.Loadout._ClassCards(state, true)`: only the player's custom classes (presets are not listed; with
+  none the list shows `No custom classes` and `Create a custom class with NEW CLASS.`). Badge `N/A` for an
   unavailable class, else `IN USE` for the class the server holds as the pick; the card text is the reason, else
   `Removed: <list>`; the tag is `Preset` or `Custom class`.
 - **Details.** The title is the class name; the rows come from `PW.Loadout._ClassRows(entry)` (slot name in capitals and
@@ -1223,7 +1233,7 @@ A granted item is `OWNED`, like a purchased item; the owned-state reason remains
 | `UnlockRows(unlocks)` | `{ "LV n", "<name> (<kind>)" }` rows |
 | `Weapons(weapons, xp, levelOf)` | Every registry weapon plus every class that has XP, highest level first; `levelOf(xp)` returns level, into, need |
 | `WeaponCards(rows)` | Cards with `LV n`, the XP to the next level and the total XP |
-| `SummaryRows(summary, nameOf?)` | The rows of the last match (`XP`, `LEVEL a > b`, weapon level gains, `MEDALS`); `nil` without a summary |
+| `SummaryRows(summary, nameOf, sourceName)` | The rows of the last match (`XP`, `LEVEL a > b`, weapon level gains, `MEDALS`); `nil` without a summary |
 
 The weapon level on the PROGRESS screen is computed on the client from the XP in the local progression file.
 
@@ -1268,7 +1278,7 @@ No new commands.
 ## Classes, editor and gunsmith screens (T-4.7, T-7.4)
 
 Decisions: `design/05-loadout.md` d.2 to d.5, d.12, d.13, d.15; `design/10-frontend.md` d.1. Code: module `loadout_ui`
-(`PW.LoadoutUI`): pure and shared `sh_names.lua`, `sh_editor.lua`, `sh_gunsmith.lua` (covered by the server-side test
+(`PW.LoadoutUI`): pure and shared `sh_names.lua`, `sh_editor.lua`, `sh_gunsmith.lua`, `sh_perks.lua` (covered by the server-side test
 runner), client glue `cl_init.lua` and the shared look `cl_widgets.lua`. The server repairs and checks every uploaded
 class again; its answer is final. The `loadout_classes` screen is described in "Screen `loadout_classes` (T-4.7)"; T-7.4
 adds the actions to it.
@@ -1294,7 +1304,7 @@ Editor (`sh_editor.lua`):
 | Function | Contract |
 | --- | --- |
 | `SlotLabel(slot, index)` | The row label in capitals; `#n` is added for a slot with more than one place (for example `PERK 1 #2`) |
-| `LockText(entity)` | Short lock text and reason from the definition when no live requirement is supplied |
+| `LockText(entity, requirement)` | Short lock text and reason; from the definition when `requirement` (a live `PW.UnlockRequirement`) is nil |
 | `Editor(input)` | `{ rows, slots, cost, meter, check? }` over the effective slot set (a perk such as Greed adds rows). Row order: weapons, equipment, perks by group, wildcards, streaks, other kinds after |
 | `Options(input, row, slots)` | The choices of a row, `NONE` first. An option carries `locked`, `reason` and `lockText`; progression text comes from the unlock requirement |
 | `Budget(cost, budget)` | `{ cost, budget, state, text, fraction }`, state `ok`, `full`, `over` or `unlimited` |
@@ -1345,13 +1355,18 @@ The editor, gunsmith, operator picker and store bundle item cards use `badge = "
 yet seen. The LOADOUT tab uses its existing `new` dot while any grant is unseen. Focusing or selecting the card
 (including gamepad focus) marks it seen through `PW.UI.SeenSet` and `PW.UI.SaveSeen`: `PW.UI.Seen` stores
 `unlock:<key>` in `data/privatewar/ui_seen.json`. Purchases and level-ups do not count as new for this feature.
+Marking a card seen fires the client hook event `PW_UI_UnlockSeen(LocalPlayer())` (`hook.Run`); together with
+`PW_UnlockGranted` and `PW_UnlockRevoked` it refreshes the LOADOUT tab dot (`PWRoot:RefreshLoadoutBadge()`, listener id
+`PW_UI_LoadoutUnlockBadge`). The client helpers of `cl_store.lua` (`PW.UI.Store.IsUnlockNew(key)`,
+`HasUnseenGrants()`, `BindUnlockCard(card, key, focus?)`, `WatchUnlockView(view, refresh)`) implement this for the
+screens. The other `PW_UI_*` strings in `ui_kit` are `hook.Add` listener ids, not events.
 Visual, controller and multiplayer behaviour remain pending the human checkpoint.
 
 ### Class screens
 
 | Id | Tab | Role |
 | --- | --- | --- |
-| `loadout_classes` | `loadout` (root) | Hints: `accept` Use class, `secondary` Edit or copy (edit for a custom class, copy for a preset), `tertiary` New class. Action buttons EDIT, COPY, RENAME, DELETE (with a confirm dialog), NEW CLASS |
+| `loadout_classes` | `loadout` (root) | Hints: `accept` Use class, `secondary` Edit class, `tertiary` New class. Action buttons EDIT, COPY, RENAME, DELETE (with a confirm dialog), NEW CLASS, OPERATOR, CALLING CARD |
 | `loadout_editor` | `loadout` | A name field (RENAME focuses it; Enter applies), the budget meter, a row per slot item, the option list with `lockText`, the server's answer after SAVE. `secondary` opens the gunsmith, `tertiary` saves, `back` leaves and saves |
 | `loadout_gunsmith` | `loadout` | Slots and options, the attachment counter against the limit, problems. `tertiary` saves, `back` leaves and saves |
 
