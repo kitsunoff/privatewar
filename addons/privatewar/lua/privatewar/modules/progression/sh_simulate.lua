@@ -1,5 +1,5 @@
 -- Progression, pure pacing simulation (06-progression.md d.4, d.2 revision 2026-11-28; record
--- changes/planned/progression-rebalance.md step 1). "After N matches the player has level X and these unlocks", for
+-- changes/done/progression-rebalance.md step 1). "After N matches the player has level X and these unlocks", for
 -- two models over one plain content description:
 --   current:   the pre-rebalance curves (the legacy curve of sh_curves.lua) and the 2026-11-07 autounlock spread
 --              (per category over 1..55, per slot over weapon levels 1..30), or the levels the content carries;

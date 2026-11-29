@@ -144,7 +144,7 @@ mandatory case changed.
 
 ## Progression rebalance and score events (2026-11-28)
 
-The change records [progression-rebalance.md](../changes/in-progress/progression-rebalance.md) and
+The change records [progression-rebalance.md](../changes/done/progression-rebalance.md) and
 [score-assist-matchwin.md](../changes/done/score-assist-matchwin.md) own the cases. The T-4.9 and T-11.7 wording in
 `TASKS.md` is unchanged and awaits maintainer approval; the old cases stay green through the legacy paths.
 

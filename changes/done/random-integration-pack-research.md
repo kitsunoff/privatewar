@@ -30,7 +30,7 @@ or milsim style.
   or a Workshop collection, never copied into this repository (`CLAUDE.md`, "Third-party code").
 - Which items enter the pack, its name and its form are the maintainer's decisions after the shortlist.
 
-Related: [Objective modes and spawns on CS:S maps](../in-progress/css-map-objectives.md) (map data pattern).
+Related: [Objective modes and spawns on CS:S maps](../done/css-map-objectives.md) (map data pattern).
 
 Research: [notes/40-random-integration-pack-research.md](../../notes/40-random-integration-pack-research.md)
 (2026-11-29, Workshop and Steam Web API only, no Deck or in-game check): ranked shortlist of 16 items (11 maps,

@@ -41,7 +41,7 @@ headshots, point capture, tag events, the S&D plant and defuse events and the me
 ## Dependency
 
 This changes the average XP per match. It must land **before the baseline of the pacing log is trusted**
-([progression-rebalance.md](../in-progress/progression-rebalance.md) step 1), otherwise the measured match-equivalent is wrong and
+([progression-rebalance.md](../done/progression-rebalance.md) step 1), otherwise the measured match-equivalent is wrong and
 every curve built on it shifts.
 
 ## Implementation (branch)

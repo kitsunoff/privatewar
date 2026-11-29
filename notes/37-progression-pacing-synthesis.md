@@ -131,7 +131,7 @@ produce exact scores. Optionally a pure simulation function "after N matches the
 
 ## 6. Suggested follow-up
 
-A change record `changes/in-progress/progression-rebalance.md` after the decisions above: telemetry and simulation first,
+A change record `changes/done/progression-rebalance.md` after the decisions above: telemetry and simulation first,
 then the cross-slot attachment spread (independent, fixes the clump), then the curve retune and the long tail. Weapon
 camo challenges and a season pass framework build on `unlock-entitlements` and `weekly-challenges` and are separate
 records.

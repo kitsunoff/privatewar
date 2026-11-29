@@ -1,8 +1,20 @@
 # Objective modes and spawns on Counter-Strike: Source maps
 
-Status: `in-progress`
+Status: `done`
 
 Recorded: 2026-11-28
+Updated: 2026-11-29 (closed after the maintainer's playtest)
+
+## Closure (2026-11-29)
+
+The authored map data for the 18 CS:S maps is in `main` (PR #17). After the 2026-11-29 playtest the maintainer
+reported that spawns on the CS:S maps are fine and TDM works well, and accepted the record:
+
+- Respawn pool: the maintainer accepts the current behaviour; no separate respawn pool is written for TDM, FFA or
+  KC on these maps (the open decision in "Authored map data" below).
+- The generated-layout proposal (R1 to R7) and "Questions for the maintainer" below were **not** approved; they are
+  not part of the closed scope and stay a historical proposal. Picking them up needs a new record and approval.
+- Human checkpoint: accepted as a whole from the playtest; the representative-map items were not signed off one by one.
 
 ## Authored map data (2026-11-29)
 

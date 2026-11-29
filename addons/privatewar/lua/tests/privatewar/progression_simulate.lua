@@ -1,4 +1,4 @@
--- Progression rebalance step 1: the pure pacing simulation (changes/planned/progression-rebalance.md "Step plan" 1;
+-- Progression rebalance step 1: the pure pacing simulation (changes/done/progression-rebalance.md "Step plan" 1;
 -- 06-progression.md d.2 revision and d.4, 2026-11-28). Pure cases over plain content descriptions: the current curves
 -- reproduce the numbers of the record's "Current state", the rebalance model keeps its invariants (core sum, core
 -- length, m(L) shape, tail, K = 5, weapon cap, starter, no clump) and the dev command prints a table. No players.

@@ -1,8 +1,19 @@
 # Progression rebalance: pacing, attachment spread and long tail
 
-Status: `in-progress`
+Status: `done`
 
 Recorded: 2026-11-22
+Updated: 2026-11-29 (accepted by the maintainer as it stands; further tuning is future work)
+
+## Closure (2026-11-29)
+
+Steps 1, 2, 3a and 3b are in `main` (PR #17). After the 2026-11-29 playtest the maintainer accepted the rebalance
+as it stands for now and expects to rebalance again later; that future tuning needs its own record.
+
+- The "Interpretations awaiting maintainer confirmation" below ship as implemented.
+- The mandatory-case rewordings for T-4.9 and T-11.7 below were **not** approved: the old wording stays
+  authoritative in `TASKS.md` and the old cases keep passing through the legacy paths.
+- Human checkpoints: accepted as a whole from the playtest; the three checkpoint items were not signed off one by one.
 
 ## Goal and scope
 

@@ -1,6 +1,6 @@
 ---@meta
 -- Types of rested XP and the summary by source (06-progression.md d.10; record
--- changes/planned/progression-rebalance.md Q22, Q23, Q24). Code: lua/privatewar/modules/progression/sh_rested.lua
+-- changes/done/progression-rebalance.md Q22, Q23, Q24). Code: lua/privatewar/modules/progression/sh_rested.lua
 -- (pure rules), sh_storage.lua (file and wire), init.lua and sv_storage.lua (server doubling, sources), cl_init.lua
 -- (client accrual), ui_kit/sh_postmatch.lua and ui_kit/sh_progress.lua (view models).
 

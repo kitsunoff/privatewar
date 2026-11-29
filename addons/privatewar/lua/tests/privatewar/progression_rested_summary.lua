@@ -1,4 +1,4 @@
--- Progression rebalance step 3b: rested XP and the end-of-match summary (changes/planned/progression-rebalance.md Q22,
+-- Progression rebalance step 3b: rested XP and the end-of-match summary (changes/done/progression-rebalance.md Q22,
 -- Q23, Q24; 06-progression.md d.0, d.5, d.10). Pure cases over plain numbers and tables (accrual, cap, clock skew,
 -- drain, the client file and the wire through an in-memory buffer) and server cases over a fresh store with injected
 -- settings and player stand-ins (doubling bounded by the pool, level-up and save floors, sources), plus the pure view

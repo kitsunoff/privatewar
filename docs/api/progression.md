@@ -437,7 +437,7 @@ Server scope unless noted, ids `progression.<name>`:
 
 ## Curves
 
-Rebalance steps 2 and 3 (`06-progression.md` d.4, rewritten 2026-11-28; record `changes/in-progress/progression-rebalance.md`).
+Rebalance steps 2 and 3 (`06-progression.md` d.4, rewritten 2026-11-28; record `changes/done/progression-rebalance.md`).
 The settings `maxlevel` and `maxweaponlevel` are removed: they were archived ConVars, so an install updated from an
 older version would have kept 55 and 30 and silently clamped the new caps; the caps live in `levelcap` and
 `weaponlevelcap`. Costs are expressed in match-equivalents times `matchxp` (account) or `weaponmatchxp` (weapon), so the
@@ -520,7 +520,7 @@ Higher-priority rules, including Hidden and overrides, still apply to purchased 
 
 ## Pacing log and simulation (rebalance step 1)
 
-Source: `design/06-progression.md` d.4 ("Measurement first"), record `changes/in-progress/progression-rebalance.md` step 1
+Source: `design/06-progression.md` d.4 ("Measurement first"), record `changes/done/progression-rebalance.md` step 1
 (Q4, Q5). Files: `sh_pacing.lua` (pure records and the recorder), `cl_pacing.lua` (client glue), `sh_simulate.lua`,
 `sh_simulate_plan.lua`, `sh_simulate_run.lua` (pure simulation), `sv_pacing.lua` (dev command); types
 `lua/privatewar/types/progression_pacing.lua` and `progression_simulate.lua`. Since steps 2 and 3 the runtime uses the

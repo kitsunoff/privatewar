@@ -1,4 +1,4 @@
--- Progression, the pacing simulation dev command (record changes/planned/progression-rebalance.md step 1). Server.
+-- Progression, the pacing simulation dev command (record changes/done/progression-rebalance.md step 1). Server.
 --   pw_progression_simulate [xp per match] [weapon xp per match] [weapon class]
 -- prints "after N matches: level, unlocks" for N = 10, 40, 120 and 300 in the current and the rebalance model over
 -- the installed content: the placement input of the last autounlock run (weapons ranked by power score, option counts

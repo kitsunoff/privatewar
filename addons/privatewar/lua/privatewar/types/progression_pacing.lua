@@ -1,6 +1,6 @@
 ---@meta
 -- Types of the local pacing log (06-progression.md d.4 "Measurement first"; record
--- changes/planned/progression-rebalance.md step 1, Q4 and Q5). Code: lua/privatewar/modules/progression/
+-- changes/done/progression-rebalance.md step 1, Q4 and Q5). Code: lua/privatewar/modules/progression/
 -- (sh_pacing.lua: rules and recorder; cl_pacing.lua: client glue).
 
 ---One weapon of a match record.

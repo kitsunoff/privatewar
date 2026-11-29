@@ -11,7 +11,7 @@
 --      are spread evenly over 2..maxLevel-1: level = 1 + round((cap - 1) * i / (rest + 1)).
 --   4. An option's stat gain is the weighted sum of the logarithms of its multipliers, signed so that a better stat
 --      is positive (magazineAdd as the ratio to the weapon's magazine).
---   5. Cross-slot spread (revision 2026-11-28, record changes/planned/progression-rebalance.md Q14, Q15, Q17, Q18):
+--   5. Cross-slot spread (revision 2026-11-28, record changes/done/progression-rebalance.md Q14, Q15, Q17, Q18):
 --      each slot orders its options weakest first, the options without numeric stats spread evenly between them.
 --      Round r takes the r-th option of every slot, ranked together by gain (ties by slot, then id), the options
 --      without stats spread between the ranked ones; when a round would start with the slot that ended the previous

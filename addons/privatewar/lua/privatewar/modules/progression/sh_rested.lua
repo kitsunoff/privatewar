@@ -1,4 +1,4 @@
--- Progression, rested XP (06-progression.md d.10, d.0; record changes/planned/progression-rebalance.md Q22, Q23).
+-- Progression, rested XP (06-progression.md d.10, d.0; record changes/done/progression-rebalance.md Q22, Q23).
 -- Pure rules over plain numbers, loaded by shared.lua before sh_storage.lua.
 --
 -- The pool is a local, forgeable client value (d.0) in units of 1/1000 match-equivalent (one match-equivalent is the
