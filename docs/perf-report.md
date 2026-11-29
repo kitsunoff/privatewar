@@ -563,7 +563,7 @@ removed after measurement; their committed history and the sight-only control re
 
 ## Deck frame spikes while shooting with bots (2026-11-29)
 
-[Change record](../changes/in-progress/deck-perf-frame-drops.md). Maintainer report: strong frame drops and freezes
+[Change record](../changes/done/deck-perf-frame-drops.md). Maintainer report: strong frame drops and freezes
 while shooting in a match with bots; bad with ARC9 in hand, smaller with MW Base, fine with HL2 weapons.
 
 ### Spike scene and method

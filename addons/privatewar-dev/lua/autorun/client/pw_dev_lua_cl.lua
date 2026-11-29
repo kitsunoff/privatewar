@@ -1,5 +1,5 @@
 -- Dev-only: run Lua on the listen host's client from the dev bridge ("client pw_dev_lua_cl <code>"), for client
--- experiments such as the frame-spike A/B runs (changes/in-progress/deck-perf-frame-drops.md). Never shipped. The
+-- experiments such as the frame-spike A/B runs (changes/done/deck-perf-frame-drops.md). Never shipped. The
 -- console splits on double quotes and cuts long lines, so the code uses single-quoted strings and the helpers below.
 
 PWDev = PWDev or {}

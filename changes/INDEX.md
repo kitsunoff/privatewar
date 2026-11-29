@@ -23,13 +23,9 @@ human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
 - [Bot-only simplified weapons ("potato weapons")](planned/potato-bot-weapons.md): undecided idea
-- [Research: "Random Integration Pack 1" content from the Steam Workshop](planned/random-integration-pack-research.md)
 
 ## In progress
 
-- [Deck performance: frame drops while shooting with bots](in-progress/deck-perf-frame-drops.md): the bot-death
-  stall is fixed on branch `perf/deck-frame-drops`; the remaining cost is ARC9 itself (no `deck` lever helped);
-  maintainer decision and in-game check pending.
 - [Objective modes and spawns on Counter-Strike: Source maps](in-progress/css-map-objectives.md): authored map data
   for 18 CS:S maps merged into `main`; respawn pool decision, game test run and human checkpoint pending; generated-layout
   revisions still await approval.
@@ -47,6 +43,11 @@ None.
 
 ## Done
 
+- [Deck performance: frame drops while shooting with bots](done/deck-perf-frame-drops.md): bot-death stall fix
+  merged into `main` (PR #19) and accepted after the 2026-11-29 playtest; the remaining ARC9 cost stays in the
+  undecided bot-only simplified weapons idea.
+- [Research: "Random Integration Pack 1" content from the Steam Workshop](done/random-integration-pack-research.md):
+  shortlist and proposed playlists delivered in notes/40; the pack contents remain the maintainer's choice.
 - [Disappearing hands with ARC9 weapons while bots carry MW Base weapons](done/stim-hands-arc9.md): root cause
   is MW Base's c_hands draw hook (with VManip) reparenting the local hands to a bot's viewmodel; guard in
   `privatewar-mwbase`; animations confirmed in a playtest, hands and spectator checks not reported separately.
