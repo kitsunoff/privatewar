@@ -593,8 +593,8 @@ end
   capped by `loadout.maxattachments` (`06-progression.md` d.2).
 - Camos are the bases' cosmetic attachment options (`cosmetic` flag); MVP unlocks them by weapon level only
   (`06-progression.md` d.2).
-- Banning a single attachment for a match: the `set` setting `loadout.bannedatts` with `"<adapter>:<option id>"`
-  strings (`06-progression.md` d.2).
+- Banning a single attachment for a match: the `set` setting `loadout.bannedattachments` with bare option ids
+  (`06-progression.md` d.2; `lua/privatewar/modules/loadout/sh_budget.lua`).
 - `PW_PreRegister` runs on weapon entries (also programmatic ones after the main load); another addon can patch the
   curation of someone else's weapon. `Base` of a late entry is resolved at registration time (`04 d.3`;
   `06-progression.md` d.2).
@@ -615,9 +615,9 @@ end
   it (`04 d.3`).
 - Mandatory case (T-3.3): a declarative entry beats a programmatic `soft` entry per field; the per-weapon ConVar hides
   a weapon; curation fields (`Attachments`, `Camos`) survive the merge.
-- Weapon packs and bases mix freely; installed integrations are all active at once. Restrictions are `match` settings
-  of the loadout module: `weapons.bases` (allowed bases, default all) and a banned-weapons list (`04 d.5`;
-  `05-loadout.md`).
+- Weapon packs and bases mix freely; installed integrations are all active at once. Restrictions are `set` settings
+  of the loadout module: `loadout.bannedweapons` (weapon classes) and `loadout.bannedattachments` (option ids).
+  A per-base allow list (`weapons.bases` in `04 d.5`) is not implemented (`05-loadout.md`).
 
 ### Population from the adapters (T-3.3)
 

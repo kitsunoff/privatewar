@@ -7,7 +7,7 @@ description: Implement or change a Private War weapon-base adapter or integratio
 
 Read [shared workflow](../../../docs/agent-workflow.md) and [adapter API](../../../docs/api/adapter.md).
 Decisions: `design/04-weapons.md` d.1–7, `design/01-extensibility.md` d.8, d.14–18,
-`design/05-loadout.md` d.15. ARC9 is implemented; TFA and MW Base are future integrations, not proven support.
+`design/05-loadout.md` d.15. ARC9, TFA Base and MW Base are implemented (`addons/privatewar-arc9`, `-tfa`, `-mwbase`); use them as references.
 
 ## Ownership
 
