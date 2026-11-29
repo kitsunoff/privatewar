@@ -49,7 +49,7 @@ None.
 
 - [Disappearing hands with ARC9 weapons while bots carry MW Base weapons](done/stim-hands-arc9.md): root cause
   is MW Base's c_hands draw hook (with VManip) reparenting the local hands to a bot's viewmodel; guard in
-  `privatewar-mwbase`; human in-game check pending.
+  `privatewar-mwbase`; animations confirmed in a playtest, hands and spectator checks not reported separately.
 - [MW Base integration and Deck performance profile (T-3.8)](done/mwbase-integration.md): merged into `main`
   (PR #17) and playtested; section 9 checkpoint items not individually signed off.
 - [TFA Base integration with attachments (T-3.7)](done/tfa-integration.md): merged into `main` (PR #17) and
