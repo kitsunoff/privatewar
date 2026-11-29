@@ -1063,7 +1063,8 @@ finished without the answer.
 
 Status on 2026-11-07: items 2, 6, 7, 9 (except the overlay ConVar), 10 and 11 are closed by code; items 1, 3, 4 and 5
 are closed in part; items 1 and 2 also carry an orchestrator decision that waits for the user's confirmation. Items 8,
-12, 13 and 14 are still open.
+12, 13 and 14 are still open. Later: item 13 was closed by code (T-5.13, below); items 8, 12 and 14 remain open in the
+design (some generic questions and `PW_BotLoadoutCandidates` exist in code, see "Hooks").
 
 Contradictions inside `design/07-bots.md` (not chosen, reported):
 
