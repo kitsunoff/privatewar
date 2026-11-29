@@ -100,11 +100,14 @@ scheduled-playlist safeguards.
 ## Tactical stims (T-11.20)
 
 The [mandatory inventory](../TASKS.md#t-1120-tactical-stims) lists each exact test name under its suite.
+The stims ship in the optional `addons/privatewar-stims/` addon; the suites stay in the gamemode test tree and skip
+the cases that need the addon, with one log line per suite, when it is not mounted. Run them with the addon mounted.
+`stims.lua` also checks that the stim files and registrations come from the addon, not the core addon.
 
 | Regression area | Suite | Required coverage |
 | --- | --- | --- |
 | Temporary movement | `player_overrides_move_sources.lua` | Sorted multiplication, profile/stat composition, baseline recovery, spawn reset, no health mutation |
-| Shared rules | `stims.lua` | Ticks, caps, item overrides, effect lines, tuning bounds |
+| Shared rules | `stims.lua` | Ticks, caps, item overrides, effect lines, tuning bounds, addon origin |
 | Item lifecycle | `stims_items.lua` | Refusals, delays, expiry, instance cleanup, inheritance and owner-only message |
 | Equipment input | `stims_equipment.lua` | Live-phase weapon-less use only, reject grenade/index, charge/cooldown, spawn, Stockpile, sounds and categories |
 | Presentation | `hud_stims.lua` | Active-only lines, cached text, placement clear of streaks |

@@ -121,6 +121,7 @@ Bots that fill empty slots: manager, brain, navigation, input control.
 
     - Domination and Kill Confirmed need no dedicated behaviours: `objective` covers them, with targets and required actions coming from `MODE:BotObjectives`.
     - The user-approved stim behaviour uses the ordinary server-side equipment path. Bots do not use Speed or Armor Stim in this slice.
+    - Revision 2026-11-30 (user-approved): `use_stim` and its rank rule ship with the optional `privatewar-stims` addon (`05-loadout.md` decision 11, revision 2026-11-30); without that addon bots have no stim behaviour. The rule itself is unchanged.
     - Decision 17 (2026-11-28) amends this table for the Search and Destroy bomb carrier: no `search` or `third_party`, short local cover only.
 
     **Revision 2026-11-07 (user decision after the first playtest): bot combat movement.** Playtest finding: bots barely use cover and do not run. Requirements on `fight`, `take_cover` and the movement layer:

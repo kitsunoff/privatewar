@@ -527,6 +527,12 @@ Retain T-4.5/T-11.4 grenade release, ammo and cooldown regressions, and T-4.4 ca
 absence-of-`pw_equipment_use` assertion is superseded only for weapon-less equipment: assert validated
 registration and server refusal of a grenade request without spending a charge or starting its cooldown.
 
+Since 2026-11-30 the stim code lives in the optional addon `addons/privatewar-stims/` (items, `stims` module, HUD
+element, `use_stim` behaviour, types), not in `addons/privatewar/`. The suites below stay in
+`addons/privatewar/lua/tests/privatewar/`; cases that need the addon skip explicitly when it is not mounted, so
+these mandatory cases must be run with the addon mounted. Record:
+[stims into the addon](changes/in-progress/stims-into-addon.md).
+
 `player_overrides_move_sources.lua`:
 
 - `SpeedFactor: empty or nil sources give 1`
