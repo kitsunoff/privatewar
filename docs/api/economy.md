@@ -27,11 +27,12 @@ All three are data, never auto-subscribed, with the per-entity enable ConVar nam
   while economy is active; a grant, purchase or higher-priority rule can still open it. Models and calling cards use
   [`PW.UnlockField`](progression.md#references-and-curation): an integer, `false`, or `{ level?, hint?, reward? }`.
   A numeric level adds a level path; `false` (including `{ level = false }`) does not.
-- Samples (stock content only): playermodels `swat`, `urban`, `riot`, `combine_elite` (`models/player/*.mdl`), cards
-  `gold_medal`, `bomb`, `lightning` (`icon16/*.png`), bundles `operator_pack`, `shadow_ops`, `elite_force`. The bundles
-  also reference content of other modules: `operator_pack` holds the perk `adrenaline`, `elite_force` the streak `uav` and
-  the equipment `frag`, so they are offered only while those entities exist. Prices: models 600 to 2000, cards 150 to 450,
-  bundles 700 to 2400.
+- Samples (stock content only): playermodels `swat`, `urban`, `riot`, `combine_elite` (`models/player/*.mdl`), priced
+  cards `gold_medal`, `bomb`, `lightning` (`icon16/*.png`), bundles `operator_pack`, `shadow_ops`, `elite_force`. The
+  bundles also reference content of other modules: `shadow_ops` holds the perk `adrenaline`, `elite_force` the streak
+  `uav` and the equipment `frag`, so they are offered only while those entities exist. Prices: models 600 to 2000,
+  cards 150 to 450, bundles 700 to 2400. The other stock cards (`default`, `level_*`, `challenge_*`) have no `Price` and
+  are not shop offers ([calling cards](calling-cards.md)).
 - [Operators](operators.md) and [calling cards](calling-cards.md) validate equipped models and cards through
   `PW.Unlocks`.
 

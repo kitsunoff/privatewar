@@ -10,7 +10,7 @@ features. Unmentioned APIs, gameplay, validation, privilege and mandatory tests 
 Sources: `design/02-modes.md` d.10, `design/03-mapdata.md` d.10. Owner: mapdata stores/queries opaque generated
 mode data; S&D detection/validation owns its geometry. No generic objective fallback is introduced.
 
-### Public seam (to implement)
+### Public seam (implemented; game verification pending)
 
 - `PW.Map.ModeFits(mode, mapName) -> boolean, string?, string?` preserves the existing first two returns.
   The third is `"authored"`, `"provisional"`, `"generated"` or nil when rejected/not applicable. It is an eligibility
@@ -168,6 +168,15 @@ Do not invent exact calendars, shipped compositions, biweekly anchors or annual/
 Ordering/visual treatment among playlist cards and concrete wire encoding/version constants remain integration
 details to freeze with their implementation; this file fixes required state and validation, not an invented codec.
 
+Implemented codec of `pw_playlist_list` (`modules/playlists/shared.lua`): version `UInt(8)` = 1, serial `UInt(32)`,
+`sampledAt` double, count `UInt(8)` (at most 128 entries); per entry id, name, summary `String`, fill `UInt(8)`,
+active, valid and has-next `Bool`, then the `nextChange` double when present; then the selected id `String` and
+canPick, retained, canStart `Bool`. Clients reject a summary over 256 bytes, a name over 64 bytes and stale serials.
+Refusals and activation failures reach the UI as the server-to-client `pw_playlist_error` (one `String`, at most
+256 bytes; broadcast as `Returned to lobby: <reason>` when a started playlist fails). Request handlers:
+`pw_playlist_request` (any player; `LOBBY`, `PREMATCH`, `VOTE`; rate 4; `maxLen` 16), `pw_playlist_pick` and
+`pw_playlist_start` (privilege `pw.match.start`; `LOBBY`; rate 4 and 2; `maxLen` 256).
+
 ## Optional Lambda content boundary
 
 Sources: `design/06-progression.md` d.7, `design/12-audio.md` d.1–3. PW owns chatter decisions/lifecycle and the
@@ -203,12 +212,16 @@ Additional explicit user approval (2026-11-11), not defaults inferred from Lambd
 | `bots_chatter.interval` | server | `20` seconds | Minimum per-bot chatter interval |
 | `bots_chatter.speakers` | server | `2` | Concurrent voice limit |
 
+The module also has the client setting `bots_chatter.volume` (float 0 to 1, default 1; 0 mutes). Server
+`PW.BotChatter.PickName(taken, roll) -> string?` supplies an installed name while enabled; the bots manager tries it
+before its built-in names. Voice playback uses `pw_bot_voice` (server to client: bot `Entity`, path `String`, death
+`Bool`, sent to the bot's PAS) and `pw_bot_voice_stop` (`Bool` all, else followed by the bot `Entity`).
 Optional adjustment controls are allowed; voice/chat true do not bypass enabled=false. These decisions are no
 longer blockers. Preserve normal setting validation and immediate owned-playback retirement on disable.
 
 ### Approved installed-source inventory
 
-Read-only source inspection: `modules/bots_chatter/sv_content.lua` in the separately developed chatter feature;
+Read-only source inspection: `lua/privatewar/modules/bots_chatter/sv_content.lua` (core addon);
 paths below are relative to GMod search roots, not local machine paths. Only installed/mounted content is used:
 
 | Content | Root/path | Search realm and interpretation |
@@ -293,6 +306,20 @@ is still pending; the following describes the implementation, not a native or hu
   at most 256 bytes, no control characters. Clients reject oversized/malformed payloads and display a notification
   and chat reason. Normal lobby requests replay the last failure for late joins; existing request privilege,
   phase, rate and length validation remains in force. No new client-to-server message or path is introduced.
+- Implementation details of the S&D seam (code as of this revision):
+  - Provisional eligibility also requires the mode's `MODE:MapCandidate(mapName)` to answer `true` (S&D: a `de_`
+    map that `PW.MapList.IsJunk` does not reject); `MODE.MapReadiness = true` opts a mode into the preflight.
+  - Server writers `PW.Map.SetModeReadiness(modeId, state, reason?, source?)` (reason without control characters,
+    at most 256 bytes) and `PW.Map.SetGeneratedModeData(modeId, data?)`; server `PW.Map.IsNavReady()`.
+    Replication: Global2 strings `pw_map_ready:state:<modeId>`, `pw_map_ready:reason:<modeId>`,
+    `pw_map_ready:source:<modeId>` and the Global2 bool `pw_map_nav_ready`.
+  - Server notification `PW_MapDataInvalidated(reason, cause?)` after generated data and readiness are dropped
+    (`InitPostEntity`, `PostCleanupMap`, nav pause, and `PW_RegistriesLoaded` with `cause = "reload"`); the S&D
+    owner resets its map check and, outside a reload, aborts an active S&D match.
+  - The public sites are not added to `pw_snd_state`: a separate server-to-client message `pw_snd_sites` follows
+    each state packet with version `UInt(8)` = 1, generation `UInt(32)`, serial `UInt(32)`, a present `Bool`, then
+    two times id `String` (1 to 32 bytes) and `Vector`. Clients accept 73 to 1024 bits and pair it with the state
+    of the same generation and serial.
 - `snd_start_integration.lua` adds behavior-first cases for direct/pending/vote entry, asynchronous readiness,
   bounded visible errors, exact queued targets, expiry/selection changes, one-shot pending application and
   terminal failure. GLuaTest RED/GREEN has not been observed; engine timing, native spawns, UI/controller, P2P,

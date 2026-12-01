@@ -28,7 +28,7 @@ One module `bots` owns the bot settings (`bots.fill`, `bots.difficulty`, `bots.t
 | Module (`lua/privatewar/modules/<id>/`) | Sub-lane | Task | Layer and rate (`07 d.3`) | Writes (see "Blackboard") | Reads |
 | --- | --- | --- | --- | --- | --- |
 | `bots` | manager (settings file); placeholder written by the modes lane (T-2.6), the bots lane owns it since T-5.1 (item 11) | T-5.1 | Settings only: `bots.fill`, `bots.difficulty`, `bots.tickbudget`, `bots.classes`, `bots.classrepick` (declared) | none | none |
-| `bots_manager` | manager | T-5.1 | Quota, create and kick, reconciliation after `changelevel`, Singleplayer refusal; the team is placed by `teams`, the manager only mirrors it | `bot`, `team` (`personality` and `difficulty` wait for T-5.12) | `bots.fill` |
+| `bots_manager` | manager | T-5.1 | Quota, create and kick, reconciliation after `changelevel`, Singleplayer refusal; the team is placed by `teams`, the manager only mirrors it | `bot`, `team`, `personality`, `difficulty` (T-5.12, "Profiles") | `bots.fill`, `bots.difficulty` |
 | `bots_scheduler` | scheduler | T-5.3 | Millisecond budget per tick, random phase per bot, global FIFO, counters (`PW.BotScheduler`) | none today: the phase is read with `PW.BotScheduler.GetPhase(id)`, not from the board | none |
 | `bots_debug` | debug | T-5.4 | Overlay data behind the server ConVar `pw_bot_debug` and its drawing (`PW.BotDebug`, "Debug overlay") | none | `behavior`, `target`, `goal`, `path`, the scheduler counters |
 | `bots_input` | input | T-5.2 | Every tick: `GM:StartCommand` writes `CUserCmd` from the intents, adapter `GetInputRules` | none (consumes `intent`) | `intent`, adapter rules |
@@ -41,6 +41,9 @@ One module `bots` owns the bot settings (`bots.fill`, `bots.difficulty`, `bots.t
 | `bots_objectives` | brain | T-5.10b | Objective, roam and camp helpers: facts per brain tick (`PW.BotObjectives.Facts`), the fallback derivation of objectives, hot spots, roam and camp points | none (a facts accessor; keeps the recent deaths of each team) | `MODE:BotObjectives`, `memory`, `personality`, `difficulty`, `order` |
 | `bots_loadouts` | brain data (loadout lane contract) | T-5.13 | Gives each bot a class from a pool (presets and the players' classes) through `PW.Loadout.SetClass`; pure rules in `shared.lua`, glue in `init.lua` (`PW.BotLoadouts`) | none (reads `board.personality.class_weights` through `PW.BotLoadouts.WeightsOf`) | `personality`, `bots.classes`, `bots.classrepick` |
 | `bots_commander` | brain (task table of `TASKS.md`; the design names the module only) | T-5.11 | Per team at 1 Hz: objectives, assignment, rebalance, hunt slots | `order`, `hunt` | `MODE:BotObjectives`, `contacts` |
+| `bots_combat_movement` | brain | T-11.6 | Combat strafe and dodge planning used by the `fight` behaviour (`PW.BotCombatMovement`; `docs/combat-movement.md`) | none (plans returned to the behaviour) | the bot's surroundings (bounded traces) |
+| `bots_devices` | brain ([support devices](support-devices.md)) | K1–K4 | Per-bot perception of hostile support devices at 10 Hz (`PW.BotDevices`), consumed by the `attack_device` behaviour | its own device contacts | `difficulty` (`fov`, `reaction_mean`) |
+| `bots_chatter` | manager ([feature contracts](feature-contracts.md#optional-lambda-content-boundary)) | — | Optional installed Lambda names, voice and chat (`PW.BotChatter`) | none | bot events |
 
 - Kind files `bot_behaviors`, `bot_personalities` and `bot_difficulties` (`lua/privatewar/kinds/`) belong to the core
   lane: the orchestrator added them before T-5.9 and T-5.12 (`TASKS.md`, "Lanes and ownership"). The entity folders
@@ -130,7 +133,8 @@ Types (the field lists of the rows marked "contract"; names the design does not 
 
 ---@class PW.BotOrder        -- the commander's order: one objective of MODE:BotObjectives plus the assignment
 ---@field objective table    -- the objective as returned by MODE:BotObjectives (see "Mode objectives")
----@field type string        -- the objective's action: "capture", "defend", "collect", "deny", "hold"
+---@field type string        -- the objective's action: "capture", "defend", "collect", "deny", "hold", "plant",
+                             -- "defuse" or a registered objective_actions id
 ---@field id string         -- the objective's id (contract addition, T-5.11: the key of the anti-dither rules)
 ---@field priority number   -- the objective's weight at the last pass, 0..1 (contract addition, T-5.11)
 ---@field since number       -- CurTime() of the assignment; kept while the bot stays on the same objective and action
@@ -214,13 +218,13 @@ Decided in code (T-11.6, combat movement; see "Combat movement"):
    writer holds `IN_DUCK` for the addon's slide duration after `slideAt` and adds `IN_SPEED` (and removes the attack)
    during the first `PW.BotInput.SlideStart` (0.15) seconds: the addon starts a slide on duck plus sprint.
 
-Closed in part (T-5.6, T-5.8): the view ownership rule, see "View ownership". Still open (item 3): how `move` is merged when several
-writers want it, the intent for equipment and streak use.
+Closed (T-5.6, T-5.8, T-11.6, T-4.5, T-4.6): the view ownership rule ("View ownership"), the `move` merge rule (above)
+and the equipment and streak use (item 3).
 
 ## Goal API
 
 `bot:SetGoal(point, radius, priority)` (`07 d.6`). `bot` is a managed bot (`Player` method, installed by
-`bots_nav`; `PW.Bot.SetGoal(bot, point, radius, priority)` is the same call without the metatable).
+`bots_goal`; `PW.Bot.SetGoal(bot, point, radius, priority)` is the same call without the metatable).
 
 | Argument | Type | Meaning |
 | --- | --- | --- |
@@ -618,7 +622,7 @@ The bucket is the rank a behaviour returns; `take_cover` and `reload_cover` retu
 | `retaliate` | survival | 1.2 | 0.1 / 0.3 / 0.5 | damaged by an attacker it does not see (damage within 1.5 s); makes the attacker the aim target; ends when seen or after 2.5 s |
 | `take_cover` | survival, combat | survival 0.6 + 0.4 x (1 - health share), +0.1 outnumbered; combat 0.3 + `cover_chance`, at least 1 while running | 0.25 / 1.5 / 3 | `PW.BotTactics.CoverWanted` (T-11.6): a threat is known and a fresh cover with a peek point exists (a running take_cover keeps its own). Survival: health below 0.5, or damage within 2.5 s or two or more enemies in sight while the threat is at least 250 units away. Combat: the bot sees the enemy (or already takes cover), the enemy is farther than 500 units and `cover_chance` > 0; fight also hands over to it (ChangeTo) by `cover_chance` after 1.5 s of fighting. Runs to the cover (a sprint, aim released, when under pressure and farther than 150), then hide (crouched) and peek (stand up, or step out with a Quick Slide), at most 3 cycles; the S&D bomb carrier only uses route-local cover, at most 5 s and 1 cycle (`07 d.17`) |
 | `reload_cover` | survival, roam | survival 0.9 (empty magazine) or 0.7; 0.5 while flanking back; roam 0.5 | 0.2 / 0.5 / 1 | survival: a threat is known (8 s) and the magazine is at or below 25 %; goes to cover when one exists and the threat is farther than 400, reloads crouched, then flanks toward the threat (the S&D bomb carrier does not flank back, `07 d.17`). Roam: no threat and the magazine at or below 50 % (a calm reload in place) |
-| `fight` | combat | 1 | 0.25 / 0.5 / none | an enemy is visible; strafe (a direct sideways `drive`, the other side when the navmesh ends) or crouch by the profile in legs of 0.35 to 1.45 s (shorter for a higher `mobility`), approaches when farther than `engage_range` (a sprint by `mobility`), steps aside when blocked for 0.4 s; a fresh hit while strafing may be dodged with a Quick Slide; without a melee weapon a target within 110 units gets the adapter's `BotAction(ply, wep, "melee")` every 0.8 s (T-11.6) |
+| `fight` | combat | 1 | 0.25 / 0.5 / none | an enemy is visible; strafe (a direct sideways `drive`, the other side when the navmesh ends) or crouch by the profile in legs of 0.35 to 1.45 s (0.3 to 0.6 s through `bots_combat_movement`, see "Combat movement") (shorter for a higher `mobility`), approaches when farther than `engage_range` (a sprint by `mobility`), steps aside when blocked for 0.4 s; a fresh hit while strafing may be dodged with a Quick Slide; without a melee weapon a target within 110 units gets the adapter's `BotAction(ply, wep, "melee")` every 0.8 s (T-11.6) |
 | `melee` | combat | 1.6 | 0.2 / 0.4 / 0.5 | T-11.6: a visible enemy within 110 units (about 2 m), or within 350 while the gun is dry (empty magazine, no reserve), and the bot carries a melee weapon (catalogue `Kind` `"melee"`, else a melee hold type): selects it (`intent.weapon`), runs straight at the target (`drive`; a Quick Slide from 150 to 450 units) and lets the aim swing; ends when the target is lost or farther than 220 units with a gun that can shoot, then selects the previous weapon again. `reload_cover` yields to it |
 | `search` | combat | 0.3 to 0.7 (falls with the age of the contact) | 0.5 / 1 / 2 | an enemy was seen and lost (not a fight sound) within 12 s; walks the 5 search points of perception, 0.6 s pause at each, gives up after 20 s; never for the S&D bomb carrier (`07 d.17`, "Carrier focus") |
 | `third_party` | combat | 0.5 + 0.3 x `aggression` | 0.5 / 1 / 3 | gunfire or an explosion of an enemy was heard within 6 s and 3000 units and no enemy is visible; waits `third_party_delay`, flanks, then closes in; gives up after 15 s; never for the S&D bomb carrier (`07 d.17`) |
@@ -681,7 +685,8 @@ One data file per tier in `lua/privatewar/bot_difficulties/` (`recruit`, `regula
 | `bots_brain` | `decision_screen`, `commitment_bonus` |
 | `bots_objectives` | `teamwork` (how likely a bot follows an order; scales the weight of `objective` with an order) |
 | `bots_tactics` | `strafe_chance`, `slide_chance` (T-11.6; 07 d.15: 0 / 0.2 / 0.4 / 0.6) |
-| `bots_goal` | `corner_check` (approved 2026-11-28; contract below; consumer id `"goal"`) |
+| `bots_goal` | `turn_max_speed`, `corner_check` (approved 2026-11-28; contract below; consumer id `"goal"`) |
+| `bots_devices` | `fov`, `reaction_mean` (consumer id `"devices"`) |
 
 `corner_check` (approved design change, 2026-11-28; `07 d.6`, `07 d.15`, record `changes/done/snd-bot-behaviour.md`
 step 4d). Implemented: a tier has 27 fields (26 before this field landed).
@@ -716,7 +721,7 @@ that they can declare their reads at load time). Pure glue around the two data k
 
 | Function | Contract |
 | --- | --- |
-| `PW.BotProfiles.Reads(kind, consumer, fields)` | A consumer declares the fields it reads: `kind` is `"difficulty"` or `"personality"`, `consumer` an id (`"aim"`, `"perception"`, `"brain"`, `"objectives"`, `"tactics"`, `"goal"`), `fields` a list of data field names. Called at load time; a second call by the same consumer replaces the first. The declarations survive a reload |
+| `PW.BotProfiles.Reads(kind, consumer, fields)` | A consumer declares the fields it reads: `kind` is `"difficulty"` or `"personality"`, `consumer` an id (`"aim"`, `"perception"`, `"brain"`, `"objectives"`, `"tactics"`, `"goal"`, `"devices"`, and `"loadouts"` for the personality field `class_weights`), `fields` a list of data field names. Called at load time; a second call by the same consumer replaces the first. The declarations survive a reload |
 | `PW.BotProfiles.Pick(fields, difficulty?, tier?) -> table` | The values of the listed fields: from `difficulty` (a board's difficulty copy) when it has a field of the same type, else from the tier `tier` (`PW.BotProfiles.Tier`, the `regular` tier for `nil` or an unknown id). Consumers read their data only through it |
 | `PW.BotProfiles.Audit(kind, entities) -> string[]` | The problems of a set of files against the declared reads: `<id>.<field> is read by nobody` and `<id> lacks <field> (read by <consumers>)`; empty when they agree. The T-5.12 test calls it |
 | `PW.BotProfiles.Readers(kind)`, `Fields(entity)`, `Entities(kind)`, `Tier(id)`, `TierExists(id)` | Declared field to its consumers; the sorted data fields of an entity (without `ClassName`, `BaseClass`, `Base`, `Abstract`, `Name`, `Description`, functions and `_` names); the enabled entities of a kind; the tier entity |
@@ -736,7 +741,8 @@ that they can declare their reads at load time). Pure glue around the two data k
 ## Bot names
 
 T-11.9, `design/06-progression.md` d.7. The manager passes a human-like name to `player.CreateNextBot` instead of
-`Bot <n>`: `PW.BotsManager._PickName(PW.BotsManager.NamePool, taken, roll)` picks a pool name that no connected player
+`Bot <n>`. While `bots_chatter.enabled` is on, `PW.BotChatter.PickName(taken, roll)` supplies an installed Lambda name
+first; otherwise, or when it returns nothing, `PW.BotsManager._PickName(PW.BotsManager.NamePool, taken, roll)` picks a pool name that no connected player
 has (compared without case; `taken` from `_TakenNames(entries)`, every `PW.BotsEntry` carries `name = Nick()`; names
 created in the same step are added). When every pool name is taken, the first pool entry in its existing order gets the
 lowest unused numeric suffix starting at 2 (`"Mike 2"`). This fallback never draws RNG: identical `pool` and `taken`
@@ -762,7 +768,9 @@ keys in `bots_input`, the optional addon support in `modules/bots_input/sh_quick
 - Cover: `CoverWanted(input) -> rank, weight` (see the behaviour table). `PickCover` gives a cover without a traced peek
   a side step of `Config.peekStep` (80) units across the line to the threat (`cover.guessed`).
 - Strafe: `LegLength(profile, roll)` = 0.35 + 0.6 x (1 - `mobility`) + 0.5 x roll seconds; the strafe point must be on
-  the navmesh (`Walkable`, one `navmesh.GetNavArea` per leg).
+  the navmesh (`Walkable`, one `navmesh.GetNavArea` per leg). This is the fallback: while the module
+  `bots_combat_movement` is enabled, `fight` asks its `Plan` first and uses its legs of 0.3 to 0.6 s
+  (`docs/combat-movement.md`); the fallback runs only when it returns no plan.
 - Sprint: `SprintWanted(dist, profile, roll)`: a leg of at least 300 units and roll < `mobility`; `Travel(ctx, point)`
   applies it (hunt, objective approach). `take_cover` and `reload_cover` sprint to a cover farther than 150 units.
 - Melee: `MeleeWanted(dist, facts)`; facts `melee` (the class of a carried melee weapon) and `active` are refreshed by
@@ -778,8 +786,9 @@ keys in `bots_input`, the optional addon support in `modules/bots_input/sh_quick
   bots: addon found|not found"). `SlideWanted(kind, facts)`: the addon, not cooling down (3 s), on the ground, not
   crouched, speed above half the run speed, roll < `slide_chance`, then `peek` (a step-out peek of at least 64
   units), `dodge` (hurt within 0.5 s, while strafing) or `close` (150 to 450 units before melee).
-- Budget: no new per-tick trace. The facts tick (5 Hz) reads the weapons of the bot; fight does one navmesh lookup
-  per strafe leg; the cover search keeps its rate (1.5 s) and caps. Measured in the same TDM sample: 4.0 % of
+- Budget: no new per-tick trace in this fallback path. The facts tick (5 Hz) reads the weapons of the bot; fight does
+  one navmesh lookup per strafe leg (with `bots_combat_movement` an update does at most eight hull/ground traces, and a
+  dodge at most seventeen more); the cover search keeps its rate (1.5 s) and caps. Measured in the same TDM sample: 4.0 % of
   scheduler ticks over 2 ms (max 3.6 ms) against 3.3 % (max 17.9 ms) on `main`.
 
 ## Hooks
@@ -790,6 +799,11 @@ hooks" and the extension table says "React to bot events: `PW_Bot*` hooks". **Th
 arguments and no order**, so the list is open (item 8); nothing is frozen here except the naming rule below.
 
 - Naming rule: `PW_Bot<Event>` for hooks of this lane (`PW_Bot` prefix, `07 d.3`).
+- In the code today: the notification `PW_BotLoadoutCandidates(bot, candidates)` (server, `bots_loadouts`): listeners
+  append bot-only `PW.BotClassEntry` candidates (the ARC9, TFA and MW Base generated-loadout modules); the owner still
+  validates each through `PW.Loadout.Validate` (`docs/bot-generated-loadouts.md`). The generic role-policy questions
+  `PW_CanRunBotBehavior(bot, behaviorId)`, `PW_CanRunBotInput(bot)` and `PW_CanSearchBotCover(bot)` (exactly `false`
+  vetoes) are owned by [role policy](role-policy.md) and [teams](teams.md); they do not use the `PW_Bot` prefix.
 - Questions return a value through `PW.Ask`; notifications do not (`core.md`).
 - Hooks the design does mention that other lanes own: `PW_IsEnemy(a, b)` (question, `teams.md`: every bot check of
   an enemy goes through `PW.IsEnemy`, `02-modes.md` d.6), `STREAK:BotShouldUse(bot)`, `EQUIPMENT:OnUse` and
@@ -1049,7 +1063,8 @@ finished without the answer.
 
 Status on 2026-11-07: items 2, 6, 7, 9 (except the overlay ConVar), 10 and 11 are closed by code; items 1, 3, 4 and 5
 are closed in part; items 1 and 2 also carry an orchestrator decision that waits for the user's confirmation. Items 8,
-12, 13 and 14 are still open.
+12, 13 and 14 are still open. Later: item 13 was closed by code (T-5.13, below); items 8, 12 and 14 remain open in the
+design (some generic questions and `PW_BotLoadoutCandidates` exist in code, see "Hooks").
 
 Contradictions inside `design/07-bots.md` (not chosen, reported):
 
@@ -1069,8 +1084,8 @@ Contradictions inside `design/07-bots.md` (not chosen, reported):
    `fill`. Open: whether `bots.count` exists, and the full settings list of `bots` (`bots.tickbudget` is in the d.17
    example only). Blocks T-5.1 (manager quota) and T-5.3 (the budget setting).
    **Closed by code (T-5.1, T-5.3):** the module `bots` declares `fill` (scope `match`, int, default 12, 0..128),
-   `difficulty` (scope `match`, enum) and `tickbudget` (scope `server`, float, default 2, 0.5..10); there is no
-   `bots.count`. **Orchestrator decision, pending the user's confirmation:** `bots.fill` is the canonical setting
+   `difficulty` (scope `match`, enum) and `tickbudget` (scope `server`, float, default 2, 0.5..10), later also
+   `classes` and `classrepick` (T-5.13); there is no `bots.count`. **Orchestrator decision, pending the user's confirmation:** `bots.fill` is the canonical setting
    (total players including humans, capped by `maxplayers` with one slot always left free, so fill 12 on 12 slots gives
    11 players); `bots.count` is not added.
 
@@ -1086,7 +1101,8 @@ Gaps (the design is silent; no contradiction):
    choice (field `weapon`) and ADS (`IN_ATTACK2`); see "Intent". The merge rule for `view`: the aim owns it while it has a
    target, the follower otherwise and always on a ladder ("View ownership"). The `ctx` fields, the four transition
    constructors and the names `MinRun` and `Cooldown` ("Kinds", `bot_behaviors`). Still open: the merge rule for `move`
-   (the follower is the only writer today), streak use (streak use is closed by T-4.6: `use_streak` goes through
+   (closed later by T-11.6: the follower's `move` wins, `drive` otherwise; see "Intent"), streak use (streak use is
+   closed by T-4.6: `use_streak` goes through
    `PW.BotObjectives.ReadyStreak` and `UseStreak` to `PW.Streaks.Ready` and `Use`; equipment use is closed by T-4.5: `throw_equipment` works through
    `PW.Equipment.Use`), the hunt slot.
    **Hunt slot closed by code (T-5.11):** `board.hunt = { target?, since }`, "Commander".
@@ -1095,7 +1111,8 @@ Gaps (the design is silent; no contradiction):
    projection. Blocks T-5.6.
    **Closed by code (T-5.6), to be confirmed:** equal priority: the newer request wins; statuses and reasons: see "Goal API";
    death: `failed`, `"died"`; off the navmesh: `unreachable`, `"off navmesh"`. A mode changing an order is the
-   commander's case (T-5.11) and stays open.
+   commander's case (T-5.11): the notification `PW_ObjectiveInvalidated(id, revision)` ends the matching orders and
+   frames (`PW.BotCommander.InvalidateObjective`; [role policy](role-policy.md)).
 5. **Stimulus and cost-layer API.** The set of stimulus kinds and the `data` shape per kind; the signature to register
    a cost layer and how a layer is removed on module disable. Blocks T-5.7 and T-5.5.
    **Closed in part by code (T-5.5, T-5.7):** the stimulus kinds and the `data` shape ("Stimuli") and the cost layer
@@ -1109,7 +1126,8 @@ Gaps (the design is silent; no contradiction):
    `Subscribe = "never"` for all three; `Required` is `Rank`, `Weight`, `Update` for behaviours, `Name` for a difficulty,
    `Name` and `type` for a personality; the field identifiers are those of "Kinds" (`crouch_chance`, `aggression`,
    `engage_range`, `cover_chance`, `flank_radius`, `third_party_delay`; the manoeuvre chance is `strafe_chance`).
-   Still unnamed because no module needs them: slide, dive and corner-fire chances, and "sight time".
+   Still unnamed because no module needs them: dive and corner-fire chances, and "sight time" (`slide_chance` was
+   added by T-11.6).
 7. **Difficulty selection.** `07 d.10`: "`bots.difficulty` picks a tier (or a mix)": the mix is undefined, and the
    setting is a temporary enum (`modes.md`) that must come from the kind. Blocks T-5.12 and the lobby form for it.
    **Closed by code (T-5.12), to be confirmed:** the setting is the four tier ids plus `mix`; `mix` gives every bot a
@@ -1129,7 +1147,8 @@ Gaps (the design is silent; no contradiction):
     (`GLuaTest_StartedTestRun` pauses it; `GLuaTest_Finished` resumes it at once in `LOBBY` or on the next entry to
     `LOBBY`) and outside `PREMATCH`, `LIVE`, `POSTMATCH` and `VOTE`. Entering `LOBBY` kicks every bot, and so does a
     map that starts in `LOBBY`. A human joining kicks the newest bot of `PW.Teams.Smallest()` (else the newest bot of the
-    largest team that has one). A join-in-progress spectator (NW2 bool `pw_spectating`, `modes.md` "Join in progress") is not a human
+    largest team that has one); a mode with `BotQuotaPolicy = "rounds"` (or `TeamPolicy = "managed"` without a policy)
+    freezes quota changes during `LIVE` except at the round boundary ([role policy](role-policy.md)). A join-in-progress spectator (NW2 bool `pw_spectating`, `modes.md` "Join in progress") is not a human
     of the quota: the humans count of the step skips them, so their joining kicks no bot and they do not reduce the
     bot target until they play. `core.md` writes the bot target of `pending_match.json` from
     `PW.BotsManager.PendingTarget(settings)`.

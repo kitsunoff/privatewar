@@ -18,15 +18,16 @@ Each medal id is also the id of a score event in `lua/privatewar/score_events/`,
 | `saviour` | killing an enemy who damaged a teammate of yours at most 5 s before the kill | 50 |
 
 Only enemy kills count. Suicides, teamkills and world deaths earn nothing, use up no first blood, and reset the
-victim's streak and chain. A kill can earn several medals; they are awarded in the order of the table above
-(`first_blood`, `revenge`, `saviour`, then the multi-kill, then `streak5`).
+victim's streak and chain. A kill can earn several medals; they are awarded in this order (not the table order):
+`first_blood`, `revenge`, `saviour`, then the multi-kill, then `streak5`.
 
 ## API
 
 - `PW.Medals.Get(ply) -> { [id] = count }` (server): medals earned this match. A copy; empty table when none. Stays
   readable in `POSTMATCH`; reset when the match goes `LIVE` (from `PREMATCH`) and when the phase becomes `LOBBY`.
   Empty on a client.
-- `PW.Medals.Ids`, `PW.Medals.Window` (4), `PW.Medals.SaviourWindow` (5), `PW.Medals.StreakStep` (5).
+- `PW.Medals.Ids` (`first_blood`, `revenge`, `saviour`, `double_kill`, `triple_kill`, `streak5`),
+  `PW.Medals.Window` (4), `PW.Medals.SaviourWindow` (5), `PW.Medals.StreakStep` (5).
 
 ## Notifications and wire
 

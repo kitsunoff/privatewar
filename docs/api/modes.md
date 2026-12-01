@@ -2,10 +2,10 @@
 
 Status: frozen on 2026-11-07, changes only through the orchestrator.
 
-Approved revision (2026-11-11), not implemented: [feature contracts](feature-contracts.md) define S&D provisional
-eligibility, Lua-only playlist resolution/availability and expiry/start/vote recovery. Those contracts supersede
-the affected legacy sections below. JSON playlist APIs are explicitly removed by that revision; existing JSON
-runtime is history, not the new contract. Unrelated lifecycle, scoring, role and mandatory regression rules remain.
+Approved revision (2026-11-11), implemented, game verification pending: [feature contracts](feature-contracts.md)
+define S&D provisional eligibility, Lua-only playlist resolution/availability and expiry/start/vote recovery. Those
+contracts supersede the affected legacy sections below. JSON playlist APIs are explicitly removed by that revision and
+no longer exist in the code. Unrelated lifecycle, scoring, role and mandatory regression rules remain.
 
 Extended on 2026-11-07 after T-2.1, T-2.2 and T-2.3: the items of "Open in design" that the lane agents decided in
 code (items 2, 3, 5, 6, 8, 9 and parts of item 1) are now in the main text. Extended again on 2026-11-07 after T-2.4,
@@ -27,7 +27,8 @@ Every item cites its decision as `<file> d.<n>` (files under `design/`). Types o
 | Item | Lane | Where |
 | --- | --- | --- |
 | Kind `modes`, kind file | core (exists) | `lua/privatewar/kinds/modes.lua` |
-| Modes `tdm`, `ffa`, `dom`, `kc`, abstract `round_base` | modes | `lua/privatewar/modes/` |
+| Modes `tdm`, `ffa`, `dom`, `kc`, `hardpoint` ([hardpoint](hardpoint.md)), `snd` (child of `round_base`), abstract `round_base` | modes | `lua/privatewar/modes/` |
+| Mode `pw_infection` (child of `round_base`) | Infection addon | `addons/privatewar-infection/` ([infection](infection.md)) |
 | Kind `playlists` (the declaration, exists) and playlist files | core files / modes | `lua/privatewar/kinds/playlists.lua`, `lua/privatewar/playlists/` |
 | Modules `score`, `match_rules`, `vote`, `teams`, `playlists`, `bots` (placeholder), `kc_tags`, `dom_flags` | modes | `lua/privatewar/modules/<id>/` |
 | Kind `score_events` (the declaration) | core files, see "Core changes needed" | `lua/privatewar/kinds/score_events.lua` |
@@ -58,6 +59,12 @@ Kind `modes` (`core.md` "Built-in kind `modes`"): folder `modes/`, class table `
 | `Dependencies` | `table<string, string[]>` | no | Required entity ids by kind; see the dependency contract below |
 | `RoundsToWin` | integer | no | Only on modes with `Base = "round_base"`: rounds a team needs to win the match. Default 6; floored, at least 1 (`00-core.md` d.4 example; `TASKS.md` T-2.3). See "`round_base`" |
 | `SwapSidesEvery` | integer | no | Only on modes with `Base = "round_base"`: swap the sides after every N completed rounds; default and `0` = never; the last round of the match is never followed by a swap (`TASKS.md` T-2.3). See "`round_base`" |
+| `HudScoreKey` | string | no | NW2 prefix of the per-team score that the match status shows (Hardpoint: `pw_hp_score_`); else by `ClassName` or `Base`, else team kills. See "Match rules module" |
+| `HudScoreLimit` | number | no | Score limit the match status shows; else `RoundsToWin`, else the `scorelimit` setting |
+| `TeamPolicy` | `"balanced"` or `"managed"` | no | Late placement and role transitions ([teams](teams.md) "Managed placement and transitions"); default `"balanced"` |
+| `BotQuotaPolicy` | `"rounds"` or `"continuous"` | no | Bot quota changes only between rounds, or continuously ([role policy](role-policy.md)) |
+| `MapReadiness` | boolean | no | `true`: the start waits for the loaded map's readiness (S&D; [feature contracts](feature-contracts.md#snd-map-eligibility-and-activation)) |
+| `MapCandidate(mapName) -> boolean` | method | no | Provisional eligibility of a map without authored data (S&D: `de_` maps that are not junk) |
 
 `MODE.ClassName` (the id), `BaseClass` and `IsValid` are set by the core (`core.md` "Fields every entity has").
 `self:Setting(key)` is added by the core (`core.md` "Settings").
@@ -155,12 +162,12 @@ active mode's method of the same name is called after the listeners.
 | `PW_RoundStart` | notification | `round: integer, swapped: boolean` | Fired by `round_base` only, after the swap and the respawn; never in non-round modes | `00-core.md` d.4 |
 | `PW_RoundEnd` | notification | `round: integer, winner: integer or false, wins: table<integer, integer>` | Fired by `round_base` only, before any swap; `winner` is a team index or `false` for a draw; `wins` is a copy of the rounds won by team index, including this round | `00-core.md` d.4; `01-extensibility.md` d.9 |
 | `PW_ScoreValue` | question | `ply: Player, eventId: string, points: number` | A number replaces the points of the event; any other answer (`nil`) keeps them. `points` is `EVENT.Points` | `06-progression.md` d.3 |
-| `PW_ScoreEvent` | notification | `ply: Player, eventId: string, points: number, xp: number, weapon: Weapon?` | Fired by the score module after an award, after the score was added; `points` and `xp` are the final values | `06-progression.md` d.3 |
+| `PW_ScoreEvent` | notification | `ply: Player, eventId: string, points: number, xp: number, weapon: Weapon?, context: table?` | Fired by the score module after an award, after the score was added; `points` and `xp` are the final values | `06-progression.md` d.3 |
 | `PW_ScoreChanged` | notification | `ply: Player, score: integer, delta: number, team: integer?, teamScore: integer?` | The resulting score changed; fired right after `PW_ScoreEvent`. `score` is the player's new match score, `delta` the final points of the event, `team` the team index the points were added to (`nil` in FFA and outside teams `1..N`), `teamScore` the team's new score (`nil` with `team`) | `01-extensibility.md` d.9 |
 | `PW_KCTagCollected` | notification | `collector: Player, victim: any, verdict: "confirm"\|"deny"` | Fired by the `kc_tags` module on a valid pickup of a Kill Confirmed tag, after the tag was removed; the verdict is `"confirm"` for an enemy of the victim, `"deny"` for a teammate or the victim. `victim` is the dead player entity as given to `Spawn`. `kc` scores here (see "Kill Confirmed"). Fired through `PW.Notify`, so the active mode's method runs after the listeners | `02-modes.md` d.5; T-2.5 |
 | `PW_AfterMatch` | question | `mode: table?` (current match mode) | The live `"lobby"` or `"rotation"` answer, used by the core at the `POSTMATCH` deadline. Without an answer the core returns to `LOBBY`. See `vote.aftermatch` below | `00-core.md` d.2; `08-lobby.md` d.3 |
 | `PW_NextMatch` | question | `mode: table` (the mode of the match that just ended, `PW.ActiveMode`) | Asked by the core on the `VOTE` to `PREMATCH` step (timer end or `PW.Match.EndVote`). The answer is `{ mode = <mode entity>, map = <string?> }` (`PW.NextMatch`); `nil` repeats the mode on this map; any other answer is ignored with one log line and the mode repeats. The first non-nil answer wins. Answered by the vote module (see "Vote module"); a mode may answer it too. Documented in `core.md` "Hooks" | `08-lobby.md` d.5; `00-core.md` d.2 |
-| `PW_CanPickup` | question | not specified: "Open in design", item 13 | Named as an example of a question hook | `01-extensibility.md` d.9 |
+| `PW_CanPickup` | question | not specified: "Open in design", item 13 | Named as an example of a question hook; not in the code (nothing fires or answers it) | `01-extensibility.md` d.9 |
 
 Hooks of other subsystems that a mode may also answer (documented by their lanes, listed so the modes lane knows
 they exist): `PW_PlayerLoadout(ply)`, `PW_LoadoutCost(item)`, `PW_ValidateLoadout(ply, loadout)` (questions,
@@ -207,13 +214,17 @@ tag denied, match win; medals: double kill, triple kill, revenge, first blood, 5
 The 25 % / 10 s thresholds and the values 50 (`assist`) and 500 (`match_win`) were chosen by the lane agent and are
 pending maintainer confirmation.
 
-The ids of the medals: "Open in design", item 1.
+Medals (`Medal = true` events of the `medals` module): `first_blood`, `double_kill`, `triple_kill`, `revenge`,
+`streak5`, `saviour`; ids, points and rules are in [medals](medals.md). Search and Destroy awards `snd_plant`
+("Bomb planted") and `snd_defuse` ("Bomb defused"), 100 points each, no medal.
 
 ### `PW.Score.Award(ply, eventId, ctx?)`
 
 - Called by modes and modules: `PW.Score.Award(ply, "kill", { weapon = wep })` (`06-progression.md` d.3).
 - `ctx.weapon` (`Weapon?`): the weapon of the event. Weapon XP comes only from events awarded with a weapon
   (`06-progression.md` d.3).
+- `ctx.context` (`table?`): optional facts about the event, passed unchanged to `PW_ScoreEvent` listeners (the
+  `match_awards` module uses it).
 - Server only. Returns `true, points, xp` (the final values) on success.
 - An unknown or disabled event id, or an invalid player, is rejected (`TASKS.md` T-2.1, mandatory case): one log line
   (`score: unknown or disabled event <id>`), returns `false` and nothing else happens.
@@ -224,8 +235,9 @@ The ids of the medals: "Open in design", item 1.
   2. Add the match score to the player and, in a team mode, to the player's team: the team is `ply:Team()` when it is
      in `1..N` of the active teams (`PW.Teams.GetActive()`), else none (FFA, the free team, no teams module). Publish
      it through NW2.
-  3. Fire the notification `PW_ScoreEvent(ply, eventId, points, xp, weapon)` with the final values.
-  4. Fire the notification `PW_ScoreChanged(ply, score, delta, team, teamScore)` (see "Hooks").
+  3. Send the popup to the owner (`pw_score_popup`, below).
+  4. Fire the notification `PW_ScoreEvent(ply, eventId, points, xp, weapon, context)` with the final values.
+  5. Fire the notification `PW_ScoreChanged(ply, score, delta, team, teamScore)` (see "Hooks").
 - Order: score added and published, then `PW_ScoreEvent`, then `PW_ScoreChanged`. Consumers of the resulting score
   (score limit checks) listen to `PW_ScoreChanged`.
 - Reading (shared): `PW.Score.Get(ply) -> integer` and `PW.Score.GetTeam(index) -> integer` (`0` when none). The
@@ -236,7 +248,7 @@ The ids of the medals: "Open in design", item 1.
 - Listeners of `PW_ScoreEvent` (other lanes): progression (player XP, weapon XP when `weapon` is given), killstreaks
   in `score` mode (`05-loadout.md` d.9), HUD popups and medals, the announcer (`06-progression.md` d.3).
 - `PW_ScoreEvent` is a notification: a listener must not return a value (`01-extensibility.md` d.9).
-- Popup message `pw_score_popup` (T-6.4): after the notifications, one message to the owner of the award only, with
+- Popup message `pw_score_popup` (T-6.4): before the notifications, one message to the owner of the award only, with
   `String` event id and `UInt(16)` points (clamped to 0..65535). Not sent for bots or for 0 points. The HUD side (merge,
   timings, medal queue) is in `ui.md`, "Score popups and medals".
 
@@ -265,7 +277,7 @@ hooks go through `PW.HookFor`, so they stop while the module is disabled.
 | Engine event | What the module does |
 | --- | --- |
 | `DoPlayerDeath` | Fires the notification `PW_PlayerKilled(victim, attacker, dmg)` |
-| `PlayerDeathThink` | Respawn control: on the first dead tick asks `PW_RespawnDelay(ply)` (non-number: 3 s); once the delay has passed and `PW_CanRespawn(ply)` is not `false`, calls `ply:Spawn()`. Always blocks the base respawn on a key press |
+| `PlayerDeathThink` | Respawn control: on the first dead tick asks `PW_RespawnDelay(ply)` (non-number: 3 s); once the delay has passed and `PW_CanRespawn(ply)` is not `false`, calls `PW.MatchRules.Spawn(ply)`. Always blocks the base respawn on a key press |
 | `Tick` | The same respawn control for every dead bot during `LIVE`: the engine runs no command, and so no `PlayerDeathThink`, for a dead player bot |
 | `PlayerSelectSpawn` | Asks `PW_SelectSpawn(ply)`: a valid entity is used as the spawn point; a table with a `Vector` `pos` is applied when the player has spawned (`SetPos`, then the eye angle with `yaw`, default 0); anything else keeps the base choice. Not for map transitions |
 | `PlayerSpawn` | Clears the respawn timer. In FFA moves the player to the free team before `GM:PlayerSpawn` |
@@ -350,7 +362,8 @@ The loop (the state machine is pure data: `MODE._NewState`, `MODE._Step`; `Think
   round, or the last one during an intermission, `0` before the first and after the match), Int
   `pw_round_wins_<team index>`, and the round end time in the match-end global `pw_mode_ends` (`CurTime()`; `-1`
   during the intermission and without a round time).
-- The first mode that uses it is S&D, after MVP (`02-modes.md` d.5); no MVP mode inherits it. The `MODE` interface is
+- The first mode that uses it is S&D, after MVP (`02-modes.md` d.5); `snd` and the Infection addon's `pw_infection`
+  inherit it, no MVP mode does. The `MODE` interface is
   designed so that S&D does not break the API.
 - The registry checks `KIND.Required` after `Base` resolution (`core.md`, "Required fields"); inherited `Name`
   and `Teams` satisfy the kind. A child need not repeat them.
@@ -606,93 +619,68 @@ lifetime never thinks).
 
 ## Playlists
 
-**Legacy implemented surface (through the Vote section).** Read
-[Lua playlists and availability](feature-contracts.md#lua-playlists-and-availability) as the normative replacement
-for JSON storage/APIs, callable fields, availability, entitlement, snapshots and expiry handling. Tables below
-describe existing static validation/sampling and pre-revision wire/runtime history, not required JSON compatibility.
+[Lua playlists and availability](feature-contracts.md#lua-playlists-and-availability) is the normative contract for
+callable fields, availability, entitlement, snapshots and expiry handling; this section describes the code that
+implements it. Host-saved JSON playlists were removed by that revision.
 
-Kind `playlists/`, class table `PLAYLIST`, data only (`02-modes.md` d.2; `01-extensibility.md` d.12 table). Modes
-lane, T-2.6. The kind declaration is `lua/privatewar/kinds/playlists.lua` (`Global = "PLAYLIST"`, `Subscribe = "never"`,
-`Required = { Name = "string", Modes = "table" }`; `Maps` and `Settings` are optional). The per-entry enable ConVar
-`pw_playlist_<id>_enabled` follows from `Global` (`core.md` "Enable ConVars"); a disabled Lua playlist is not listed.
-The module `playlists` (`lua/privatewar/modules/playlists/`) validates the rest, because it needs the settings schema
-and the modes registry.
+Kind `playlists/`, class table `PLAYLIST`, data only (`02-modes.md` d.2; `01-extensibility.md` d.12 table). The kind
+declaration is `lua/privatewar/kinds/playlists.lua` (`Global = "PLAYLIST"`, `Subscribe = "never"`,
+`Required = { Name = "string" }`; the module validates the other fields). The per-entry enable ConVar
+`pw_playlist_<id>_enabled` follows from `Global` (`core.md` "Enable ConVars"); a disabled playlist is not listed.
+The module `playlists` (`lua/privatewar/modules/playlists/`: `shared.lua` validation, sampling and wire,
+`sh_content.lua` the calendars of the shipped playlists, `init.lua` server, `cl_init.lua` client) validates the rest,
+because it needs the settings schema and the modes registry.
 
 ```lua
--- lua/privatewar/playlists/shipment_247.lua
+-- lua/privatewar/playlists/<id>.lua (illustrative)
 PLAYLIST.Name  = "Shipment 24/7"
-PLAYLIST.Modes = { tdm = 1, dom = 1, kc = 1 }       -- mode id -> weight
-PLAYLIST.Maps  = { "pw_shipment" }                  -- map pool; nil = every map that supports the mode
-PLAYLIST.Settings = {                               -- match-scope overrides, full setting ids
+PLAYLIST.Description = "Close-quarters action."         -- optional, plain UTF-8, at most 256 bytes
+PLAYLIST.Modes = { tdm = 1, dom = 1, kc = 1 }           -- mode id -> weight; or a function returning that table
+PLAYLIST.Maps  = { "pw_shipment" }                      -- map pool; nil = every map that supports the mode
+PLAYLIST.Settings = {                                   -- match-scope overrides, full setting ids
     ["tdm.scorelimit"] = 100,
     ["bots.fill"]      = 24,
 }
+function PLAYLIST:IsActive(nowUTC) return true end     -- optional: availability, optional next change time
 ```
 
 | Field | Type | Meaning | Source |
 | --- | --- | --- | --- |
 | `Name` | string | Display name | `02-modes.md` d.2 |
-| `Modes` | `table<string, number>` | Mode id to weight; the vote and the start sample by weight | `02-modes.md` d.2 |
-| `Maps` | `string[]?` | Map pool. `nil`: the curated map list (`PW.MapList.GetList`, `map.md`), filtered to the maps that fit each mode | `02-modes.md` d.2; `03-mapdata.md` d.6, d.9 |
-| `Settings` | `table<string, any>` | Match-scope overrides by **full** setting id (`tdm.scorelimit`, `bots.fill`) | `02-modes.md` d.2, d.5a |
+| `Description` | string? | Card text; blank text is dropped and the generated mode/map summary is used | feature contracts |
+| `Modes` | `table<string, number>` or a function returning it | Mode id to weight; the vote and the start sample by weight | `02-modes.md` d.2 |
+| `Maps` | `string[]?` or a function | Map pool. `nil`: the curated map list (`PW.MapList.GetList`, `map.md`), filtered to the maps that fit each mode | `02-modes.md` d.2; `03-mapdata.md` d.6, d.9 |
+| `Settings` | `table<string, any>` or a function | Match-scope overrides by **full** setting id (`tdm.scorelimit`, `bots.fill`) | `02-modes.md` d.2, d.5a |
+| `IsActive(nowUTC) -> boolean, number?` | method? | Availability and the optional next change time; absent means always active | feature contracts |
 
-- A preset is a playlist with one mode (Hardcore TDM: `Modes = { tdm = 1 }`, `Settings = { ["health.hardcore"] = true }`);
-  there is no separate preset concept (`02-modes.md` d.2).
+- A preset is a playlist with one mode (`Modes = { tdm = 1 }` plus its `Settings`); there is no separate preset concept
+  (`02-modes.md` d.2).
 - No player-count field and no vote-size field: the number of players is `bots.fill` in `Settings`, the vote size is
   the `server` setting `vote.options` (`02-modes.md` d.5a, d.5b).
-- `maxplayers` cannot be changed from Lua: a playlist's player count is "fill with bots up to N". If the server has
-  fewer slots, the lobby warns ("`<name>` expects `<fill>` players, the server has `<maxplayers>`"; `PW.Playlist._Items`)
-  (`02-modes.md` d.4).
-- Shipped playlists (`lua/privatewar/playlists/`, on `gm_construct` and `gm_flatgrass`): `free_for_all` ("Free for all",
-  `ffa`, `bots.fill = 8`, `ffa.scorelimit = 25`) and `tdm_ffa` ("TDM & FFA", `tdm` and `ffa` at weight 1,
-  `bots.fill = 12`).
+- `maxplayers` cannot be changed from Lua: a playlist's player count is "fill with bots up to N" (`02-modes.md` d.4).
+- Shipped playlists (`lua/privatewar/playlists/`): the static `free_for_all` ("Free for all", `ffa`) and `tdm_ffa`
+  ("TDM & FFA", `tdm` and `ffa`), both on `gm_construct` and `gm_flatgrass`; and six scheduled ones whose fields and
+  `IsActive` come from the UTC calendars of `sh_content.lua` (`PW.Playlist._ResolveRotation`, `_ShippedActive`):
+  `ffa_frenzy`, `ground_war`, `infected`, `objective_chaos`, `shipment_weekends`, `small_map_moshpit`.
 
 ### Validation
 
-`PW.Playlist.Normalize(raw, facts?) -> PW.PlaylistData?, string?` is the one validation of a playlist, Lua file and JSON
-alike (`02-modes.md` d.3: same fields, same validation). On the first problem it returns `nil` and a message. `facts`
-(`PW.PlaylistFacts`: known mode ids, the settings index, the validator) is filled by the server; without a field the
-matching check is skipped. The result is a clean copy (`Name`, `Modes`, `Maps`, `Settings`; `Settings` is `{}` when absent).
+`PW.Playlist.Resolve(definition, facts?) -> PW.PlaylistData?, string?` runs the function fields in the order `Modes`,
+`Maps`, `Settings` (each under `pcall`; an error rejects with `<field> resolver failed: <error>`) and then
+`PW.Playlist.Normalize(raw, facts?) -> PW.PlaylistData?, string?`, the one validation of a playlist. On the first
+problem it returns `nil` and a message. `facts` (`PW.PlaylistFacts`: known mode ids, the settings index, the validator)
+is filled by the server; without a field the matching check is skipped. The result is a clean copy (`Name`,
+`Description`, `Modes`, `Maps`, `Settings`; `Settings` is `{}` when absent).
 
 | Field | Rule |
 | --- | --- |
 | `Name` | A non-empty string of at most 64 characters |
+| `Description` | `nil`, or plain UTF-8 text of at most 256 bytes without control characters (`Description must be plain UTF-8 text, at most 256 bytes`); trimmed, blank becomes `nil` |
 | `Modes` | A non-empty table. Every key is a mode id (lowercase letters, digits, `_`) and, with `facts.modes`, a known mode (`Modes: unknown mode <id>`). Every weight is a finite number above 0 |
 | `Maps` | `nil` (the key is missing), else a non-empty list of map names (1 to 64 letters, digits, `_` and `-`). An empty list is an error: leave the key out for "every map that fits". Not a list: an error |
 | `Settings` | `nil` gives `{}`. Else every key is a full id `owner.key` (lowercase letters, digits, `_`), the value is not `nil`, the setting exists, its scope is `match` (`server` and `client` settings are rejected) and the value passes `PW.Settings._Validate`; the stored value is the validated and clamped one |
 
-### Host-saved playlists (JSON; superseded history, remove in implementation)
-
-`data/privatewar/playlists/<id>.json` (`PW.Playlist.DataDir = "privatewar/playlists"`), read next to the Lua playlists
-(`02-modes.md` d.3). The id is the file name without `.json`: lowercase letters, digits and `_`, at most 64 characters
-(`PW.Playlist.FileId(fileName)` returns it, else `nil`; a file with another name is rejected with a log line).
-
-```json
-{ "Version": 1, "Name": "My match", "Modes": { "tdm": 1 }, "Maps": ["gm_construct"], "Settings": { "tdm.scorelimit": 50 } }
-```
-
-- Format version: `PW.Playlist.Version = 1`. `Version` is optional on reading and must equal 1 when present; `ToJson` always
-  writes it.
-- `PW.Playlist.FromJson(text, facts?) -> PW.PlaylistData?, string?`: rejects an empty text, text that does not parse,
-  a top level that is not an object, an unsupported `Version` and any key other than `Version`, `Name`, `Modes`, `Maps`
-  and `Settings` (`unknown field <key>`); then runs `Normalize`. The messages of the first three start with
-  `invalid JSON:` (`TASKS.md` T-2.6, mandatory case).
-- `PW.Playlist.ToJson(data) -> string` writes `Version`, `Name`, `Modes`, `Maps`, `Settings` as pretty JSON.
-- `PW.Playlist.Save(id, data, dir?) -> boolean, string?` (server): validates the id (the file name rule above) and
-  the data, creates the folder and writes `<id>.json`; returns `false` and the reason otherwise. No lobby control calls it
-  yet ("Save as..." of `02-modes.md` d.3 is not in the UI).
-- A rejected file is skipped with one log line (`playlist file <dir>/<name> rejected: <reason>`); `LoadDir` also returns
-  the list of rejections.
-
 ### Custom
-
-Current playlist presentation extends the Lua contract in [feature contracts](feature-contracts.md#lua-playlists-and-availability):
-optional static `PLAYLIST.Description` is bounded plain UTF-8 (256 bytes, no controls), trimmed and copied through
-startup resolution and server entries. Missing or blank text falls back to the generated mode/map summary;
-invalid text rejects the definition. The existing wire `summary` carries the result; clients validate the same
-UTF-8/control/byte bounds. `#localization.key` descriptions are resolved by the client. No wire fields/version
-change is needed for author text. Availability uses the versioned snapshot documented in feature contracts,
-superseding the older payload description below. Event timing is a separate card chip, never summary content.
 
 The host picks one mode and one map and edits Game Setup by hand (`02-modes.md` d.1). Custom is the lobby row `@custom`
 (`PW.Playlist.CustomRow`) and the state "no active playlist" (`pw_playlist_active` empty). The lobby shows the playlist
@@ -701,38 +689,42 @@ is valid (`map.md`, `PW.Map.ModeFits`).
 
 ### `PW.Playlist` (module `playlists`)
 
-Shared unless stated. Types: `lua/privatewar/types/playlists.lua`.
+Types: `lua/privatewar/types/playlists.lua`.
 
 | Function | Realm | Contract |
 | --- | --- | --- |
-| `Version`, `DataDir`, `Privilege`, `CustomRow` | shared | Constants: `1`, `"privatewar/playlists"`, `"pw.match.start"`, `"@custom"` |
-| `Normalize`, `FromJson`, `ToJson`, `FileId` | shared | See "Validation" and "Host-saved playlists" |
+| `Privilege`, `CustomRow` | shared | Constants: `"pw.match.start"`, `"@custom"` |
+| `Normalize`, `Resolve` | shared | See "Validation" |
 | `PickWeighted(weights, rng) -> string?` | shared | Pure. Samples a key of `table<string, number>` by weight over a sorted id list; keys with a weight at or below 0 are ignored; `nil` for none. `rng()` returns a number in `[0, 1)` |
 | `Sample(data, opts) -> PW.PlaylistPick?, string?` | shared | Pure. `opts = { rng, maps?, fits? }`: the pool is `data.Maps`, else `opts.maps`, filtered by `fits(mode, map)`. A mode with no fitting map is dropped; the mode is picked by weight, then the map uniformly. `nil` and `no mode of the playlist is offered on any map` when nothing is left. Returns `{ mode, map }` |
-| `GetList() -> PW.PlaylistEntry[]` | server | The enabled Lua playlists (`PW.Playlists` registry, id = file name) plus the JSON ones (`LoadDir`), each validated; an invalid Lua playlist is skipped with a log line. A JSON file whose id equals a Lua playlist is skipped (the Lua one wins). Sorted by `Name`, then id. An entry is `{ id, source = "lua" or "json", Name, Modes, Maps, Settings }` |
+| `GetList() -> PW.PlaylistEntry[]` | server | The enabled Lua playlists, each resolved once per session (an invalid one is skipped with a log line; more than 128 are rejected); `{}` before the module's boot is ready. Sorted by `Name`, then id. An entry is `{ id, source = "lua", Name, Description, Modes, Maps, Settings }` |
 | `Get(id) -> PW.PlaylistEntry?` | server | One entry of `GetList` |
-| `LoadDir(dir?) -> PW.PlaylistEntry[], PW.PlaylistFileError[]` | server | The JSON playlists of a folder under `data/` and the rejected files |
-| `Save(id, data, dir?)` | server | See "Host-saved playlists" |
 | `Pick(id) -> PW.PlaylistPick?, string?` | server | `Sample` over the playlist with the real pool (`PW.MapList.GetList()`) and the real fits test |
-| `GetActive() -> string`, `SetActive(id)` | server | The ConVar `pw_playlist_active` (below); `""` is Custom |
-| `Start(id) -> boolean, string?` | server | Starts the playlist (below) |
+| `RefreshAvailability(nowUTC?) -> boolean` | server | Evaluates `IsActive` of every listed playlist outside a match (`LOBBY`, `VOTE`) and publishes a changed list; `false` during a match. The module polls it every 60 s from `Think`; in `VOTE` an expired selection aborts the match (`playlist expired during vote`) |
+| `GetAvailability(id) -> { active, valid, nextChange? }?` | server | A copy of the last evaluation |
+| `GetActive() -> string` | server | The ConVar `pw_playlist_active` (below); `""` is Custom |
+| `GetSelection() -> { id, retained, canStart }` | server | The selected id (`""` when unknown), whether an expired selection is retained, and whether it may start |
+| `SetActive(id) -> boolean, string?` | server | Selects a playlist in `LOBBY` outside a map change; an unknown id, or an inactive one that is not the retained selection, is refused |
+| `Start(id) -> boolean, string?` | server | Starts the playlist (below); the second result is the refusal or abort reason |
 | `GetState() -> PW.PlaylistListState?`, `Request()`, `SendPick(id)`, `SendStart(id)`, `OnChange` | client | The last list the server sent; the three client messages; a callback the lobby sets |
 
+Internal seams called by the core and the vote module: `_Complete`, `_RotationAllowed`, `_QueueStart`, `_AcceptStart`,
+`_PendingStart`, `_RestoreStart`, `_StartFailed`, `_Poll`.
+
 The fits test of the server: the map is installed (`maps/<map>.bsp` in `GAME`), the mode is in
-`PW.Modes.GetEnabledList()`, and a mode with `MapData = true` passes `PW.Map.ModeFits` (`map.md`).
+`PW.Modes.GetEnabledList()`, its `MODE.Dependencies` pass (`PW.Match._CheckDependencies`) and a mode with
+`MapData = true` passes `PW.Map.ModeFits` (`map.md`).
 
-`PW.Playlist.Start(id)`:
+`PW.Playlist.Start(id)` refuses, in this order: a start already in progress, `navmesh generation running`
+(`PW.NavGen.IsGenerating()`, `map.md`), `playlist start requires LOBBY`, `a map change is in progress`, an unknown id,
+`playlist is inactive` (not available and not the retained selection), and a failed `Sample`. Then every entry of
+`Settings` is applied through `PW.Settings.Set(fullId, value)` (a value that is not accepted is logged and skipped), the
+one-shot start entitlement is reserved, the playlist becomes active and `PW.Match.Start(mode, map)` runs (`core.md`;
+another map goes through "Map change"). A core preflight refusal restores the previous selection and entitlement.
 
-1. Refused with `navmesh generation running` while `PW.NavGen.IsGenerating()` (`map.md`).
-2. Refused for an unknown id, or when `Sample` finds nothing.
-3. Every entry of `Settings` is applied through `PW.Settings.Set(fullId, value)` (a pending `match` value); a value that is
-   not accepted is logged and skipped.
-4. The playlist becomes active (`SetActive(id)`), one log line `playlist <id> starts <mode> on <map>`, then
-   `PW.Match.Start(mode, map)` (`core.md`; another map goes through "Map change").
-
-ConVar `pw_playlist_active` (server, `FCVAR_ARCHIVE`, default `""`): the id of the active playlist, `""` for Custom. It is
-archived because a match start may change the map. An id the list no longer knows is shown as Custom. The vote
-samples from the active playlist (see "Vote module").
+ConVar `pw_playlist_active` (server, `FCVAR_ARCHIVE`, default `""`): the selected playlist, `""` for Custom; it is not a
+start authorization. It is archived because a match start may change the map. An id the list no longer knows is shown
+as Custom. The vote samples from the active playlist (see "Vote module").
 
 ### Net messages (module `playlists`)
 
@@ -740,31 +732,33 @@ Client to server, all through `PW.Net.Receive`; the module owns them (dropped wh
 
 | Message | Who | Phases | Rate | maxLen | Payload |
 | --- | --- | --- | --- | --- | --- |
-| `pw_playlist_request` | any | `LOBBY`, `PREMATCH` | 4 per s | 16 bytes | none; answered with `pw_playlist_list` to the caller |
-| `pw_playlist_pick` | `pw.match.start` | `LOBBY` | 4 per s | 256 bytes | `WriteString(id)`, `""` = Custom. An unknown id is refused with a log line. Sets `pw_playlist_active` and answers the caller with `pw_playlist_list`; other players are not updated |
-| `pw_playlist_start` | `pw.match.start` | `LOBBY` | 2 per s | 256 bytes | `WriteString(id)`; `PW.Playlist.Start(id)`. A refusal is logged |
+| `pw_playlist_request` | any | `LOBBY`, `PREMATCH`, `VOTE` | 4 per s | 16 bytes | none; answered with `pw_playlist_list` to the caller |
+| `pw_playlist_pick` | `pw.match.start` | `LOBBY` | 4 per s | 256 bytes | `WriteString(id)`, `""` = Custom; `SetActive(id)`. A refusal is answered with `pw_playlist_error`; the caller always gets `pw_playlist_list` |
+| `pw_playlist_start` | `pw.match.start` | `LOBBY` | 2 per s | 256 bytes | `WriteString(id)`; `PW.Playlist.Start(id)`. A refusal is answered with `pw_playlist_error` |
 
 The module declares the privilege `pw.match.start` with default `superadmin` (the same name as the lobby's start
 privilege, `ui.md`).
 
-Server to client `pw_playlist_list` (explicit writes, no `net.WriteTable`), in this order:
-
-1. `WriteUInt(n, 8)` (capped at 255), then per playlist `WriteString(id)`, `WriteString(name)`, `WriteString(summary)`,
-   `WriteUInt(fill, 8)`. `summary` is `"<mode ids by id> on <N maps | 1 map | all maps>"`; `fill` is the playlist's
-   `bots.fill`, 0 when it sets none, clamped to 0..255.
-2. `WriteString(active)`: the active id, `""` for Custom.
-3. `WriteBool(canPick)`: `pw.match.start` of the receiver.
+Server to client: `pw_playlist_error` (one `WriteString`, at most 256 bytes; also broadcast as
+`Returned to lobby: <reason>` when a started playlist fails), and `pw_playlist_list`, the versioned snapshot of the
+[feature contracts](feature-contracts.md#lua-playlists-and-availability) (version 1: serial, `sampledAt`, at most 128
+entries of id, name, summary, fill, active, valid and the optional next change, then the selected id, `canPick`,
+`retained` and `canStart`). `summary` is the `Description`, else `"<mode ids by id> on <N maps | 1 map | all maps>"`;
+`fill` is the playlist's `bots.fill`, 0 when it sets none, clamped to 0..255.
 
 ### `bots.fill` and `bots.difficulty` (module `bots`)
 
-Module `bots` (`lua/privatewar/modules/bots/shared.lua`) is a placeholder: it declares the match settings and has no bot
-code. Decided (`02-modes.md` d.5a and `07-bots.md` d.3, clarified with the user on 2026-11-07): one module `bots` owns the
+Module `bots` (`lua/privatewar/modules/bots/shared.lua`) declares the bot settings and loads `sh_profiles.lua`
+(`PW.BotProfiles`, `bots-blackboard.md`); the bot code lives in the `bots_*` modules. Decided (`02-modes.md` d.5a and `07-bots.md` d.3, clarified with the user on 2026-11-07): one module `bots` owns the
 bot settings (full id `<owner>.<key>`); the `bots_*` modules of `07-bots.md` d.3 are its sub-modules.
 
 | Full id | Scope | Type | Default | Range or options | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `bots.fill` | `match` | int | 12 | 0..128 | Fill with bots up to N players in total, humans included, capped by `maxplayers` (`02-modes.md` d.5a) |
-| `bots.difficulty` | `match` | enum | `regular` | `recruit`, `regular`, `hardened`, `veteran` | The bot difficulty tier (`07-bots.md` d.10, d.15). The option list is fixed here; the tiers will be a data kind `bot_difficulties` (`07-bots.md` d.10) and the list will then have to come from it |
+| `bots.difficulty` | `match` | enum | `regular` | `recruit`, `regular`, `hardened`, `veteran`, `mix` | The bot difficulty tier (`07-bots.md` d.10, d.15); `mix` gives each bot its own tier. The tiers are files of the kind `bot_difficulties` |
+| `bots.tickbudget` | `server` | float | 2 | 0.5..10 | Milliseconds per tick the bot scheduler may spend (T-5.3) |
+| `bots.classes` | `match` | set | `preset`, `players` | `preset`, `players` | Where bots take their classes from: the `classes` kind and the custom classes of this session's humans (`05-loadout.md` d.14) |
+| `bots.classrepick` | `match` | float | 0.25 | 0..1 | Chance that a bot picks a new class when it respawns (T-5.13) |
 
 ## Vote module
 
@@ -789,7 +783,8 @@ Rules (`08-lobby.md` d.5, `TASKS.md` T-2.13, mandatory cases):
   the playlists module's fits test accepts it (installed map, enabled mode, `MapData` rule, `03-mapdata.md` d.6).
 - The number of options is `vote.options` (default 3, `02-modes.md` d.5b). Fewer are offered when fewer pairs exist; the
   options are distinct pairs. If there are none, the session is not opened (one log line `vote: nothing to offer, the same
-  mode repeats`) and the core repeats the mode (`PW_NextMatch` answers `nil`).
+  mode repeats`) and the core repeats the mode (`PW_NextMatch` answers `nil`); for a mode with `MapReadiness` (S&D) the
+  start is refused instead (`S&D vote has no compatible maps; choose another map`).
 - The vote lasts `pw_vote_time` (15 s default, `core.md` "ConVars"). A tie (also no votes at all) is broken at random among
   the tied options (`00-core.md` d.5).
 - The vote ends early when every human has voted (at least one human). Bots never vote (`08-lobby.md` d.5).
@@ -812,7 +807,9 @@ Rules (`08-lobby.md` d.5, `TASKS.md` T-2.13, mandatory cases):
 
 The vote module answers the question hook `PW_NextMatch(mode)` (`core.md` "Hooks") with a module method: the host's pick,
 else the winner of the tally, as `{ mode = <mode entity>, map = <string> }` (`PW.NextMatch`). The result is decided once
-per session. When the mode is no longer a registered mode the answer is `nil` and the same mode repeats. The core starts
+per session. When the mode is no longer a registered mode the answer is `nil` and the start is refused
+(`PW.Match._RefuseStart`, `Voted mode is no longer available; choose another match`). While the active playlist is not
+available (`PW.Playlist._RotationAllowed`) the answer is `nil` and the core aborts the rotation. The core starts
 the answer through its usual path, including a map change (`core.md` "Phases and match"). The vote ends early through
 `PW.Match.EndVote()`.
 
@@ -874,7 +871,9 @@ Setting `lobby.joininprogress`: scope `server`, bool, default `true`, label `Joi
   (`teams.md` "Late join") and the bots manager kicks a bot of that team (`bots-blackboard.md`).
 - Off: the human spectates until the next match. The player is remembered in the store, put on `TEAM_SPECTATOR` with no
   weapons and no bot targeting (`SetNoTarget(true)`), in roaming observer mode only (`OBS_MODE_ROAMING`; no chase view),
-  and the NW2 bool `pw_spectating` of the player is set. A bot never counts as a spectator.
+  and the NW2 bool `pw_spectating` of the player is set. Through this setting a bot never counts as a spectator; a mode
+  may still hold a human or a bot as a spectator during `LIVE` by answering `PW_CanJoinInProgress(ply)` with `false`
+  ([role policy](role-policy.md)); `PW.Jip.Admit(ply)` (server) releases such a player.
 
 | Name | Realm | Contract |
 | --- | --- | --- |
@@ -882,7 +881,8 @@ Setting `lobby.joininprogress`: scope `server`, bool, default `true`, label `Joi
 | `PW.Jip.Notice` | shared | The HUD notice text, `Spectating — you join next match` |
 | `PW.Jip._Decide(facts) -> "normal"\|"play"\|"spectate"` | shared | Pure. `facts = { phase, enabled, human }`: `"normal"` outside `LIVE`; `"spectate"` for a human with the setting off during `LIVE`; otherwise `"play"` |
 | `PW.Jip._ReleasesOn(phase) -> boolean` | shared | Pure. `true` for `LOBBY` and `PREMATCH` |
-| `PW.Jip._Unspawns(phase, oldPhase?) -> boolean` | shared | Pure (T-11.10). `true` when entering `LOBBY` from a match phase; `false` for the first lobby (no old phase) and every other phase |
+| `PW.Jip._Unspawns(phase, oldPhase?) -> boolean` | shared | Pure (T-11.10). `true` when entering `LOBBY` from any other phase, including the first lobby (no old phase); `false` for a repeated `LOBBY` and every other phase. During `LOBBY` a player who spawns is also unspawned one tick later |
+| `PW.Jip.Admit(ply) -> boolean` | server | Releases a held spectator and cancels its deferred parking; does not spawn or assign a team; `false` if not held |
 
 Server behaviour (hooks of the module, through `PW.HookFor`):
 
@@ -914,7 +914,7 @@ Cited by the design with their full ids; the declarations (min, max, labels) liv
 | `dom.scorelimit`: inherits and sets the default to 200 (counts points); `dom.capturerate` (float, default 10, 1..100), `dom.tickinterval` (float, default 5, 1..30) | `match` | T-2.4 |
 | `vote.aftermatch` (enum, default `auto`), `vote.options` (int, default 3, 1..8), `vote.allowrepeat` (bool, default `false`) | `server` | see "Vote module" |
 | `lobby.joininprogress` (bool, default `true`) | `server` | `08-lobby.md` d.4; T-8.4; see "Join in progress" |
-| `bots.fill` (int, default 12, 0..128), `bots.difficulty` (enum `recruit`, `regular`, `hardened`, `veteran`, default `regular`) | `match` | `02-modes.md` d.5a; see "Playlists" |
+| `bots.fill` (int, default 12, 0..128), `bots.difficulty` (enum `recruit`, `regular`, `hardened`, `veteran`, `mix`, default `regular`), `bots.classes`, `bots.classrepick` (and the `server` setting `bots.tickbudget`) | `match` | `02-modes.md` d.5a; see "`bots.fill` and `bots.difficulty`" |
 
 The settings of FFA beyond these are the mode's own data (not a cross-lane contract). The capture math of Domination
 is in "Domination" (`TASKS.md` T-2.4: `rate × min(diff, 3)`, the limit `±100`; the rate is `dom.capturerate`).
@@ -926,8 +926,8 @@ is in "Domination" (`TASKS.md` T-2.4: `rate × min(diff, 3)`, the limit `±100`;
    (`Folder = "score_events"`, `Global = "EVENT"`). `Subscribe` can stay omitted (`"never"`): both are data. The
    `Required` lists: `score_events` `Name` and `Points` (item 1b), `playlists` `Name` and `Modes`. The orchestrator adds the files before the lane starts T-2.1 / T-2.6.
    Enable ConVars follow from `Global`: `pw_playlist_<id>_enabled`, `pw_event_<id>_enabled`
-   (`01-extensibility.md` d.11; `core.md` "Enable ConVars"). Done: both files exist; `playlists.lua` requires
-   `Name` and `Modes` ("Playlists").
+   (`01-extensibility.md` d.11; `core.md` "Enable ConVars"). Done: both files exist; `playlists.lua` required
+   `Name` and `Modes`, and since the 2026-11-11 revision requires only `Name` ("Playlists").
 2. **Required-field validation: implemented.** `KIND.Required` is checked by the registry after `Base` resolution,
    including late registrations. Inherited fields count. See `core.md`, "Required fields"; no loader change or
    repeated required fields are needed for a new child mode.
@@ -949,8 +949,8 @@ Nothing here is invented. Each item says what is missing and which task it block
   to the user.
 
 1. **Score event ids and ownership.** (a) Partly decided: `dom_capture`, `kc_confirm` and `kc_deny` exist (T-2.4, T-2.5),
-   see "Score module". `assist` and `match_win` exist (module `match_awards`, values pending confirmation). Still open: the ids of the medals: `06-progression.md`
-   d.3 names them in prose. Blocks the progression lane. ~~(b) The `Required` list of the kind~~
+   see "Score module". `assist` and `match_win` exist (module `match_awards`, values pending confirmation). The medal
+   ids were later fixed by the `medals` module (T-4.11, [medals](medals.md)). ~~(b) The `Required` list of the kind~~
    decided: `Name`, `Points`. ~~(c) Who writes the event files~~ decided for `kill` and `headshot` (T-2.1 wrote
    them); the other files belong to the lane that awards them.
 2. ~~**Score API details.**~~ Decided (lane agent, T-2.1), see "`PW.Score.Award`" and "Hooks": return value
@@ -958,12 +958,14 @@ Nothing here is invented. Each item says what is missing and which task it block
    `PW_ScoreChanged`; arguments of `PW_ScoreChanged`; reading with `PW.Score.Get` and `GetTeam`.
 3. ~~**`result` of `PW.Match.Finish(result)`**~~ Decided (lane agent, T-2.2), see "`PW.MatchResult`".
 4. ~~**Playlist `Required` list** and the enable ConVar use.~~ Decided (lane agent, T-2.6): `Required = { Name, Modes }`,
-   the enable ConVar `pw_playlist_<id>_enabled` hides a Lua playlist; see "Playlists".
+   the enable ConVar `pw_playlist_<id>_enabled` hides a Lua playlist; the 2026-11-11 revision reduced it to
+   `Required = { Name }` (callable `Modes`); see "Playlists".
 5. ~~**Arguments of `PW_RoundStart` / `PW_RoundEnd`**~~ Decided (lane agent, T-2.3), see "Hooks".
 6. ~~**`round_base` details.**~~ Decided (lane agent, T-2.3), see "`round_base`" (`SwapSidesEvery`, end conditions)
    and `PW.Teams.Swap` in `teams.md`.
 7. ~~**Playlist loader surface.**~~ Decided (lane agent, T-2.6): `PW.Playlist` functions, the file name rule, `Version = 1`
-   and the validation rules; see "Playlists".
+   and the validation rules. The JSON file name rule and `Version` were removed by the 2026-11-11 revision; see
+   "Playlists".
 8. ~~**Who fires `PW_PlayerKilled`** and `PW_CanRespawn` / `PW_RespawnDelay` and who respawns players~~ Decided
    (lane agent, T-2.2): the `match_rules` module, see "Match rules module".
 9. ~~**Return type of `PW_SelectSpawn`**~~ Decided (lane agent, T-2.2, T-2.9): an entity or `{ pos, yaw? }`, see
@@ -975,7 +977,7 @@ Nothing here is invented. Each item says what is missing and which task it block
     nothing reads either yet. Not decided.
 12. **FFA and `BotObjectives(team)`**: the argument for `Teams = 0` and the empty answer (`nil` or `{}`). Does not
     block (no FFA objectives in MVP); blocks bots lane P5 detail.
-13. **`PW_CanPickup`**: arguments and who fires it (named only in `01-extensibility.md` d.9). Does not block P2;
+13. **`PW_CanPickup`**: arguments and who fires it (named only in `01-extensibility.md` d.9; not in the code). Does not block P2;
     blocks the weapons or loadout lane if they use it.
 14. ~~**Vote module surface.**~~ Decided (lane agent, T-2.13): the functions, the net messages, `vote.allowrepeat` off by
     default, and the candidates in Custom (the mode of the match that just ended on the curated map list); see "Vote

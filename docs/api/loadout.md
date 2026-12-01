@@ -78,7 +78,8 @@ The slot store survives a reload, so slots declared by other modules are not los
 `PW.Loadout.Validate(ply, loadout, lookup?) -> boolean, string?`: the checks run in this order and the first failure
 wins. Returns `true`, or `false` and a reason.
 
-1. The slot rules, per key in sorted order (the key `builds` is skipped here).
+1. The slot rules, per key in sorted order (the key `builds` is skipped here), then the duplicate wildcard check
+   (`PW.Loadout._WildcardError`: `wildcard <id> is picked twice`).
 2. The Pick X rules (`PW.Loadout._Extras`), in this order: the structure of `builds`, the bans (including Hidden
    attachments), the attachment cap, the budget. Each failure has its own reason string.
 3. The question `PW_ValidateLoadout` (only when 1 and 2 passed).
@@ -207,7 +208,8 @@ match validation passes, regardless of `Hidden`; hiding grants no additional bot
 
 The human upload/save wire carries raw custom loadouts, not preset ids or a trusted bot/technical flag. A hidden
 preset ref cannot be selected by saving/uploading, forging a pick, or using a bot sender on the human net path.
-An old selected ref that now names a hidden preset is cleared to the default loadout on refresh/upload/pick;
+An old selected ref that now names a hidden preset is cleared to the default loadout on refresh/upload/pick
+(after `PW_WeaponsLoaded` the server refreshes every player whose pick became such a preset);
 custom slot contents, builds and progression checks are unchanged. Equivalent custom contents are not prohibited:
 visibility is id permission, not content DRM. No new messages or unbounded tables are introduced.
 
@@ -280,7 +282,7 @@ reason is the check's). The final check on the server is `_Validate` (slot rules
 | `PW.Loadout.SendPick(ref)` | Client. Sends `pw_loadout_pick` |
 | `PW.Loadout._HumanClassEntries(entries, customOnly, lookup)` | Pure. Fresh stable custom-first list; when `customOnly` is true, no presets. `lookup(id)` supplies preset metadata; `Hidden = true` is omitted. Entry objects and loadouts are never changed |
 | `PW.Loadout.HumanClassState(state, customOnly?)` | Shared wrapper using public preset metadata. Fresh filtered state; selected is empty if absent from the filtered entries. Used by client state, preview/editor cards and in-match selectors |
-| `PW.Loadout._ClassCards(state, customOnly?)`, `_ClassRows(entry)` | Human-filtered card model (editor passes `customOnly = true`; badge `N/A` when unavailable, else `IN USE` for the selected one; text is the reason, else `Removed: ...`; tag `Preset` or `Custom class`) and the pure content rows of a class (slot id upper-cased and the item names; one `<SLOT> ATTACHMENTS` row per build with the option count) |
+| `PW.Loadout._ClassCards(state, customOnly?)`, `_ClassRows(entry, nameOf)` | Human-filtered card model (editor passes `customOnly = true`; badge `N/A` when unavailable, else `IN USE` for the selected one; text is the reason, else `Removed: ...`; tag `Preset` or `Custom class`) and the pure content rows of a class (slot id upper-cased and the item names; one `<SLOT> ATTACHMENTS` row per build with the option count) |
 
 A class that becomes unavailable because the match settings changed (for example a playlist lowers the budget) is kept
 and shown `N/A`; the player gets the default loadout for that match. The state is sent again one frame after every
@@ -404,7 +406,9 @@ An effective new slot being valid does not prove runtime support: `PW.Loadout.Gi
 slot order. A new runtime slot requires explicitly owned giving/UI/wire consumers and tests. Existing-slot count,
 filter and cap changes should not be generalized into a claim that every new effective slot is equipped.
 Stats: on `PW_LoadoutGiven` the module stores the player's wildcards and `PW.Perks.StatSource("wildcards", fn)` returns
-their `Stats` (the perks module recomputes). Samples: `overkill` (secondary also takes primary categories), `perk_greed`
+their `Stats` (the perks module recomputes). When `PW_CanUseLoadoutKind(ply, "wildcards")` answers exactly `false`,
+nothing is stored on `PW_LoadoutGiven` and the stored wildcards are dropped on `PW_PlayerTeamChanged`
+([role policy](role-policy.md)); the store is cleared on `PW_MatchEnd`. Samples: `overkill` (secondary also takes primary categories), `perk_greed`
 (`perk1` count +1) and `gunfighter` (`primary.maxattachments` +1, `Stats = { recoil = 0.95 }`), each costs 1. The perks module judges the group rule by the effective slots too, see `perks.md`.
 Bots take classes through `PW.Loadout.SetClass`, see `bots-blackboard.md` item 13.
 

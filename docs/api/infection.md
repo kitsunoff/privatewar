@@ -66,7 +66,9 @@ conversion but credits only accepted live native contact; the case subsequently 
 | Behavior | `pw_infection_pursuit` | Infected legal-contact pursuit through normal goal/aim/input APIs |
 | Behavior | `pw_infection_escape` | Survivor bounded local retreat and legal independent aim/fire |
 | Adapter | `pw_infection_fists` | Native fists release-between-shots input rule; never changes damage |
-| HUD | `pw_infection_status` | Own role, counts, timer, personal wins and informational infections |
+| HUD | `pw_infection_status` | Order 15, `LIVE` and `POSTMATCH`: own role, counts, timer, personal wins and informational infections |
+
+Mode settings (match scope): `rounds` (int, default 3, 1 to 20) and `roundtime` (int, fixed at 120 seconds).
 
 `MODE:Start` checks required owners and native fists, then starts the sole common round loop.
 `PrepareRound` builds the new identity roster before every playable spawn, releases old stat overrides,
@@ -114,6 +116,12 @@ small typed reader/writer interfaces; validation precedes writing. `pw_infection
 only: revision is 32 bits, active is 1 bit, counts/round/wins are 8 bits, deadline is a float, own role is
 2 bits, intermission is 1 bit and informational infection count is 16 bits. An inactive tombstone sends
 only revision and active; old active packets cannot resurrect presentation after cleanup.
+Each `Publish` also writes every history player's personal wins and informational infection count to the player
+NW2 ints `pw_infection_wins` and `pw_infection_count` (ordinary NW2, visible to every client; the POSTMATCH HUD
+line reads the local player's values), and the Global2 bool `pw_infection_results`
+(the same name as the results net message below) marks published terminal results.
+During `LIVE` the addon also consumes `PW_ScoreboardGathered`: it titles sections 1 and 2 `SURVIVORS` and
+`INFECTED`, hides their team score and adds a note with the round and the viewer's round wins.
 
 Pure rules are `PickSeed`, `NewRound`, `Death`, `Disconnect`, `Winner` and `Summary`. They operate on
 plain identity-keyed data, never engine entities. Humans use SteamID64 identities, bots their session
@@ -157,6 +165,9 @@ when a complete terminal snapshot arrives late. No per-frame Gather loop or hidd
 - `infection_results.lua`: bounded terminal codec/assembly, departed identities and reconnect binding,
   authoritative personal ordering and optional owner admission into the generic Gather extension.
 - `ui_postmatch_extension.lua`: actual client Gather paths and event-driven late-root rebuild.
+- `infection_rush_policy.lua`: the mode's behavior filter keeps damage retaliation from suspending a legal
+  infected pursuit. `infection_survivor_fixture.lua`: the native retreat fixture starts after ordinary sight and
+  brain admission.
 - `infection_melee_smoke.lua`: revised real-engine legal-sight pursuit/movement and first native fist hit
   through the ordinary writer, followed by alive conversion with zero death/spawn and preserved motion/control.
   This explicitly supersedes the old two-applied-damage-hit premise, not legal-input/pursuit assertions.

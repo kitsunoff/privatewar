@@ -12,6 +12,11 @@ the [unlock authority](progression.md). Use the existing `CARD` schema; the modu
 - `PW.CallingCards.LocalChoice() -> string` reads the local choice; it does not report the server's effective choice.
   The player's `pw_card` NW2 string is the effective choice. The server writes it only on change and validates
   against the registered, enabled, unlocked card on selection and spawn.
+- Client `PW.CallingCards.Choose(id) -> boolean` writes `calling_cards.selected` only for an open, unlocked card of
+  the picker list; client `PW.CallingCards.OpenPicker()` pushes `loadout_card` on the open root (the CALLING CARD
+  button). Shared constants: `Default` (`"default"`), `ChoiceNet` (`"pw_card_choice"`), `KillNet` (`"pw_kill_card"`),
+  `ChoiceMaxLen` (34) and `CardKey` (`"pw_card"`). The settings are stored in the generated client ConVars
+  `pw_calling_cards_selected` and `pw_calling_cards_banner`.
 - An unavailable choice falls back to Recruit without clearing the saved choice. Bots ignore locks and choose from
   sorted enabled IDs once per session. Empty content or a missing card can render a plain plate.
 
@@ -45,7 +50,9 @@ a player's shown card is visible to the other players in the live scoreboard and
   card). It does not report the local preference (`LocalChoice`).
 - No new net message: the card travels as the existing `pw_card` NW2 string. The server re-resolves `pw_card` on
   selection, on spawn, on `PW_UnlockGranted`, on `PW_UnlockRevoked` and on every phase change, so a card whose unlock was
-  revoked is never left shown, and a late joiner has the value before the first spawn, in the lobby.
+  revoked is never left shown, and a late joiner has the value before the first spawn, in the lobby. Known code
+  defect: the server listener for the phase change is a `PW_PhaseChanged` method, a notification that only the
+  client fires (`core.md`), so the phase-change re-resolution does not run on the server today.
 - Bots show their session card (the card chosen once per session, see "Selection"); a bot without one shows none.
 - The live scoreboard draws a 4:1 thumbnail left of the K column, vertically centred in the row, and the name ends
   before it; when the row is too narrow (less than 200 design units of name remain) the thumbnail is hidden and the

@@ -52,8 +52,9 @@ Playing, hosting for friends and the controls are described in [docs/guide/playi
 ## Documentation
 
 - [docs/guide/playing.md](docs/guide/playing.md): solo with bots, hosting for friends, the match flow, controls.
-- [docs/guide/extending.md](docs/guide/extending.md): write a mode, a perk, a killstreak, a wildcard, an equipment
-  item or a bot behaviour.
+- [docs/guide/extending.md](docs/guide/extending.md): the extension cookbook: your own content addon, modes, perks,
+  killstreaks, wildcards, equipment, bot behaviours, weapon-base adapters, modules and settings, HUD and UI, map
+  data, playlists, progression and `PW_*` hooks.
 - [docs/api/](docs/api/README.md): the API contracts (hooks, class tables, settings).
 - [DESIGN.md](DESIGN.md) and [design/](design/): the design decisions per subsystem.
 - [docs/packaging.md](docs/packaging.md): building the Workshop addons.

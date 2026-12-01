@@ -3,7 +3,10 @@
 Module `progression` (T-4.9, `design/06-progression.md` d.1, d.2, d.4, d.8). Player XP comes from score events;
 weapon XP comes from the weapon of an event. `PW.Unlocks` decides unlocks by level and other sources. Persistence and the 10 s
 deltas are T-4.10 (section "Storage and deltas (T-4.10)"), the wallet (currency, purchases) is T-4.12 (section "Wallet (T-4.12)", sold by `economy.md`). Files: `lua/privatewar/modules/progression/` (`shared.lua`, `sh_curves.lua`,
-`sh_unlocks.lua`, `sh_wallet.lua`, `sv_wallet.lua`, `sh_storage.lua`, `sv_storage.lua`, `cl_init.lua`, `init.lua`), HUD `lua/privatewar/hud/progression.lua`, types `lua/privatewar/types/progression.lua`.
+`sh_rested.lua`, `sh_unlock_spec.lua`, `sh_unlocks.lua`, `sh_entitlements.lua`, `sv_entitlements.lua`,
+`cl_entitlements.lua`, `sh_wallet.lua`, `sv_wallet.lua`, `sh_storage.lua`, `sv_storage.lua`, `sh_simulate.lua`,
+`sh_simulate_plan.lua`, `sh_simulate_run.lua`, `sh_pacing.lua`, `sv_pacing.lua`, `cl_pacing.lua`, `cl_init.lua`,
+`init.lua`), HUD `lua/privatewar/hud/progression.lua`, types `lua/privatewar/types/progression.lua`.
 
 ## State
 
@@ -13,7 +16,7 @@ deltas are T-4.10 (section "Storage and deltas (T-4.10)"), the wallet (currency,
 | `PW.Progression.SetState(ply, state)` | Server. Replaces progression state while preserving session grants and claims. Bad values (non-numbers, negatives, NaN, infinity) become 0, XP is floored, weapons with 0 XP are dropped; republishes the NW2 values. Sends no notification |
 | `PW.Progression.AddXP(ply, amount, weaponClass?)` | Server. Adds `floor(amount * progression.xpscale)` XP to the player and, with a class, the same amount to the weapon; a scaled amount of 0 or less does nothing. Sends the notifications below |
 | `PW.Progression.GetLevel(ply) -> integer` | Shared. Server: computed from the XP. Client: the NW2 value `pw_level` (default 1) |
-| `PW.Progression.GetProgress(ply) -> into, need` | Client reads the NW2 values: XP into the current level and XP for the next one (`need` is 0 at the cap; defaults 0 and 1000) |
+| `PW.Progression.GetProgress(ply) -> into, need` | Shared; reads the NW2 values: XP into the current level and XP for the next one (`need` is 0 at the cap; defaults 0 and 1000) |
 | `PW.Progression.GetWeaponLevel(ply, weaponClass) -> integer` | Server, and the local player on a client (see "Storage and deltas"). Level of the weapon from its XP (1 without XP) |
 
 The XP keeps counting past the level cap; the bar stays full. A reload of the module keeps the sessions.
@@ -88,6 +91,7 @@ retain the progression view's fallback. Only the server mutates grants and claim
 | `IsReady(ply) -> boolean` | Server. True only for a human whose unlock upload was accepted |
 | `Grant(ply, items, opts) -> integer, string?` | Server. Takes an array of `PW.UnlockItem` or key strings and `PW.UnlockGrantOptions`; returns newly added key count and refusal, if any |
 | `Revoke(ply, items, opts) -> integer, string?` | Server. Same inputs; returns removed grant count and refusal, if any. Never removes purchases or claims |
+| `LockedOptions(ply, weaponId, build) -> table<string, boolean>`, `AttachmentLimit(ply, weaponId) -> integer` | Shared. See the `PW.Progression` wrappers of the same name |
 | `KeyOf(item) -> string?` | Shared, pure. Normalizes a `PW.UnlockItem` or key string; `nil` when malformed |
 | `ParseKey(key) -> string?, string?, string?, string?` | Shared, pure. `kind, id` and, for options, `weapon, option`; `nil` when malformed |
 | `Describe(item) -> PW.UnlockItemView` | Shared. `{ key, kind, id, weapon?, name, valid }` for a `PW.UnlockItem` or key string; `valid` means it resolves on this host. Name comes from the definition, camo entry or option id |
@@ -95,20 +99,24 @@ retain the progression view's fallback. Only the server mutates grants and claim
 
 `PW.UnlockGrantOptions` requires a `source` matching `^%l[%l_]*$` (at most 16 bytes; for example `challenge`,
 `event` or `admin`). Its optional `grant` id must match `^[%w_%-%.:]+$` (at most 64 bytes); `Grant` uses it
-for idempotency; `Revoke` uses only `source`. An empty array with a grant id records a claim without adding items
+for idempotency; `Revoke` uses only `source`. Optional `xp` and `currency` (finite, nonnegative; both require
+`grant`) are a reward booked with the claim: `xp` uses the normal XP scaling and is booked under the source
+`@rewards`; `currency` is skipped while economy is inactive. An empty array with a grant id records a claim without adding items
 (`0, nil` on first claim; `0, "claimed"` on repeat). Existing keys keep their metadata. A new grant must resolve on
 the host; upload and revocation can retain or remove well-formed keys for absent content.
 
 `Grant` refusals: `bot`, `badplayer`, `notready`, `badsource`, `badgrant`, `badkey`, `unknown`, `toomany`,
-`full`, `claimed`. `Revoke` refusals: `bot`, `badplayer`, `notready`, `badsource`, `badkey`.
+`full`, `claimed`, `badreward` (an invalid reward, or reward XP above the delta limit), `balancefull` (the pending
+delta has no room for the reward XP) and `claimfull` (no room to retain the claim). `Revoke` refusals: `bot`, `badplayer`, `notready`, `badsource`, `badkey`.
 Before the accepted upload, both return `0, "notready"` for a valid human without mutating, flushing,
 refreshing or notifying. A successful grant flushes the pending delta at once. A grant or revoke that changes
 keys refreshes classes and notifies; a claim-only grant does not send an item notification.
 
-To award items, XP or currency together, defer the **entire** reward until `IsReady`. Then check the claim,
-queue XP with `PW.Progression.AddXP` and currency with `PW.Progression.AddCurrency`, and call `Grant` last.
-With a successful grant the items, claim and balances travel in one delta; the client persists the claim first.
-For a balance-only reward use an empty item array and a grant id. Grants and claims are forgeable by design, like
+To award items, XP or currency together, defer the **entire** reward until `IsReady`. Then check the claim and
+call `Grant` with the items and `xp`/`currency` in its options (the weekly challenges module does this). With a
+successful grant the items, claim and balances travel in one delta; the client persists the claim first.
+For a balance-only reward use an empty item array and a grant id. Queuing XP with `PW.Progression.AddXP` and
+currency with `PW.Progression.AddCurrency` before a `Grant` still works, but books that XP under `@other`. Grants and claims are forgeable by design, like
 progression; there is no new host setting.
 
 ```lua
@@ -168,7 +176,8 @@ Wrappers look up `PW.Unlocks` at call time. Consumers keep their no-progression 
 ## Automatic unlock levels (T-11.7)
 
 Source: `design/06-progression.md` d.2 revision 2026-11-07 (the weights are pending confirmation, the local manual checklist (not published)
-section 7). Module `autounlock` (`lua/privatewar/modules/autounlock/`: `shared.lua` glue, `sh_rules.lua` pure rules),
+section 7). Module `autounlock` (`lua/privatewar/modules/autounlock/`: `shared.lua` glue, `sh_rules.lua` pure rules,
+`sh_place.lua` option levels and core/tail placement),
 namespace `PW.AutoUnlock`, types `lua/privatewar/types/autounlock.lua`. Generic: it works on any weapon adapter that
 gives stats; the adapter methods it uses are `GetBaseStats`, `GetSlots`, `GetOptions` and the optional
 `GetOptionStats`, `GetOptionSetKey` (`adapter.md`, "Option stats").
@@ -242,8 +251,9 @@ Default weights (recommendation, pending confirmation):
 
 `data/privatewar/unlocks_cache.json` (`PW.AutoUnlock.CachePath`): `{ key, version, result }`, `result` being
 `{ weapons = { [class] = level }, attachments = { [class] = { [option] = level } }, report }`. The key is a SHA-256 of
-a canonical text of: `PW.AutoUnlock.Version` (3), the weights, the two caps, the sorted `class|category` list and
-`<adapter id>:<GetOptionSetKey()>` of every adapter of those weapons. A matching key skips the computation (no stat,
+a canonical text of: `PW.AutoUnlock.Version` (3), the weights, the two caps, the sorted `class|category` list (with
+`|starter` appended for a starter weapon), `<adapter id>:<GetOptionSetKey()>` of every adapter of those weapons and
+the placement plan. A matching key skips the computation (no stat,
 slot or option is read); a mismatch recomputes and overwrites the file. Each run logs one line:
 `[PW] autounlock: <n> weapons in <k> categories, <m> options (<x> without numeric stats: spread between ranked options),
 <r> entries registered softly, core <c> levels; cache hit|miss, <t> ms` (the `core <c> levels` part only with the
@@ -273,7 +283,7 @@ No return value (`PW.Notify`).
 
 | Hook | Arguments | When |
 | --- | --- | --- |
-| `PW_ProgressionXP` | `ply, xp, weaponClass?` | After every gain; `xp` is the scaled amount |
+| `PW_ProgressionXP` | `ply, xp, weaponClass?` | After every gain; `xp` is the scaled amount plus the rested bonus (the weapon gets only the scaled amount) |
 | `PW_ProgressionLevelUp` | `ply, level, oldLevel` | The player level grew (a gain can skip levels) |
 | `PW_ProgressionWeaponLevelUp` | `ply, weaponClass, level, oldLevel` | The weapon level grew |
 
@@ -403,17 +413,19 @@ last one received (`nil` before the first `POSTMATCH`).
     medals = { { id = "first_blood", count = 1 } },                   -- by id; from PW.Medals.Get(ply)
     mode = "tdm",                                                      -- id of the match's mode ("" without one)
     rested = 800,                                                      -- account XP added by rested XP (included in xp)
-    sources = { { id = "kill", count = 12, xp = 1200 } },              -- XP by score event id, then "@rewards", "@other"
+    sources = { { id = "kill", count = 12, xp = 1200 } },              -- XP per source, largest first
     unlocks = { "perks:ghost" }                                        -- client only: keys opened since the match started
 }
 ```
 
 `sources` lists the account XP gained per source: the score event id (`count` events, their `xp`),
 `PW.Progression.SourceRewards` (`"@rewards"`, claimed reward XP) and `PW.Progression.SourceOther` (`"@other"`, any other
-`AddXP` call); ids starting with `@` are never score events. `unlocks` is added by the client from a diff of the open
+`AddXP` call); ids starting with `@` are never score events. The list is sorted by XP (largest first, ties by id);
+sources beyond `PW.Progression.MaxSources` fold into `@other`. Source XP excludes the rested bonus. `unlocks` is added by the client from a diff of the open
 unlock keys; it is not on the wire, and the server's `MatchSummary` has none.
 A player without a match record gets `xp = 0`, both levels equal and no weapons. On receiving the message the client
-prints `[PW] match summary: +<xp> XP, level <a> -> <b>, <n> weapon level up(s), <m> medal kind(s)` and fires the
+prints `[PW] match summary: +<xp> XP (rested bonus <r>), level <a> -> <b>, <n> weapon level up(s), <m> medal kind(s),
+<u> unlock(s)` and fires the
 notification `PW_ProgressionSummary(summary)` (no return value). The postmatch screen is T-7.7.
 
 ## Settings

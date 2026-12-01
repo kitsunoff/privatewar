@@ -19,7 +19,8 @@ Types: `lua/privatewar/types/role_policy.lua`. Regression tests: `role_policy.lu
 - The loadout owner releases forbidden cached wildcards on `PW_PlayerTeamChanged` and its own caches on match end.
 - Server `PW.Streaks.EndEffects(ply)`: end only the owner's active instances/effects; keep unused inventory.
 - Server `PW.Streaks.Revoke(ply)`: end effects and clear only this owner's progress, inventory and set.
-- `PW.Reveal(viewer, targets, duration, owner?)` retains at most 128 unexpired pulses for effect cleanup.
+- `PW.Reveal(viewer, targets, duration, owner?, sourceToken?)` retains at most 128 unexpired pulses for effect cleanup
+  ([streaks](streaks.md)).
   Built-in UAV supplies its owner. Revocation clears the derived client radar and replays only surviving
   sources for their remaining lifetime. Relationship reset clears all old-side radar/jam caches; remaining
   active sources acquire new information normally. Server-to-client `pw_reveal_reset` has no payload and

@@ -30,7 +30,8 @@ pre-existing always-active Free for all and TDM & FFA playlists remain unchanged
 - Every composition filters enabled concrete modes and `PW.Map.ModeFits` pairs. Only maps with at least one
   fitting mode and modes with at least one fitting map survive startup. Sampling continues to filter individual
   pairs, so DOM/Hardpoint cannot be sampled on a Shipment without authored objective data. The repository ships
-  their layouts on `gm_construct`; no other objective map availability is assumed.
+  authored objective layouts for `gm_construct` and 18 Counter-Strike: Source maps (`lua/privatewar/maps/`); no
+  other objective map availability is assumed.
 - Admission and availability also call the same read-only `PW.Match._CheckDependencies` used by core start.
   Required modules/actions must be valid and not failed. Resolved Base declarations follow core's normal
   inheritance; nested dependency declarations are not recursively traversed because core does not traverse them.

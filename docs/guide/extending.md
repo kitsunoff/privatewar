@@ -1,295 +1,137 @@
 # Extending Private War
 
-Content is added as small files in a folder per kind, with no manifest. Each file defines one global table
+Content is added as small Lua files in a folder per kind, with no manifest. Each file defines one global class table
 (`MODE`, `PERK`, ...) that the loader creates for it. The file name is the id: lowercase letters, digits and `_`.
 
-This guide gives, for each kind, the folder, the table, the required fields and a minimal example. The full
-contracts are in `docs/api/`. Read current code/types alongside them; decided design takes precedence and actual
-conflicts must be reported. Coding agents start at [AGENTS.md](../../AGENTS.md), use the matching mode/adapter/perk/
-wildcard skill, and follow [tests-first verification](../agent-workflow.md) with the [mandatory case map](../agent-test-map.md).
-Examples below are authoring patterns, not evidence that they were executed or authorization to add duplicate content.
+This page is the entry point: how loading works, the rules every kind shares, and a table of recipes. Each recipe in
+[extending/](extending/) shows when to use it, the folder, table and required fields, a minimal example and a
+realistic one, the hooks and libraries to use, pitfalls, how to test it and the API contract to read next. The full
+contracts are in [docs/api/](../api/README.md). Read the current code next to them; when a contract and the code
+disagree, the code is what runs today.
 
-## Where files go
+Coding agents start at [AGENTS.md](../../AGENTS.md), load the matching skill (mode, adapter, perk or wildcard), and
+follow [tests-first verification](../agent-workflow.md) with the [mandatory case map](../agent-test-map.md). The
+examples are authoring patterns: they were checked against the current API, not run as shipped content, and they do
+not authorize adding duplicate content to this repository.
 
-Built-in content lives in `lua/privatewar/<folder>/`. Your own content goes in a separate addon with the same
-layout:
+## Recipes
 
-```text
-addons/my_private_war_pack/
-  lua/privatewar/modes/quick_tdm.lua
-  lua/privatewar/perks/second_wind.lua
-```
-
-Rules that hold for every kind (see [core.md](../api/core.md), "Entity files", "Required fields", "Enable ConVars"):
-
-- A file is one entity. A folder `<id>/` with `shared.lua`, `init.lua` (server) and `cl_init.lua` (client) is the
-  other form; if both exist, the folder wins.
-- A syntax or runtime error skips the entity with one log line; the rest keeps loading.
-- A missing or mistyped required field removes the entity from every list with one log line.
-- Every entity gets an enable ConVar `pw_<table>_<id>_enabled`, where `<table>` is the global table name in
-  lowercase (for example `pw_perk_second_wind_enabled`). The host can switch it off; the flag is read when a new
-  match starts.
-- `Base = "<id>"` inherits fields and methods from another entity of the same kind. Required fields are validated
-  after inheritance; a child need not repeat them. Use unique paths/ids, never mount-order shadowing to replace built-ins.
-- After editing, `pw_reload` rescans the server, but changed client datapack files require a map reload/reconnect.
-  Agents use authorized locked scripts only; use `snap.sh` after client-visible edits, not a stale-client screenshot.
-- An entity is never subscribed to engine hooks automatically. Perks, streaks and equipment get a per-player
-  instance with `self:Hook(name, fn)` and `self:Timer(delay, reps, fn)`; both end with the instance
-  ([core.md](../api/core.md), "Instances").
-- Core/entity callers use `PW.Call`: ordinary definition errors disable that entity, active-mode errors abort to
-  LOBBY, and instance errors end only that instance with cleanup. Bare third-party hook listeners retain ordinary
-  GMod error propagation. Notifications return nothing; a value stops later listeners and the mode's default.
-
-## A mode
-
-| | |
+| I want to add | Recipe |
 | --- | --- |
-| Folder | `lua/privatewar/modes/` |
-| Global table | `MODE` |
-| Required | `Name` (string), `Teams` (number; `0` is free-for-all) |
-| Enable ConVar | `pw_mode_<id>_enabled` |
-| Contract | [modes.md](../api/modes.md), "`MODE` class table" |
+| My own addon that ships any of the content below | [Content pack](extending/content-pack.md) |
+| A game mode: a variant of a built-in mode, a round mode, an objective mode | [Modes](extending/modes.md) |
+| A perk: a passive stat or an event-driven effect | [Perks](extending/perks.md) |
+| A killstreak, including one that deploys a device | [Killstreaks](extending/streaks.md) |
+| A wildcard (Pick X slot rule) | [Wildcards](extending/wildcards.md) |
+| Equipment: a thrown grenade or a weapon-less item | [Equipment](extending/equipment.md) |
+| A bot behaviour | [Bot behaviours](extending/bots.md) |
+| Support for a weapon base, or curation of weapons | [Weapon-base adapters](extending/weapon-adapters.md) |
+| A module with host, match or personal settings | [Modules and settings](extending/modules-settings.md) |
+| A HUD element or a menu screen | [HUD and screens](extending/ui.md) |
+| Map data: spawns, flags, zones, bomb sites | [Map data](extending/maps.md) |
+| A playlist, including a scheduled one | [Playlists](extending/playlists.md) |
+| Class presets, operator models, calling cards, store bundles, unlocks and reward grants | [Progression content](extending/progression.md) |
+| Code that reacts to game events | [Hook reference](extending/hooks.md) |
 
-The simplest mode inherits a built-in one and changes its data. `Start`, `Think`, `Cleanup` and the `PW_*` answers
-come from the base.
+## How content is loaded
 
-```lua
--- lua/privatewar/modes/quick_tdm.lua
-MODE.Base = "tdm"
-MODE.Name = "Quick Team Deathmatch"
-MODE.Short = "QTDM"
-MODE.Teams = 2
-MODE.Description = "Two teams. First to 25 kills wins; the match lasts at most four minutes."
-MODE.Settings = {
-    scorelimit = { default = 25 },
-    timelimit = { default = 240 }
-}
-```
+Garry's Mod merges the `lua/` folders of every mounted addon into one tree. The loader scans
+`lua/privatewar/<folder>/` of that merged tree, so a file of your addon in `lua/privatewar/perks/` is found exactly
+like a built-in perk. Nothing in `lua/privatewar/` runs in other gamemodes: only the Private War loader reads it.
 
-Settings of a mode have the scope `match`; a child may re-declare an inherited key partially, as above. Read one with
-`self:Setting("scorelimit")`.
+Boot order, on both realms (`PW.Loader.Boot`, [core.md](../api/core.md), "Loader"):
 
-A mode with its own rules defines the methods the core calls: `MODE:Start()` on entering LIVE, `MODE:Think()` every
-tick of LIVE, `MODE:Cleanup()` on leaving it, and `MODE:PW_<Hook>(...)` answers. A mode finishes the match with
-`PW.Match.Finish(result)`. For rounds, inherit `round_base`; for flags or tags see `dom` and `kc`. Bots follow a
-mode's objectives through `MODE:BotObjectives(team)`.
-Objective modes declare all required handlers/modules through `MODE.Dependencies`; missing/disabled dependencies
-abort before play, even without bots. For round roles use `PrepareRound(round, swapped)` before playable spawns,
-not the later `PW_RoundStart`. See [modes API](../api/modes.md) for pinned dependencies, life/role and privacy rules.
+1. `kinds/`: the kind declarations (an addon may declare a new kind here).
+2. `modules/`: every module. Module files run before content files, so a content file may read a module library at
+   load time (the Infection mode does `local lib = PW.Infection`).
+3. Every declared kind folder (modes, perks, maps, hud, ...).
+4. `Base` resolution and the required-field check for every registry.
+5. The notification `PW_RegistriesLoaded`. Read other registries only from here on.
+6. Weapons come later: after `InitPostEntity` the core fires `PW_RegisterWeapons(reg)` and then `PW_WeaponsLoaded`,
+   because SWEPs load after the gamemode.
 
-## A perk
+## Rules for every kind
 
-| | |
-| --- | --- |
-| Folder | `lua/privatewar/perks/` |
-| Global table | `PERK` |
-| Required | `Name` (string), `Group` (number 1 to 3: the perk slot it fits) |
-| Optional | `Description`, `Cost` (Pick X, default 1), `Stats`, event methods |
-| Enable ConVar | `pw_perk_<id>_enabled` |
-| Contract | [perks.md](../api/perks.md) |
+See [core.md](../api/core.md), "Entity files", "Required fields", "Enable ConVars" and "Instances".
 
-Event methods get the owner first: `OnEquip`, `OnUnequip`, `OnKill(owner, victim, dmg)`, `OnDeath`, `OnDamaged`,
-`OnDealDamage`. For any other hook use `self:Hook` inside `OnEquip`. `Stats` are multipliers by stat id.
+- One file is one entity: `<folder>/<id>.lua`, shared by both realms. The other form is a folder `<id>/` with
+  `shared.lua` (both realms), `init.lua` (server) and `cl_init.lua` (client). If both forms exist, the folder wins
+  with one log line.
+- The loader sends single files, `shared.lua` and `cl_init.lua` to clients itself. Any other file your entity
+  `include`s needs its own `AddCSLuaFile` on the server.
+- Use the global class table only while the file runs. The loader restores the previous global value afterwards, so
+  callbacks use `self` or a local captured at load time (`local mode = MODE`).
+- A syntax or runtime error while loading skips that entity with one log line; the rest keeps loading.
+- A missing or mistyped required field removes the entity from every list with one log line. Required fields are
+  checked after `Base` inheritance, so a child need not repeat them.
+- `Base = "<id>"` inherits fields and methods from another entity of the same kind. `Abstract = true` marks an
+  entity usable only as a base: it is never listed and gets no enable ConVar.
+- Every listed entity gets a server enable ConVar `pw_<token>_<id>_enabled` (default `1`, archived), where `<token>`
+  is the kind's global table name in lowercase. The host switches content in Settings > Enabled content; the flags are
+  read when a new match starts.
+- The core calls entity methods through `PW.Call`. An error disables that entity until the next map or reload; an
+  error in the active mode aborts the match to the lobby; an error in a per-player instance ends only that instance.
+  Plain `hook.Add` listeners keep the normal GMod error behaviour.
+- Notifications (`PW.Notify`) must return nothing: a returned value stops the remaining listeners and the mode's
+  default. Questions (`PW.Ask`) take the first non-nil answer; the active mode's method of the same name answers last.
+- Modules are auto-subscribed to their `PW_*` methods; every other kind is not. Engine hooks of a module or mode go
+  through `PW.HookFor(classTable, name, fn)`, which removes them while the entity is disabled. Perks, killstreaks and
+  equipment get a per-player instance with `self:Hook(name, fn)` and `self:Timer(delay, reps, fn)`; both end with the
+  instance.
+- After editing, the console command `pw_reload` (superadmin) rescans the server and tells clients to reload. A
+  remote client may need to reconnect to get new or changed client files. A reload never changes a running match:
+  the new definitions apply from the next match.
 
-```lua
--- lua/privatewar/perks/second_wind.lua
-PERK.Name = "Second Wind"
-PERK.Description = "Each kill restores 10 armor."
-PERK.Group = 3
-PERK.Cost = 1
+## Kinds
 
----@param owner Player
-function PERK:OnKill(owner)
-    owner:SetArmor(math.min(owner:GetMaxArmor(), owner:Armor() + 10))
-end
-```
+| Folder | Global table | Required fields | Enable ConVar token | Recipe |
+| --- | --- | --- | --- | --- |
+| `modes` | `MODE` | `Name` string, `Teams` number | `mode` | [Modes](extending/modes.md) |
+| `modules` | `MODULE` | none | `module` | [Modules and settings](extending/modules-settings.md) |
+| `perks` | `PERK` | `Name` string, `Group` number | `perk` | [Perks](extending/perks.md) |
+| `streaks` | `STREAK` | `Name` string, `Kills` number, `OnEquip` function | `streak` | [Killstreaks](extending/streaks.md) |
+| `wildcards` | `WILDCARD` | `Name` string, `ModifySlots` function | `wildcard` | [Wildcards](extending/wildcards.md) |
+| `equipment` | `EQUIPMENT` | `Name` string, `Count` number, `OnUse` function | `equipment` | [Equipment](extending/equipment.md) |
+| `bot_behaviors` | `BEHAVIOR` | `Rank`, `Weight`, `Update` functions | `behavior` | [Bot behaviours](extending/bots.md) |
+| `bot_personalities` | `PERSONALITY` | `Name` string, `type` string | `personality` | [Bot behaviours](extending/bots.md) |
+| `bot_difficulties` | `DIFFICULTY` | `Name` string | `difficulty` | [Bot behaviours](extending/bots.md) |
+| `objective_actions` | `OBJECTIVEACTION` | `Update` function | `objectiveaction` | [Bot behaviours](extending/bots.md) |
+| `weapon_adapters` | `ADAPTER` | `IsAvailable`, `Claims`, `ListWeapons` functions | `adapter` | [Weapon-base adapters](extending/weapon-adapters.md) |
+| `weapons` | `WEAPON` | none; the id is the SWEP class | `weapon` | [Weapon-base adapters](extending/weapon-adapters.md) |
+| `hud` | `HUDELEMENT` | `Draw` function | `hudelement` | [HUD and screens](extending/ui.md) |
+| `screens` | `SCREEN` | `Build` function, `Tab` string | `screen` | [HUD and screens](extending/ui.md) |
+| `maps` | `MAP` | none; the id is the normalised map name | `map` | [Map data](extending/maps.md) |
+| `playlists` | `PLAYLIST` | `Name` string | `playlist` | [Playlists](extending/playlists.md) |
+| `score_events` | `EVENT` | `Name` string, `Points` number | `event` | [Modes](extending/modes.md) |
+| `classes` | `CLASS` | `Name` string, `Loadout` table | `class` | [Progression content](extending/progression.md) |
+| `models` | `MODEL` | `Name` string, `Model` string | `model` | [Progression content](extending/progression.md) |
+| `cards` | `CARD` | `Name` string, `Material` string | `card` | [Progression content](extending/progression.md) |
+| `bundles` | `BUNDLE` | `Name` string, `Price` number, `Items` table | `bundle` | [Progression content](extending/progression.md) |
+| `challenges` | `CHALLENGE` | `Name` string, `Description` string | `challenge` | No contract yet; read `lua/privatewar/challenges/` |
+| `kinds` | `KIND` | `Folder` string, `Global` string | `kind` | [core.md](../api/core.md), "Kinds" |
 
-A stat perk needs no code: `PERK.Stats = { reload_time = 0.8 }`. Weapon stat mods only act on weapon bases whose
-adapter lists them; the HL2 fallback adapter supports none ([perks.md](../api/perks.md), "Stats").
-Do not call partial `PW.SetStatMods` from a perk; the owner composes the complete table. Timer/hook callbacks use
-the instance argument, never the temporary global `PERK`. Cleanup must also cover revoke/disable and partial
-constructor failure. Movement composes through the player-overrides owner without refresh healing or speed compounding.
+The registry of a kind is always `PW.Registries.<folder>` (`Get(id)`, `GetList()`, `GetEnabledList()`). A
+`PW.<Name>` accessor such as `PW.Modes` also exists unless a module library already took that name (`PW.Perks`,
+`PW.Streaks` and `PW.Equipment` are module libraries).
 
-## A killstreak
+## Testing your content
 
-| | |
-| --- | --- |
-| Folder | `lua/privatewar/streaks/` |
-| Global table | `STREAK` |
-| Required | `Name` (string), `Kills` (number: the cost when earned by kills), `OnEquip` (function: the activation) |
-| Optional | `Score` (cost by score, default `Kills` x 100), `Duration` (seconds, default 10), `OnUnequip`, `BotShouldUse(bot)` |
-| Enable ConVar | `pw_streak_<id>_enabled` |
-| Contract | [streaks.md](../api/streaks.md) |
+Tests use GLuaTest and run inside a real GMod server; there is no offline Lua substitute.
 
-Using a streak creates an instance and runs `OnEquip(owner)`; the module ends it after `Duration` seconds, which also
-stops its hooks and timers.
+1. Write the test first. In this repository, tests live in `addons/privatewar/lua/tests/privatewar/`, one file per
+   area and topic (`<area>_<topic>.lua`); the integration addons' tests are there too (`infection_*.lua`,
+   `integration_arc9.lua`). In your own repository, ship them in `lua/tests/<your_pack>/` and exclude that folder from
+   the Workshop upload in `addon.json`.
+2. A test file returns a group: `return { groupName = "...", cases = { { name = "...", func = function() ... end } } }`.
+   Use `expect(...)`, `stub(...)`, and `async = true` with `timeout` and `done()` for cases that wait for the engine.
+   Restore every store, hook, timer, ConVar and the match phase you change, also when a case fails.
+3. Test pure logic as plain function calls on the registered definition (`PW.Registries.<folder>.Get("<id>")`) with
+   stand-in tables. Keep engine-dependent scenarios few and smoke-level.
+4. In this repository run `nix develop --command make check` (lint, types, Markdown, rules) and, with permission and a
+   free Steam Deck, `nix develop --command make test`. Both gates are needed before a merge.
+5. In the game, `pw_reload`, then open the lobby: modes appear in Custom Game > MODE & MAP, perks, killstreaks,
+   wildcards and equipment in the class editor, every entity in Settings > Enabled content. Check the actual effect
+   and its cleanup, not only that the row exists.
 
-```lua
--- lua/privatewar/streaks/field_medic.lua
-STREAK.Name = "Field Medic"
-STREAK.Kills = 4
-STREAK.Duration = 10
-
-function STREAK:OnEquip(owner)
-    if not SERVER then return end
-    self:Timer(1, 10, function()
-        if not IsValid(owner) or not owner:Alive() then return end
-        owner:SetHealth(math.min(owner:GetMaxHealth(), owner:Health() + 8))
-    end)
-end
-
----@param bot Player
-function STREAK:BotShouldUse(bot)
-    return bot:Health() < bot:GetMaxHealth() * 0.6
-end
-```
-
-A streak is selected in a class's streak slots (`streak1` to `streak3`) in the class editor. The player uses it with
-key 5 (`pw_streak`). Without `BotShouldUse` a bot uses the streak whenever it has it.
-
-## A wildcard
-
-| | |
-| --- | --- |
-| Folder | `lua/privatewar/wildcards/` |
-| Global table | `WILDCARD` |
-| Required | `Name` (string), `ModifySlots(slots)` (function) |
-| Optional | `Description`, `Cost` (Pick X, default 1), `Stats` |
-| Enable ConVar | `pw_wildcard_<id>_enabled` |
-| Contract | [loadout.md](../api/loadout.md), "Wildcards" |
-
-`ModifySlots` changes a copy of the slot set; validation, the Pick X budget and class repair all use the changed
-copy. A class can carry up to two wildcards.
-The callback is pure and deterministic; a local `pcall` drops a failing transform's scratch edits rather than
-permanently disabling it through `PW.Call`. Duplicate ids and self-expansion of the wildcard slot are rejected.
-An added effective slot passing validation is not proof it is given: the current Give path iterates declared slot
-order, so new runtime slots need corresponding owned consumers/tests. Changing existing slot counts/filters/caps
-does not need a parallel validator.
-
-```lua
--- lua/privatewar/wildcards/perk_two_greed.lua
-WILDCARD.Name = "Perk 2 Greed"
-WILDCARD.Description = "Take two perks from the second perk group."
-
----@param slots table<string, PW.LoadoutSlot>
-function WILDCARD:ModifySlots(slots)
-    local slot = slots.perk2
-    if slot == nil then return end
-    slot.count = (slot.count or 1) + 1
-end
-```
-
-## An equipment item
-
-| | |
-| --- | --- |
-| Folder | `lua/privatewar/equipment/` |
-| Global table | `EQUIPMENT` |
-| Required | `Name` (string), `Count` (number: uses per life), `OnUse(owner)` (function) |
-| Optional | `Category` (`"lethal"` or `"tactical"`: the slot it fits), `Cost` (Pick X, default 1) |
-| Enable ConVar | `pw_equipment_<id>_enabled` |
-| Contract | [equipment.md](../api/equipment.md) |
-
-`OnUse` runs on the item's per-player instance. Returning `false` refuses the use: the count is kept and the
-cooldown does not start. Other fields are free data of the item.
-
-```lua
--- lua/privatewar/equipment/stim.lua
-EQUIPMENT.Name = "Stim"
-EQUIPMENT.Category = "tactical"
-EQUIPMENT.Count = 1
-EQUIPMENT.Heal = 40
-
----@param owner Player
----@return boolean
-function EQUIPMENT:OnUse(owner)
-    if owner:Health() >= owner:GetMaxHealth() then return false end
-    owner:SetHealth(math.min(owner:GetMaxHealth(), owner:Health() + self.Heal))
-    return true
-end
-```
-
-For a thrown item use `PW.Throw(owner, PW.Throwables.EntityClass, opts)` with `opts.detonate`; the built-in `frag`
-and `flash` are the references. The player uses the slot with `G` (lethal) or `4` (tactical).
-
-## A bot behaviour
-
-| | |
-| --- | --- |
-| Folder | `lua/privatewar/bot_behaviors/` |
-| Global table | `BEHAVIOR` |
-| Required | `Rank(bot, ctx)`, `Weight(bot, ctx)`, `Update(bot, ctx)` |
-| Optional | `Modes` (list of mode ids, default every mode), `Interval`, `MinRun`, `Cooldown`, `OnStart`, `OnEnd`, `OnSuspend`, `OnResume` |
-| Enable ConVar | `pw_behavior_<id>_enabled` |
-| Contract | [bots-blackboard.md](../api/bots-blackboard.md), "`bot_behaviors`" |
-
-The brain picks a behaviour in two steps. `Rank` is a hard bucket (`"survival"` 40, `"combat"` 30, `"objective"` 20,
-`"roam"` 10, or a number above 0); `nil` or `false` means "not a candidate now". `Weight` is the nuance inside the
-bucket. `Update` returns a transition: `PW.BotBrain.Continue()`, `ChangeTo(id, reason?)`, `SuspendFor(id, reason?)`
-or `Done(reason?)`. A bot acts only through its intent (`ctx:Intent()`), never by moving or damaging itself.
-
-```lua
--- lua/privatewar/bot_behaviors/catch_breath.lua
--- A badly hurt bot that sees no enemy crouches until it has recovered a little.
-BEHAVIOR.Interval = 0.5
-BEHAVIOR.MinRun = 1
-BEHAVIOR.Cooldown = 5
-
----@param bot Player
----@param ctx PW.BotBrainCtx
----@return PW.BotRank
-function BEHAVIOR:Rank(bot, ctx)
-    if bot:Health() >= 30 then return false end
-    for _, contact in ipairs(ctx.contacts) do
-        if contact.visible then return false end
-    end
-    return "survival"
-end
-
----@return number
-function BEHAVIOR:Weight()
-    return 0.5
-end
-
----@param ctx PW.BotBrainCtx
-function BEHAVIOR:OnStart(_, ctx)
-    ctx:ClearGoal()
-end
-
----@param ctx PW.BotBrainCtx
-function BEHAVIOR:OnEnd(_, ctx)
-    ctx:Intent().stance = "stand"
-end
-
----@param bot Player
----@param ctx PW.BotBrainCtx
----@return PW.BotTransition
-function BEHAVIOR:Update(bot, ctx)
-    if bot:Health() >= 50 then return PW.BotBrain.Done("recovered") end
-    ctx:Intent().stance = "crouch"
-    return PW.BotBrain.Continue()
-end
-```
-
-Other bot kinds are data files with the same folder layout: `bot_personalities`, `bot_difficulties`. The built-in
-behaviours in `lua/privatewar/bot_behaviors/` (`camp`, `idle`, `fight`) are the best references.
-
-## A weapon-base adapter
-
-One integration is one separate addon with a base-specific module and an `ADAPTER` definition. Current reference:
-`addons/privatewar-arc9/lua/privatewar/weapon_adapters/arc9/{shared.lua,init.lua}` (repository-relative).
-Read [adapter API](../api/adapter.md) and the [adapter skill](../../.opencode/skills/privatewar-weapon-adapter/SKILL.md)
-for required signatures, catalogue timing, public-API-only integration, native customization lock, actual-stuck
-build returns, shared stat prediction and human/bot native checks. TFA/MW Base remain future integrations.
-
-## Checking your content
-
-1. Write task-specific GLuaTest cases first in repository `addons/privatewar/lua/tests/privatewar/`; preserve all
-   applicable mandatory assertions. Observe intended RED/GREEN only in an authorized real-game run, or report unobserved.
-2. Set `set -o pipefail`; run `nix develop --command make check`. With permission and a confirmed-free Deck,
-   run `nix develop --command make test`; never interrupt an occupied device. Both gates are needed for merge.
-3. In that authorized workflow reload the server/map appropriately and inspect errors and new registry entries.
-   Open the lobby: modes appear in Custom game, perks/streaks/wildcards/equipment in the class editor. Verify the
-   actual build/effect and cleanup, not just the row's presence.
-4. Leave human visual/controller/P2P/feel/performance checkpoints pending until actually checked and accepted.
-   See [workflow](../agent-workflow.md) for failures, device scripts, reporting and separate publication approvals.
+Each recipe shows a test for its examples. Human checkpoints (visual, controller, multiplayer, feel, performance)
+stay pending until a person has checked them in the game.

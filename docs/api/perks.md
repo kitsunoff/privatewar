@@ -4,7 +4,8 @@ Status: added after T-4.4 (2026-11-07), extended for the approved twelve-perk ex
 alongside this contract; decided design takes precedence and actual conflicts must be reported.
 
 Module `perks` (`lua/privatewar/modules/perks/`: `shared.lua` slots, group rule, multiplier chain, `PW.Stat`; `init.lua`
-server state, instances and hooks). Kind: `lua/privatewar/kinds/perks.lua`. Perks: `lua/privatewar/perks/`. Types:
+server state, instances and hooks; `sh_effects.lua` footstep reader and retaliation seam; `sv_effects.lua` published
+effects and disable cleanup). Kind: `lua/privatewar/kinds/perks.lua`. Perks: `lua/privatewar/perks/`. Types:
 `lua/privatewar/types/perks.lua`. Source decisions: `design/05-loadout.md` d.4, d.8, `design/01-extensibility.md` d.12, d.16.
 It builds on `loadout.md` (slots, validation, `PW_LoadoutGiven`), `adapter.md` (`PW.SetStatMods`) and `core.md`
 (`PW.Instance`, `PW.HookFor`).
@@ -22,6 +23,8 @@ The registry is `PW.Registries.perks`; `PW.Perks` is the module library.
 | `Description` | string | no | Text for the UI |
 | `Cost` | number | no | Pick X cost (default 1, see `loadout.md` "Pick X") |
 | `Stats` | `table<string, number>` | no | Multipliers by stat id, read through `PW.Stat`; weapon keys also go to `PW.SetStatMods` |
+| `Unlock` | `PW.UnlockField` | no | Unlock rule ([progression](progression.md#unlock-authority-and-entitlements)); the twelve expansion perks use level 1 |
+| `SilentFootsteps` | boolean | no | Mutes the owner's stock footsteps while equipped (see "Approved expansion contract") |
 
 Methods, all optional. The module calls the event methods only for the owner of the instance; the owner is the
 first argument.
@@ -70,7 +73,9 @@ resolves flash impairment before human packets/DSP and bot perception/aim.
 | Function | Contract |
 | --- | --- |
 | `PW.Perks.Get(ply) -> string[]` | Server. A copy of the ids of the player's equipped perks; empty when none |
-| `PW.Perks.Refresh(ply, loadout)` | Server. Ends the old instances, makes instances for the perks in the loadout (slot order; unknown ids skipped) and recomputes the stats |
+| `PW.Perks.Refresh(ply, loadout)` | Server. Ends the old instances, makes instances for the perks in the loadout (slot order; unknown ids skipped) and recomputes the stats. Revokes instead when the module is inactive or `PW_CanUseLoadoutKind(ply, "perks")` answers false |
+| `PW.Perks.Revoke(ply)` | Server. Ends the player's instances, clears the cached stats, sends empty weapon mods and republishes the effects ([role policy](role-policy.md)) |
+| `PW.Perks.FootstepsAudible(ply) -> boolean` | Shared. False while an equipped perk sets `SilentFootsteps`; the client reads the NW2 bool `pw_silent_steps`; true while the module is disabled |
 | `PW.Perks.StatSource(id, fn)` | Registers (or replaces) a stat source: `fn(ply)` returns a list of `table<string, number>` multiplier tables, or nothing. A source that errors is skipped. This is the hook point for the wildcards (T-4.3): the loadout module registers the source `wildcards` (see `loadout.md`, "Wildcards"). The group rule is judged by `PW.Loadout._EffectiveSlots`, so a wildcard such as `perk_greed` (second perk in `perk1`) is accepted |
 | `PW.Perks.Slots` | `{ "perk1", "perk2", "perk3" }` |
 
@@ -94,6 +99,23 @@ empty weapon mods. Hooks and timers made through `self:Hook` and `self:Timer` en
 | `flak_jacket` | 1 | `OnEquip` hooks `EntityTakeDamage` through `self:Hook` and scales explosive damage to the owner by 0.5 |
 | `sleight_of_hand` | 2 | `Stats = { reload_time = 0.65 }` (reload 35% faster) |
 | `adrenaline` | 3 | `OnKill` starts a timer: 8 ticks of 0.25 s, 5 health each (40 over 2 s), capped at max health; stops when the owner dies |
+
+The twelve expansion perks (all `Cost = 1`, `Unlock = 1`):
+
+| Id | Group | Effect |
+| --- | --- | --- |
+| `fleet_foot` | 1 | `Stats = { move_speed = 1.10 }` |
+| `flash_guard` | 1 | `Stats = { flash_strength = 0.5 }` |
+| `soft_landing` | 1 | `Stats = { fall_damage = 0.5 }` |
+| `stockpile` | 1 | One extra lethal and tactical use per life ([equipment](equipment.md)) |
+| `quick_draw` | 2 | `Stats = { draw_time = 0.75 }` |
+| `recoil_control` | 2 | `Stats = { recoil = 0.8 }` |
+| `sightline` | 2 | `Stats = { ads_time = 0.8 }` |
+| `scavenger` | 2 | Direct enemy weapon kills restore reserve ammunition |
+| `continuity` | 3 | Keeps earned streak progress through death |
+| `ghost` | 3 | Owner-only `PW_CanReveal` veto |
+| `quiet_steps` | 3 | `SilentFootsteps = true` |
+| `retaliation` | 3 | Reveals a direct attacker (see below) |
 
 Presets: Assault `flak_jacket`, `sleight_of_hand`, `adrenaline`; Close quarters and Run and gun `ready_up`,
 `sleight_of_hand`, `adrenaline` (see `loadout.md`).

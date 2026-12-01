@@ -69,6 +69,16 @@ The registry is bounded to eight live records; it is **not** an omniscient bot c
 | `List() -> record[]` | Server-only bounded live registry, read-only; discovery callers must independently validate range/FOV/LOS |
 | `RemoveOwner(owner)` | Remove only that owner's active devices; never unused inventory |
 | `Clear()` | Remove all devices, preserving unused streak inventory |
+| `Enabled(kind) -> boolean` | Server. The module, the `streaks` module and the streak entry `kind` are all valid; the device streaks' `BotShouldUse` reads it |
+| `Validate(owner, kind, position) -> boolean, string?` | Server. The placement checks of `Prepare` for one floor position |
+| `ModelBounds(kind)` | Server. The model bounds used for hull and footprint checks |
+| `Feedback(owner, text)` | Server. Shows `text` to the owner for 3 s through the player NW2 values `pw_support_notice` (string) and `pw_support_notice_end` (float, `CurTime()` end); used for `SCAN ACTIVATED` and the deployment refusal |
+| `Damage(entity, damage)`, `EntityRemoved(entity)` | Server. Called by the device entity: forward damage to the module, and drop the record of a removed entity |
+| `Config` | Per kind `{ model, name, duration, radius }`: `ammo_cache` 45 s / 160, `medical_station` 30 s / 180, `ground_sensor` 30 s / 600 |
+
+The device entity is the scripted entity `pw_support_device` (`base_anim`) with the network vars `DeviceKind`
+(string), `DeviceOwner` (entity) and `DeviceEnds` (float). The client tracks devices for the owner/kind/time
+markers (`ClientTrack`, `Markers`), drawn by the HUD element `support_devices` (Order 35, `LIVE`).
 
 Each record contains `owner`, `kind`, `entity`, `position`, `team`, `ends`, `instance` and server-only receipt state.
 The registry owns cleanup; the instance's `OnUnequip` calls back into idempotent removal.
