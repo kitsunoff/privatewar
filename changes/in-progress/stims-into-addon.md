@@ -32,8 +32,9 @@ Moved with `git mv` from `addons/privatewar/lua/privatewar/` to the same path un
 The stim-specific bot rank rule `_StimWanted` moved from `PW.BotTactics` (`modules/bots_tactics/shared.lua`,
 `types/bots_tactics.lua`) to `PW.Stims` in `modules/stims/shared.lua`; `use_stim` calls it there. The generic
 `PW.BotTactics` pieces (`FactsOf`, `Visible`, `HealthFrac`, `UseEquipment`, the `tacticalItem` fact) stay in core.
-`addons/privatewar-stims/addon.json` is retitled "Private War: Stims (heal, speed, armor)"; its type (`tool`), tags
-and `ignore` list are unchanged.
+`addons/privatewar-stims/addon.json` keeps its original title "Private War: Arctic's Combat Stims integration"
+(a short-lived retitle was reverted on the maintainer's request on 2026-12-02); its type (`tool`), tags and `ignore`
+list are unchanged.
 
 Out of scope: the Steam Workshop page of item `3848143540` (title and description still describe only the Arctic
 integration; the maintainer updates them manually), `docs/guide/*` and other `docs/api/*` pages.
