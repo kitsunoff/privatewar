@@ -110,11 +110,6 @@ function lib.HealthFrac(f)
     return math.Clamp(f.health / f.maxHealth, 0, 1)
 end
 
-function lib._StimWanted(facts, visible)
-    return not visible and facts.tacticalItem == "stim_heal" and (facts.tactical or 0) > 0
-        and lib.HealthFrac(facts) <= 0.5
-end
-
 function lib.AmmoLow(f, share)
     if f.capacity <= 0 or f.clip < 0 or f.reserve <= 0 or f.clip >= f.capacity then return false end
     return f.clip <= math.floor(f.capacity * share)

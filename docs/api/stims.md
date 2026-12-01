@@ -1,8 +1,16 @@
 # Stims API
 
-The optional `stims` module supplies settings, presentation and pure helpers for weapon-less tactical
-equipment. The built-in items are `stim_heal`, `stim_speed` and `stim_armor`. Each item owns its
-effect and lifecycle in `OnUse` and `OnUnequip` through a `PW.Instance`, not an effect registry.
+The stims ship in the optional addon `addons/privatewar-stims/`, not in the core gamemode addon (user-approved
+move, 2026-11-30). Installing that addon adds the `stims` module, the items
+`stim_heal`, `stim_speed` and `stim_armor`, the `stims` HUD element, the `use_stim` bot behaviour and the optional
+Arctic animation module `stims_arctic`. Its files keep the same Lua paths under `lua/privatewar/` (for example
+`lua/privatewar/modules/stims/`), so the gamemode's loader discovers them exactly as it discovers core content.
+Without the addon the core gamemode has no stim items, settings, HUD element or bot behaviour; Flash remains the
+default tactical item.
+
+The `stims` module supplies settings, presentation and pure helpers for weapon-less tactical
+equipment. Each item owns its effect and lifecycle in `OnUse` and `OnUnequip` through a `PW.Instance`, not an
+effect registry.
 See [equipment](equipment.md) for the key, cooldown, counts and loadout rules and
 [player overrides](player-overrides.md) for temporary movement composition.
 
@@ -43,6 +51,7 @@ any temporary movement source and HUD mark; health and armor already given stay.
 | `_Ticks(amount, time, step)` | shared | Split the amount into `ceil(time / step)` additions that sum exactly to it; nonpositive time produces one immediate addition |
 | `_Step(current, add, cap)` | shared | Add up to the cap without lowering a value already above it |
 | `_EffectLines(now, marks)` | shared | Ordered active lines: `SPEED <seconds>` rounded up to one decimal, `HEALING`, `ARMOR` |
+| `_StimWanted(facts, visible)` | shared | Bot rank rule of `use_stim`: true for `stim_heal` in the tactical slot with uses left, no visible enemy and health at or below half (`PW.BotTactics.HealthFrac`) |
 | `Played(owner, item)` | server | Play the stock sound and a small view punch, then notify the owner about the injection |
 | `Mark(owner, key, untilTime)` | server | Set the corresponding NW2 expiry on change; zero clears it |
 
@@ -55,12 +64,17 @@ column, bar and key hints clear without moving the indicator when streaks are to
 
 ## Optional animation integration
 
-`addons/privatewar-stims/` listens to `PW_StimInjected` on the local client. It prefers the
+The `stims_arctic` module of the same addon listens to `PW_StimInjected` on the local client. It is
+inactive unless Arctic's Combat Stims is installed. It prefers the
 registered GCAL animation, then the VManip animation; no supported backend or animation means
-no action. Without the integration, the item still has the stock sound, view punch and HUD.
+no action. Without Arctic's addon, the item still has the stock sound, view punch and HUD.
 The server temporarily sets the Arctic vial replacement ConVar to zero when present, then
 restores the saved value on shutdown. The integration does not call Arctic's use path, change
 inventory, apply effects or change Private War's effect timing.
 
-The heal-stim bot behaviour uses the same server `PW.Equipment.Use` path. Speed and armor stim
+The heal-stim bot behaviour `use_stim` ships with the addon and ranks through `PW.Stims._StimWanted` on the
+generic `PW.BotTactics` facts. It uses the same server `PW.Equipment.Use` path. Speed and armor stim
 usage by bots is not part of this feature.
+
+The tests stay in the gamemode's test tree (`lua/tests/privatewar/stims*.lua`, `hud_stims.lua`,
+`integration_stims.lua`). Cases that need the addon skip with one log line per suite when it is not mounted.

@@ -119,7 +119,6 @@
 
 ---The tactics helpers of the survival and combat behaviours (T-5.10).
 ---@class PW.BotTacticsLib
----@field _StimWanted fun(facts: PW.BotCombatFacts, visible: boolean): boolean
 ---Gameplay values (units, seconds, shares).
 ---@field Config table<string, number>
 ---Default personality numbers.

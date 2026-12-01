@@ -35,6 +35,9 @@ human-acceptance evidence; planned status is retained.
 - [Automatic Search and Destroy support for `de_` maps](in-progress/snd-de-autodetect.md): runtime merged into
   `main`; game verification and human acceptance pending.
 - [Scheduled events (T-11.16)](in-progress/scheduled-events.md): Lua infrastructure/content candidate; game gates pending.
+- [Stims into the `privatewar-stims` addon](in-progress/stims-into-addon.md): user-approved move of the stim
+  equipment out of the core gamemode (2026-11-30); branch gates run (one unrelated Deck setting failure), PR,
+  merge and the Workshop page update pending.
 
 ## Blocked
 

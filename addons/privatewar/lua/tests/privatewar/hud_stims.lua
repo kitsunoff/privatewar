@@ -1,3 +1,16 @@
+-- The stims ship in the optional privatewar-stims addon; these cases skip when that addon is not mounted.
+local absentLogged = false
+
+---@return boolean
+local function absent()
+    if file.Exists("privatewar/modules/stims/shared.lua", "LUA") then return false end
+    if not absentLogged then
+        absentLogged = true
+        print("[PW] live stim HUD cases SKIPPED: the optional privatewar-stims addon is not mounted")
+    end
+    return true
+end
+
 ---@return table<string, any>
 local function fixture()
     local source = assert(CompileFile("privatewar/hud/stims.lua"), "stim HUD element is not implemented")
@@ -51,6 +64,7 @@ return {
     cases = {
         {
             name = "Stims HUD lines are cached until the effect state changes",
+            skip = absent,
             func = function()
                 local f = fixture()
                 expect(f.class.Order).to.equal(31)
@@ -76,6 +90,7 @@ return {
         },
         {
             name = "Stims HUD stays left of the streak column and above the equipment rows",
+            skip = absent,
             func = function()
                 local f = fixture()
                 f.marks.pw_stim_speed_until = 14.21
@@ -91,6 +106,7 @@ return {
         },
         {
             name = "Stims HUD draws nothing without active effects",
+            skip = absent,
             func = function()
                 local f = fixture()
                 f.step()

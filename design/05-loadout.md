@@ -160,6 +160,11 @@ Inherited from `04-weapons.md`:
     - Temporary speed composes through player overrides without recomputing `PW.Stat`. Equipment lifecycle cleanup ends pending injections and active effects; health or armor already granted is kept.
     - Core stims have stock sound and view punch. The optional Arctic integration uses installed first-person animation only; it never applies Arctic gameplay effects or determines server timing.
 
+    **Revision 2026-11-30 (user-approved): the stims ship in the optional `privatewar-stims` addon.**
+
+    - The three stims, the `stims` module and its settings, the stim HUD element and the `use_stim` bot behaviour move from the core gamemode addon into the optional addon `privatewar-stims`, next to the optional Arctic animation module. In the revision above, "built-in" and "core stims" now mean the items that addon provides.
+    - Without that addon the core gamemode has no stims; Flash stays the tactical default as before. With it, behaviour, numbers, item ids, settings ids (`stims.*`), ConVars, network message, NW2 keys and HUD placement are unchanged.
+
 ### Classes
 
 12. **Player classes: stored on the client, repaired on the server.**

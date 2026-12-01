@@ -1,5 +1,18 @@
 local resources = include("privatewar_fixtures/resource_lifecycle.lua") --[[@as PW.TestFixtureResources]]
 
+-- The stims ship in the optional privatewar-stims addon; these cases skip when that addon is not mounted.
+local absentLogged = false
+
+---@return boolean
+local function absent()
+    if file.Exists("privatewar/modules/stims/shared.lua", "LUA") then return false end
+    if not absentLogged then
+        absentLogged = true
+        print("[PW] bot heal stim cases SKIPPED: the optional privatewar-stims addon is not mounted")
+    end
+    return true
+end
+
 ---@param health number
 ---@param item string?
 ---@param count integer
@@ -17,7 +30,7 @@ end
 ---@param visible boolean
 ---@return boolean
 local function wanted(f, visible)
-    local choose = assert(rawget(assert(PW.BotTactics), "_StimWanted"), "bot stim rank seam is not implemented")
+    local choose = assert(rawget(assert(rawget(PW, "Stims")), "_StimWanted"), "bot stim rank seam is not implemented")
     return choose(f, visible)
 end
 
@@ -34,6 +47,7 @@ return {
     cases = {
         {
             name = "StimWanted: hurt bot with a heal stim and no visible enemy wants it",
+            skip = absent,
             func = function()
                 expect(wanted(facts(50, "stim_heal", 1), false)).to.beTrue()
                 expect(wanted(facts(25, "stim_heal", 2), false)).to.beTrue()
@@ -41,6 +55,7 @@ return {
         },
         {
             name = "StimWanted: healthy, enemy visible, empty or speed stim does not",
+            skip = absent,
             func = function()
                 expect(wanted(facts(51, "stim_heal", 1), false)).to.beFalse()
                 expect(wanted(facts(50, "stim_heal", 1), true)).to.beFalse()
@@ -52,6 +67,7 @@ return {
         },
         {
             name = "Bot heal stim smoke: a hurt shared bot uses the stim and its health rises",
+            skip = absent,
             async = true,
             timeout = 12,
             func = function(state)

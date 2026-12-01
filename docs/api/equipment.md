@@ -49,8 +49,9 @@ and use `self:Hook` and `self:Timer`, which end with the life. Other fields are 
 | `stim_speed` ("Speed Stim") | `tactical` | 2 | None | Multiply walk and run speed by 1.2 for 6 s by default; no stacking on the same item |
 | `stim_armor` ("Armor Stim") | `tactical` | 1 | None | Add 50 armor over 1 s, up to 150 by default |
 
-The grenades use stock HL2 models, animations and effects. The [stims](stims.md) use stock sound and an
-optional integration for animation; nothing is vendored.
+The grenades use stock HL2 models, animations and effects. The three stims are not part of the core gamemode:
+they ship in the optional `privatewar-stims` addon (see [stims](stims.md)) and are listed here because they are
+ordinary equipment items. They use stock sound and an optional integration for animation; nothing is vendored.
 
 ## Grenade SWEPs
 
