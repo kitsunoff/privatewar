@@ -315,20 +315,39 @@ return {
         {
             name = "Setting: bots.tickbudget is a server float, default 2",
             func = function()
-                expect(PW.Setting("bots.tickbudget")).to.equal(2)
-                local group = must(PW.Settings.GetGroups("server")[1])
                 ---@type PW.SettingDef?
                 local found
-                for _, g in ipairs(PW.Settings.GetGroups("server")) do
-                    if g.owner == "bots" then group = g end
-                end
-                for _, field in ipairs(group.fields) do
-                    if field.def.key == "tickbudget" then found = field.def end
+                for _, group in ipairs(PW.Settings.GetGroups("server")) do
+                    if group.owner == "bots" then
+                        for _, field in ipairs(group.fields) do
+                            if field.def.key == "tickbudget" then found = field.def end
+                        end
+                    end
                 end
                 expect(found).to.exist()
+                expect(must(found).scope).to.equal("server")
                 expect(must(found).type).to.equal("float")
+                expect(must(found).default).to.equal(2)
                 expect(must(found).min).to.equal(0.5)
                 expect(must(found).max).to.equal(10)
+
+                -- Use the real schema with an isolated ConVar backend; never write the archived preference.
+                local previous = PW._Settings
+                local value = previous.convars.read(PW.Settings._ConVarName(must(found)))
+                PW._Settings = PW.Settings._NewStore({
+                    registries = previous.registries,
+                    convars = {
+                        read = function() return value end,
+                        write = function(_, text) value = text return true end,
+                        create = function() end
+                    }
+                })
+                local ok, err = pcall(function()
+                    expect(PW.Settings.Set("bots.tickbudget", 2)).to.beTrue()
+                    expect(PW.Setting("bots.tickbudget")).to.equal(2)
+                end)
+                PW._Settings = previous
+                if not ok then error(err, 0) end
             end
         },
         {

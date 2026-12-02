@@ -30,6 +30,8 @@ human-acceptance evidence; planned status is retained.
 
 ## In progress
 
+- [Bot crowding around objectives](in-progress/objective-bot-crowding.md): Hardpoint-only candidate tested; broader
+  reproduction, causal attribution, performance and human acceptance remain open.
 - [Weekly challenges](in-progress/weekly-challenges.md): core feature and PLAY preview locally integrated;
   guarded dev commands, API documentation, and manual acceptance remain open.
 - [Automatic Search and Destroy support for `de_` maps](in-progress/snd-de-autodetect.md): runtime merged into
