@@ -1,0 +1,39 @@
+# Deck Lua evaluation and fresh-run workflows
+
+Status: `in-progress`
+
+Recorded: 2026-12-04
+
+Owner: Deck tooling. Worktree branch `feat/deck-lua-eval`, initial base `1ff05f8`.
+
+## Scope and checklist
+
+- [x] Provide a Make entry point for the existing Deck launch/restart controls and document readiness separately.
+- [x] Evaluate a local Lua file in an already-running server or listen-host client through the existing dev-only bridge;
+  return only synchronous `print` and this evaluation's diagnostics, with bounded request/output, timeout and cleanup.
+- [x] Implement `run-game-with-lua`: refuse a running game, launch and wait under one lock, run once in the selected
+  realm, then stop only the owned session on a finite timer, literal console marker or failure. Preserve scoped stdout
+  in the terminal and a new caller-selected or unique local file; keep the separate console and run report available.
+- [x] Expose readiness, map selection, read-only status/doctor, a Lua assert alias and local artifact readers through Make.
+- [x] Verify evaluator, controls, fresh sessions and artifact handling with deterministic local fixtures through Nix.
+- [ ] With fresh approval and confirmation that the Deck is free, verify real server/client evaluation, launcher,
+  readiness/map behaviour, marker/timer completion and session ownership, then run the required game gate.
+
+No new network listener, remote entry point, persistent configuration or gameplay contract. The companion console is
+not per-invocation stdout; output after the evaluated chunk returns is not captured by `lua-eval`.
+
+## Verification and remaining gate
+
+The evaluator selftest was written first and observed RED (the target script did not yet exist). Under Nix it
+subsequently passed, including both realms, exact local source bytes, bounded output, Lua errors, expired requests
+and nested lock cancellation. The targeted runner lint, workspace types, agent-guide and Markdown checks also passed.
+`nix develop --command make check` passed, including the evaluator, controls, fresh-session lifecycle, and artifact
+reader selftests. The local gate initially exposed that its wrapped test command relied on a system `bash` despite
+running with a bare `PATH`. The wrapper now includes Bash in its Nix runtime inputs instead of assuming a host
+installation.
+
+The fixtures use fake SSH plus LuaJIT stand-ins for engine APIs; they do not verify shared native/Proton DATA
+visibility, real client `ConCommand` dispatch or fresh-run process management. No live device access was used;
+`make test`, the real-device smoke and the merge gate remain pending a confirmed-free device.
+
+Operational reference: [Make targets for Deck development](../../TASKS.md#make-targets-for-deck-development).

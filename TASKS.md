@@ -81,6 +81,7 @@ Code is written on the Mac; Garry's Mod runs on a Steam Deck in the local networ
 scripts/deck/
   deploy.sh   rsync the addons under addons/ to the Deck over SSH (changed files only)
   cmd.sh      send a console command to the running game ("pw_reload", "map gm_construct", "screenshot", run tests)
+  lua-eval.sh evaluate a local Lua file via the existing bridge and return its synchronous print output
   run.sh      start GMod on the Deck with dev args (-condebug, +maxplayers 12, +gamemode privatewar, +map ...)
   logs.sh     tail garrysmod/console.log over SSH, filtered: Lua errors, [PW] lines, GLuaTest results
   dev.sh      deploy → pw_reload → logs (one command for agents)
@@ -129,6 +130,69 @@ scripts/deck/
    | `dev.sh` | `deploy.sh` → `cmd.sh pw_reload` → `logs.sh` |
 
 9. **Test start gate:** GLuaTest stays installed in `addons/` and runs on every map load. On a listen server the dev addon (`pw_testgate.lua`) delays the run until the listen host's client has finished loading: the host's first usercmd that is not forced (`StartCommand`), plus 2 s; fallback: 60 s without a host. Bots created by tests therefore never take player slot 1, and the host keeps `superadmin` for dev bridge commands such as `pw_reload`. Starting earlier (at `PlayerInitialSpawn`) was too early: test groups swapped the module stores while the host's client was still loading, its first `pw_lobby_request` was lost and the lobby screen stayed empty. The gate prints `[PW] testgate: host <name> loaded` on every map load and skips one run when `data/privatewar_dev/skip_tests.txt` exists (a one-shot flag written by `snap.sh` before its map reload; `test.sh` removes a stale one).
+
+### Make targets for Deck development
+
+Run the live targets through `nix develop --command` only with explicit permission and a confirmed-free Deck.
+These are development commands over the existing SSH controls and the dev-only bridge. They do not install or
+expose another listener. Deploy the dev addon separately if it is not already mounted, and leave `pw_dev` enabled.
+
+```sh
+nix develop --command make deck-run
+nix develop --command make deck-ready
+nix develop --command make lua-eval LUA='./scratch/check player.lua' REALM=server
+nix develop --command make lua-eval LUA='./scratch/check camera.lua' REALM=client
+nix develop --command make deck-assert LUA='./scratch/assert lobby.lua' REALM=server
+```
+
+| Target | Behaviour |
+| --- | --- |
+| `deck-run` / `deck-restart` | Request a launch (or explicit restart) using the existing launch script. Launch is not readiness. Existing `PW_MAP`, `PW_GAMEMODE`, `PW_MAXPLAYERS` and `PW_EXTRA_ARGS` still apply. |
+| `deck-ready [MAP=...] [MODE=...]` | Wait for the dev bridge and a loaded listen-host client on the expected map/engine gamemode if given. `PW_DECK_READY_TIMEOUT` defaults to 240 s. |
+| `deck-map MAP=... [MODE=...]` | Change to a map and wait for readiness. `MODE` is the engine gamemode (for example `privatewar` or `sandbox`), not a Private War match mode. Omit it to keep the current gamemode. If both already match, check readiness without reloading. |
+| `deck-status` / `deck-doctor` | Inspect the configured Deck and diagnose the development setup; neither launches nor restarts GMod. |
+| `deck-logs` | Read the current filtered Deck console once. This is a live read, not scoped Lua output. |
+| `deck-logs RUN=... [LOG_KIND=console]` / `deck-run-report RUN=...` | Read saved scoped stdout (default), the fresh-run console, or the run report using the local stdout path as `RUN`; no Deck connection needed. |
+| `lua-eval LUA=... REALM=server` / `deck-assert LUA=...` | Run Lua on the live server (default realm); `deck-assert` is an alias, so an ordinary Lua `assert` failure fails the target. |
+| `lua-eval LUA=... REALM=client` | Run Lua on the listen host's client, never on another player. The host must have entered the map. |
+| `deck-lua-selftest` | Run deterministic tooling checks with local fakes only. Also included in `make check`. |
+
+`lua-eval` reads a local file unchanged (up to 65,536 bytes), stages it under a unique temporary name, and queues
+only a short loader command through the existing bridge. No source is sent as a console argument. It returns
+synchronous Lua `print` output only, preserving line breaks and separating arguments with tabs. It does not scrape
+`console.log`, capture `Msg`/`MsgN` or engine logs, print Lua return values, or capture output from callbacks after the
+chunk returns. The Deck console can contain bridge command echoes and any logs the Lua or game emits on its own;
+console artifacts are not a secret store. Output beyond 65,536 bytes is truncated and reported as failure. Syntax
+errors and runtime tracebacks go to stderr; earlier captured prints still go to stdout. `PW_LUA_EVAL_TIMEOUT`
+(default 15 s) bounds the bridge transaction after acquiring the lock. A timeout does not cancel already running
+Lua; don't retry non-idempotent scripts blindly. When called directly, `lua-eval.sh` returns 1 for Lua/result errors,
+2 for invalid input, 75 for lock timeout, and 124 for transaction timeout; Make itself returns a generic failure.
+
+### Fresh session with Lua
+
+```sh
+nix develop --command make run-game-with-lua LUA='./scratch/check match.lua' REALM=server \
+  OUT='./match stdout.txt'
+nix develop --command env PW_GAME_LUA_SECONDS=30 make run-game-with-lua \
+  LUA='./scratch/check camera.lua' REALM=client OUT='./camera stdout.txt' MARKER='CHECK_CAMERA_DONE_1'
+nix develop --command make deck-run-report RUN='./camera stdout.txt'
+nix develop --command make deck-logs RUN='./camera stdout.txt' LOG_KIND=console
+```
+
+`run-game-with-lua` requires GMod to be stopped. Under one Deck lock it launches a fresh game, waits for readiness,
+runs the file once, then closes only the process it can positively identify as its own. Startup/readiness is bounded
+by `PW_GAME_LUA_READY_TIMEOUT` (default 120 s after the launch request). Without `MARKER`, `PW_GAME_LUA_SECONDS`
+(default 5 s) is a successful post-eval timer. With `MARKER`, it is the deadline for a matching literal line fragment
+in the fresh console: a missing marker fails, rather than being mistaken for normal timed completion. For async
+probes, have the callback print a unique marker to the game console; for a synchronous console marker, use `MsgN`
+rather than the captured `print`. Other addon output can be present in the fresh console. This does not extend Lua
+stdout capture beyond the synchronous call.
+
+`OUT` or `PW_GAME_LUA_OUTPUT` selects a new local stdout file; if omitted the script generates a unique path and
+prints it to stderr. The synchronous output goes to both terminal and that file. A separate `.console` artifact
+holds fresh-run console output (up to 1 MiB; overflow is an error) and `.meta` records the run outcome, including
+failures where artifacts could be collected. Keep the artifacts local. Never use these tools to interrupt another
+session.
 
 ## Testing
 

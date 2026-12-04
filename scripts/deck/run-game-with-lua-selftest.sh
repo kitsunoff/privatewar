@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# Local lifecycle/streaming fixture: the real lock, but a simulated remote Linux process table and no SSH.
+set -o errexit -o nounset -o pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+scratch="$(mktemp --directory)"
+export MOCK_DIR="$scratch" GAME_PROCESS_PATTERN='^fake hl2_linux '
+export PW_DECK_LOCK=1 PW_DECK_LOCK_PATH="$scratch/lock" PW_DECK_LOCK_TIMEOUT=0
+unset PW_DECK_LOCK_TOKEN PW_MAP PW_GAMEMODE PW_LUA_EVAL_TIMEOUT
+export TMPDIR="$scratch"
+trap 'rm --recursive --force -- "$scratch"' EXIT
+
+cp -- "$here/lock.sh" "$scratch/"
+cat >"$scratch/common.sh" <<'SH'
+set -o errexit -o nounset -o pipefail
+source "$MOCK_DIR/lock.sh"
+deck_run() (
+    [[ -L "$PW_DECK_LOCK_PATH" && "$(readlink "$PW_DECK_LOCK_PATH")" == *"|$PW_DECK_LOCK_TOKEN|"* ]]
+    [[ "${MOCK_CASE:-}" != ssh-failure ]] || return 255
+    pgrep() {
+        [[ "$1" == --full && "${*: -1}" == "$GAME_PROCESS_PATTERN" ]] || return 2
+        [[ -r "$MOCK_DIR/proc/4242/stat" ]] || return 1
+        printf '4242\n'
+    }
+    kill() {
+        [[ "$*" == '-s TERM -- 4242' ]] || return 2
+        if [[ "$MOCK_CASE" == stop-failure ]]; then return 2; fi
+        tr '\000' '\012' <"$MOCK_DIR/proc/4242/cmdline" | tail --lines=1 >>"$MOCK_DIR/stopped"
+        rm --force -- "$MOCK_DIR/proc/4242/stat" "$MOCK_DIR/proc/4242/cmdline"
+    }
+    export -f pgrep kill
+    snippet="$*"
+    bash -s <<<"${snippet//\/proc\//"$MOCK_DIR/proc/"}"
+)
+SH
+cat >"$scratch/detect.sh" <<'SH'
+source "$MOCK_DIR/common.sh"
+deck_run "printf '%s\\n' 'native ${MOCK_DIR}/game dir'"
+SH
+cat >"$scratch/run.sh" <<'SH'
+source "$MOCK_DIR/common.sh"
+deck_lock
+[[ "$#" == 0 ]]
+[[ "${PW_EXTRA_ARGS:-}" == '-existing '"-pw_game_lua_"* ]]
+printf '%s\n' launch >>"$MOCK_DIR/calls"
+log="$MOCK_DIR/game dir/console.log"
+[[ ! -f "$log" ]] || mv -- "$log" "$log.prev"
+if [[ "$MOCK_CASE" == late-launch ]]; then
+    touch -- "$MOCK_DIR/launch-in-progress"
+    sleep 1
+fi
+bash "$MOCK_DIR/game.sh" "${PW_EXTRA_ARGS##* }" 1000
+if [[ "$MOCK_CASE" == late-launch ]]; then exit 17; fi
+printf '%s\n' '[PW] testgate: host Mock loaded' >"$log"
+SH
+cat >"$scratch/game.sh" <<'SH'
+set -o errexit -o nounset
+printf 'fake hl2_linux\000%s\000' "$1" >"$MOCK_DIR/proc/4242/cmdline"
+# Linux /proc stat: state, 18 intervening fields, field 22 (process start time), etc.
+printf '4242 (fake game) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 %s 0\n' "$2" >"$MOCK_DIR/proc/4242/stat"
+SH
+cat >"$scratch/ready.sh" <<'SH'
+source "$MOCK_DIR/common.sh"
+deck_lock
+[[ "$1 $2 $3 $4 $5" == '--map gm_construct --mode privatewar --timeout' && "$6" -gt 0 ]]
+printf '%s\n' ready >>"$MOCK_DIR/calls"
+if [[ "$MOCK_CASE" == probe-failure ]]; then printf 'bridge unready\n' >&2; exit 124; fi
+SH
+cat >"$scratch/lua-eval.sh" <<'SH'
+source "$MOCK_DIR/common.sh"
+deck_lock
+[[ "$1" == "$MOCK_DIR/input.lua" ]]
+printf '%s\n' "eval:$2" >>"$MOCK_DIR/calls"
+log="$MOCK_DIR/game dir/console.log"
+printf '[PW] devbridge: lua print("%s")\n' "${PW_GAME_LUA_MARKER:-done}" >>"$log"
+printf '> pw_dev_lua_cl print("%s")\n' "${PW_GAME_LUA_MARKER:-done}" >>"$log"
+printf 'H]X\n' >>"$log"
+if [[ "$MOCK_CASE" == overflow ]]; then
+    head --bytes=1048577 /dev/zero | tr '\000' x >>"$log"
+    printf '\nlate marker\n' >>"$log"
+fi
+printf 'exact\000stdout\n'
+if [[ "$MOCK_CASE" == signal-eval ]]; then
+    trap 'exit 143' TERM
+    touch -- "$MOCK_DIR/eval-in-progress"
+    while :; do sleep 0.1; done
+fi
+if [[ "$MOCK_CASE" == eval-failure ]]; then printf 'runtime error\n' >&2; exit 1; fi
+if [[ "$MOCK_CASE" == replacement ]]; then bash "$MOCK_DIR/game.sh" unrelated 1001; fi
+if [[ "$MOCK_CASE" == async || "$MOCK_CASE" == timer ]]; then
+    ( sleep 0.3; printf 'async row: -[X]*\\n\n' >>"$log" ) >/dev/null 2>&1 &
+fi
+SH
+mkdir --parents -- "$scratch/game dir" "$scratch/proc/4242"
+: >"$scratch/input.lua"
+export PW_EXTRA_ARGS='-existing' PW_GAME_LUA_READY_TIMEOUT=4 PW_GAME_LUA_SECONDS=0
+export PW_GAME_LUA_OUTPUT="$scratch/saved output"
+wrapper="$scratch/run-game-with-lua.sh"
+cp -- "$here/run-game-with-lua.sh" "$wrapper"
+
+fail() { printf '[run-game-with-lua selftest] %s\n' "$*" >&2; exit 1; }
+assert_clean() { [[ ! -L "$PW_DECK_LOCK_PATH" ]] || fail 'lock was not released'; }
+assert_stopped() {
+    assert_clean
+    [[ "$(<"$scratch/stopped")" == -pw_game_lua_* ]] || fail 'tagged game was not stopped'
+    [[ "$(wc --lines <"$scratch/stopped")" == 1 ]] || fail 'expected exactly one stop signal'
+}
+reset_case() {
+    export MOCK_CASE="$1"
+    rm --force -- "$PW_GAME_LUA_OUTPUT" "$PW_GAME_LUA_OUTPUT.meta" "$PW_GAME_LUA_OUTPUT.console" \
+        "$scratch/stopped" "$scratch/launch-in-progress" "$scratch/eval-in-progress" \
+        "$scratch/proc/4242/stat" "$scratch/proc/4242/cmdline"
+    : >"$scratch/calls"
+    unset PW_GAME_LUA_MARKER
+}
+run() {
+    local rc=0
+    bash "$wrapper" "$scratch/input.lua" "$1" >"$scratch/out" 2>"$scratch/err" || rc=$?
+    [[ "$rc" == "$2" ]] || fail "$MOCK_CASE: expected $2, got $rc: $(<"$scratch/err")"
+}
+transcript() { printf '%s\n' "$PW_GAME_LUA_OUTPUT.console"; }
+assert_outcome() {
+    grep --quiet --line-regexp $'schema\t1' "$PW_GAME_LUA_OUTPUT.meta" || fail 'missing metadata schema'
+    grep --quiet --line-regexp "outcome"$'\t'"$1" "$PW_GAME_LUA_OUTPUT.meta" || fail "missing outcome: $1"
+    grep --quiet --line-regexp "exit_status"$'\t'"$2" "$PW_GAME_LUA_OUTPUT.meta" || fail "missing exit status: $2"
+}
+assert_stdout() {
+    printf 'exact\000stdout\n' >"$scratch/want"
+    cmp "$scratch/want" "$scratch/out" && cmp "$scratch/want" "$PW_GAME_LUA_OUTPUT" || fail 'wrong eval stdout'
+}
+await_file() {
+    local tries
+    for ((tries=0; tries<50; ++tries)); do
+        [[ ! -f "$1" ]] || return 0
+        sleep 0.1
+    done
+    fail "did not observe $1"
+}
+
+reset_case async
+export PW_GAME_LUA_SECONDS=3 PW_GAME_LUA_MARKER='-[X]*\n'
+run client 0
+assert_stdout
+assert_stopped
+console="$(transcript)"
+[[ -r "$console" && "$(<"$console")" == *'async row: -[X]*\n'* ]] || fail 'missing asynchronous console row'
+! grep --quiet --fixed-strings 'devbridge:' "$console" || fail 'bridge echo escaped into transcript'
+[[ "$(<"$scratch/calls")" == $'launch\nready\neval:client' ]] || fail 'wrong call sequence'
+assert_outcome completed 0
+
+reset_case marker-absent
+export PW_GAME_LUA_SECONDS=1 PW_GAME_LUA_MARKER='-[X]*\n'
+printf '%s\n' "$PW_GAME_LUA_MARKER" >"$scratch/game dir/console.log"
+run server 124
+assert_stdout
+assert_stopped
+[[ "$(<"$(transcript)")" == 'H]X' ]] || fail 'stale log or bridge echo matched marker'
+assert_outcome marker-timeout 124
+
+reset_case overflow
+export PW_GAME_LUA_SECONDS=0 PW_GAME_LUA_MARKER='late marker'
+run server 1
+assert_stdout
+assert_stopped
+assert_outcome console-error 1
+grep --quiet 'transcript truncated' "$scratch/err" || fail 'missing console truncation diagnostic'
+[[ "$(<"$(transcript)")" == 'H]X' ]] || fail 'overflow did not preserve complete lines within cap'
+
+reset_case timer
+export PW_GAME_LUA_SECONDS=1
+run server 0
+assert_stdout
+assert_stopped
+[[ "$(<"$(transcript)")" == *'async row:'* ]] || fail 'timer did not preserve asynchronous output'
+
+reset_case eval-failure
+run server 1
+assert_stdout
+assert_stopped
+assert_outcome eval-error 1
+grep --quiet 'runtime error' "$scratch/err" || fail 'lost runtime stderr'
+
+reset_case already-running
+bash "$scratch/game.sh" unrelated 2000
+run server 1
+[[ ! -s "$scratch/calls" && ! -e "$scratch/stopped" && -r "$scratch/proc/4242/stat" ]] || fail 'mutated running game'
+assert_outcome already-running 1
+assert_clean
+
+reset_case replacement
+PW_GAME_LUA_SECONDS=0 run server 0
+[[ ! -e "$scratch/stopped" && -r "$scratch/proc/4242/stat" ]] || fail 'sent TERM to replacement at reused PID'
+assert_clean
+
+reset_case stop-failure
+PW_GAME_LUA_SECONDS=0 run server 2
+[[ ! -e "$scratch/stopped" && -r "$scratch/proc/4242/stat" ]] || fail 'unexpected stop state after TERM failure'
+assert_outcome cleanup-error 2
+assert_clean
+
+reset_case ssh-failure
+run server 255
+[[ ! -s "$scratch/calls" ]] || fail 'attempted launch after failed preflight'
+assert_clean
+
+reset_case unsafe-output
+printf '%s\n' existing >"$PW_GAME_LUA_OUTPUT"
+run server 2
+[[ "$(<"$PW_GAME_LUA_OUTPUT")" == existing && ! -s "$scratch/calls" ]] || fail 'overwrote output or launched after invalid output'
+assert_clean
+reset_case occupied-companion
+printf 'existing metadata\n' >"$PW_GAME_LUA_OUTPUT.meta"
+run server 2
+[[ "$(<"$PW_GAME_LUA_OUTPUT.meta")" == 'existing metadata' && ! -e "$PW_GAME_LUA_OUTPUT" ]] || fail 'clobbered companion or created partial bundle'
+
+reset_case lock-contention
+ln --symbolic -- "$$|other|$(date +%s)|test|mock" "$PW_DECK_LOCK_PATH"
+run server 75
+[[ -L "$PW_DECK_LOCK_PATH" && ! -s "$scratch/calls" ]] || fail 'touched a held lock or accessed the game after lock timeout'
+assert_outcome preflight-error 75
+rm -- "$PW_DECK_LOCK_PATH"
+
+reset_case symlink-output
+ln --symbolic -- "$scratch/nonexistent" "$PW_GAME_LUA_OUTPUT"
+run server 2
+[[ -L "$PW_GAME_LUA_OUTPUT" && ! -e "$scratch/nonexistent" && ! -s "$scratch/calls" ]] || fail 'followed dangling output symlink'
+
+reset_case probe-failure
+PW_GAME_LUA_READY_TIMEOUT=2 run client 124
+assert_stopped
+! grep --quiet '^eval:' "$scratch/calls" || fail 'submitted user Lua before readiness'
+assert_outcome ready-timeout 124
+
+reset_case late-launch
+bash "$wrapper" "$scratch/input.lua" >"$scratch/out" 2>"$scratch/err" &
+wrapper_pid=$!
+await_file "$scratch/launch-in-progress"
+kill -- "$wrapper_pid"
+rc=0; wait "$wrapper_pid" || rc=$?
+[[ "$rc" == 143 ]] || fail "launch cancellation returned $rc"
+assert_stopped
+assert_outcome interrupted 143
+
+reset_case signal-eval
+bash "$wrapper" "$scratch/input.lua" >"$scratch/out" 2>"$scratch/err" &
+wrapper_pid=$!
+await_file "$scratch/eval-in-progress"
+cmp "$scratch/want" "$PW_GAME_LUA_OUTPUT" || fail 'stdout was not streamed to file during evaluation'
+kill -- "$wrapper_pid"
+rc=0; wait "$wrapper_pid" || rc=$?
+[[ "$rc" == 143 ]] || fail "evaluation cancellation returned $rc"
+assert_stdout
+assert_stopped
+assert_outcome interrupted 143
+
+reset_case default-output
+PW_GAME_LUA_OUTPUT= PW_GAME_LUA_SECONDS=0 run server 0
+PW_GAME_LUA_OUTPUT="$(awk -F ': ' '/^\[game-lua\] eval stdout: / { print $2 }' "$scratch/err")"
+[[ "$PW_GAME_LUA_OUTPUT" == "$scratch"/pw-game-lua.* ]] || fail 'missing default output path'
+assert_stdout
+assert_outcome completed 0
+for path in "$PW_GAME_LUA_OUTPUT" "$PW_GAME_LUA_OUTPUT.meta" "$PW_GAME_LUA_OUTPUT.console"; do
+    [[ "$(stat --format=%a -- "$path")" == 600 ]] || fail 'artifacts must be private'
+done
+printf '%s\n' '[run-game-with-lua selftest] passed'
