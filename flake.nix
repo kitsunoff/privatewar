@@ -85,7 +85,7 @@
         pkgs.writeShellApplication {
           name = "pw-gate-${name}";
           # Keep macOS SSH (including its supported user-config options); Linux needs a supplied client.
-          runtimeInputs = toolsFor pkgs self' ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.openssh ];
+          runtimeInputs = [ pkgs.bash ] ++ toolsFor pkgs self' ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.openssh ];
           text = ''
             export PW_GLUA_API=${glua-api-snippets}
             export PW_GLUATEST=${gluatest}

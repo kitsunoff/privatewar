@@ -36,6 +36,21 @@ Validate guidance with `nix develop --command bash scripts/check/agent-guides.sh
 7. Steam Deck: obtain explicit permission and confirmation that it is free before any access; use only the locked `scripts/deck/*.sh`. Never run `cp1.sh` unless asked. Without permission, report game tests skipped and the merge gate incomplete.
 8. Licence: GPL-3.0-or-later (`LICENSE`). Vendor third-party code only under a GPL-compatible licence and add its notice to `THIRD_PARTY_NOTICES.md` in the same change (`CLAUDE.md`, "Third-party code").
 
+## Deck development shortcuts
+
+Use the [Deck Make targets](TASKS.md#make-targets-for-deck-development) instead of building ad hoc bridge and
+log-polling scripts. Run them through `nix develop --command`. The permission and exclusive-access rule above still
+applies to every live Deck action.
+
+- Use `make deck-ready MAP=gm_construct MODE=privatewar` before sending Lua to a freshly loaded game; it checks both
+  the server and the listen host's client. Use `make deck-map` to change and verify the map in one operation.
+- Use `make lua-eval LUA=path/to/probe.lua REALM=server` (or `REALM=client`) for a running game. Use `make deck-assert`
+  with a Lua assertion to make a failed probe fail the command.
+- Use `make run-game-with-lua LUA=path/to/probe.lua OUT=path/to/stdout.log` for a fresh session. An optional `MARKER`
+  ends the run when seen in the fresh console; otherwise the run ends after a bounded timer. Synchronous Lua stdout
+  is also written to `OUT`; asynchronous console messages go to its separate console artifact.
+- Use `make deck-lua-selftest` and `make deck-run-report RUN=path/to/stdout.log` locally without Deck access.
+
 ## Change tracking
 
 Start with [changes/INDEX.md](changes/INDEX.md). Each migrated change has one thematic record in exactly one of
