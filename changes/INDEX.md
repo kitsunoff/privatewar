@@ -28,6 +28,23 @@ human-acceptance evidence; planned status is retained.
 - [In-game hint when no weapon base is installed](planned/no-weapon-base-hint.md): open questions on placement and
   the button action
 
+Planned on 2026-12-10 from the maintainer's 2026-12-09 session (decisions recorded; design changes await approval):
+
+- [Battle passes delivered by content packs](planned/battle-passes.md): PASSES tab, `passes/` kind, bought with CR,
+  never expire, 4 weekly pass challenges via a challenge-track refactor
+- [Perk cards on spawn](planned/spawn-perk-cards.md): perk column above the weapon block for 3 s
+- [Weapon base and class name on weapon cards](planned/weapon-card-class-label.md): `ARC9 · <class>` footnote
+- [Postmatch progression sequence](planned/postmatch-progression-sequence.md): level, unlock cards, weapon bars,
+  then the current summary
+- [Match intro freeze](planned/match-intro-freeze.md): 5 s card at match start, 3 s per later round
+- [Party modes addon](planned/party-modes-addon.md): Gun Game, One in the Chamber, Sticks and Stones, Juggernaut,
+  Infection moved in
+- [Research: Lambda Players bot behaviour](planned/lambda-bot-behaviour-research.md): aggression, movement, weapons
+- [Content pack 1 (pilot)](planned/content-pack-1.md): four maps, CS:S operators, pilot pass; CS:S + HL2 vibe
+- [Weapon-base playlists with preset loadouts](planned/weapon-base-playlists.md): TFA/ARC9/MW Base only, TFA CoD4,
+  5 presets per playlist
+- [Realism ruleset](planned/realism-ruleset.md): 35 HP, x0.75 speed, objective modes, reduced HUD
+
 ## In progress
 
 - [Deck Lua evaluation and fresh-run workflows](in-progress/deck-lua-workflows.md): locked local-file evaluation,
