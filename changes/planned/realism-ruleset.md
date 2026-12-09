@@ -1,0 +1,78 @@
+# Realism ruleset (Firearms: Source ARC9 playlist)
+
+Status: `planned`  
+Recorded: 2026-12-10
+
+Tracking, not authorization: section 3 needs approval. Paths without a prefix are relative to
+`addons/privatewar/lua/privatewar/`; references taken at `c0c9502`.
+
+## 1. User request
+
+- [ ] Recorded (translated, 2026-12-09): a GMod realism playlist with the Firearms: Source ARC9 weapon pack (heavy
+  recoil): 35 HP, movement speed cut by 25 %, objective modes only.
+
+## 2. Maintainer decisions (2026-12-09)
+
+1. Players: max and spawn health 35, walk and run speed x0.75.
+2. Modes: objective modes only (Domination, Hardpoint, Search and Destroy) where map data exists.
+3. HUD reduced: everything hidden **except unlock popups and killstreaks**.
+4. Delivered as the "Realism" playlist of `privatewar-arc9`, available only when Firearms: Source ARC9 is installed;
+   5 hand-curated preset classes (see [Weapon-base playlists](weapon-base-playlists.md)).
+5. `docs/playlists.md` states that Hardcore is not shipped because no health/damage schema exists; this record adds
+   the schema through `player_overrides`.
+
+## 3. Design changes requiring approval
+
+- [ ] **D-RL1, `design/02-modes.md`:** new playlist-scoped settings, applied through the existing
+  `PW_PlayerOverrides` question (`docs/api/player-overrides.md`: `maxHealth`, `spawnHealth`, `walkSpeedMult`,
+  `runSpeedMult`):
+
+```diff
++   - Playlist settings `rules.maxhealth`, `rules.walkmult`, `rules.runmult` (defaults: engine health, 1, 1) are
++     answered by a core `player_overrides` provider for every player and bot during the match.
++   - Playlist setting `hud.reduced` (default off): hides every HUD element except those that declare
++     `HUDELEMENT.Reduced = true` (unlock popups and killstreaks).
+```
+
+- [ ] **D-RL2, `design/09-hud.md`:** `HUDELEMENT.Reduced` flag; `hud/popups.lua` (unlocks) and `hud/streaks.lua` set it.
+- [ ] **D-RL3, `docs/playlists.md`:** replace "Hardcore is not shipped" with the new rules settings; Hardcore itself
+  stays unshipped unless requested.
+
+## 4. Shape
+
+- [ ] Provider: a small core module `match_rules` extension or new `rules_overrides` answering `PW_PlayerOverrides`
+  from the active playlist settings; composes with perks (`PW.Stat(ply, "move_speed")`) as documented.
+- [ ] HUD filter: the HUD module skips elements without `Reduced` while `hud.reduced` is on; the scoreboard (held Tab)
+  stays available.
+- [ ] Playlist file `addons/privatewar-arc9/lua/privatewar/playlists/realism.lua`: modes `dom`, `hardpoint`, `snd`;
+  settings `rules.maxhealth = 35`, `rules.walkmult = 0.75`, `rules.runmult = 0.75`, `hud.reduced = true`; `Weapons`
+  pool = Firearms: Source ARC9 classes; 5 curated `Classes`.
+- [ ] Bots: same overrides; check that bot combat tuning still works at 35 HP (time to kill drops sharply).
+
+## 5. Steps (TDD)
+
+- [ ] Override provider tests; implement.
+- [ ] Reduced HUD filter tests; implement.
+- [ ] Playlist and curated classes (after the pack ID and classes are known).
+
+## 6. Mandatory test cases
+
+- [ ] With `rules.maxhealth = 35`, players and bots spawn with 35/35; without the setting, ordinary health.
+- [ ] Walk/run multipliers compose with perk move speed and are released after the match.
+- [ ] `hud.reduced`: only `Reduced` elements draw; unlock popups and streaks still draw.
+- [ ] The playlist samples only objective modes with map data.
+- [ ] Not available without Firearms: Source ARC9 installed (one readable log line).
+
+## 7. Open questions
+
+1. Health regeneration: keep as is (default) or slower/disabled in Realism?
+2. Killcam, radar, hit markers: confirm they are hidden by the reduced HUD (proposed: yes, only unlocks and
+   killstreaks stay).
+
+## 8. Gates
+
+`make check`, `make test`; human playtest (feel at 35 HP with heavy recoil, bot fairness).
+
+## Related
+
+- [Weapon-base playlists](weapon-base-playlists.md).
