@@ -60,3 +60,5 @@ in the record. `done` does not waive gates or imply human acceptance.
 Unmigrated work remains in `TASKS.md`, linked from the index; do not infer its status from old phase rows.
 Keep mandatory test clauses, checkpoint rules and historical evidence in `TASKS.md` until references and tooling
 can be migrated safely. A tracking entry is not authorization to implement, access the Deck or publish.
+To write or update a record or a research note, load
+[privatewar-change-record](.opencode/skills/privatewar-change-record/SKILL.md) (templates and workflow).
