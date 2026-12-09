@@ -3,6 +3,10 @@
 Status: `planned`  
 Recorded: 2026-12-10
 
+Approval (2026-12-10): the maintainer approved every design change proposed in this record and the recommended
+default of every open question. This approves implementation; push, PR, merge to `main` and publication still need
+separate approval.
+
 Tracking, not authorization. Third-party content is referenced as Required Workshop items or a collection, never
 copied into this repository (distribution model decided 2026-11-22; `CLAUDE.md`, "Third-party code").
 

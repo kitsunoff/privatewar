@@ -3,6 +3,10 @@
 Status: `planned`  
 Recorded: 2026-12-10
 
+Approval (2026-12-10): the maintainer approved every design change proposed in this record and the recommended
+default of every open question. This approves implementation; push, PR, merge to `main` and publication still need
+separate approval.
+
 Research only: the output is a note in `notes/` and a list of proposed changes. Changing `design/07-bots.md`
 decisions needs the maintainer's approval.
 

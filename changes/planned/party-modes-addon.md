@@ -3,6 +3,10 @@
 Status: `planned`  
 Recorded: 2026-12-10
 
+Approval (2026-12-10): the maintainer approved every design change proposed in this record and the recommended
+default of every open question. This approves implementation; push, PR, merge to `main` and publication still need
+separate approval.
+
 Tracking, not authorization: each mode needs its own research note and design approval before implementation.
 Paths without a prefix are relative to the new addon's `lua/privatewar/`.
 
