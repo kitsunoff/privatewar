@@ -291,12 +291,34 @@
 ---@field sendProgress fun(owner: Player, items: PW.ChallengeFileItems)
 ---@field sendDelta fun(owner: Player, delta: PW.ChallengeDelta)
 
----@class PW.ChallengeConnection
----@field rewards? table<string, PW.ChallengePendingReward>
----@field upload? PW.ChallengeFileWeeks validated, bounded rows; projected only when their week is active
+---@class PW.ChallengeTrackProvider
+---@field source string entitlement source
+---@field claimPrefix string entitlement prefix before week and instance suffixes
+---@field catalogue fun(): PW.ChallengeCandidate[]
+---@field options? fun(): PW.ChallengeSelectOptions
+---@field eligible? fun(ply: Player): boolean
+---@field load? fun(ply: Player, label: string): PW.ChallengeFileWeek?
+---@field save? fun(ply: Player, label: string, row: PW.ChallengeFileWeek)
+
+---@class PW.ChallengeTrack
+---@field key string
+---@field source string
+---@field claimPrefix string entitlement prefix including the current week
+---@field provider PW.ChallengeTrackProvider
+---@field week PW.ChallengeWeek
+---@field templates table<string, PW.ChallengeTemplate>
+---@field modes table<string, PW.ChallengeCombine>
+---@field plan PW.ChallengeProgressPlan
+
+---@class PW.ChallengeTrackProgress
 ---@field progress PW.ChallengeProgressState
 ---@field dirty table<string, boolean>
 ---@field persist boolean
+
+---@class PW.ChallengeConnection : PW.ChallengeTrackProgress weekly state, with optional owner-module track states
+---@field tracks? table<string, PW.ChallengeTrackProgress>
+---@field rewards? table<string, PW.ChallengePendingReward>
+---@field upload? PW.ChallengeFileWeeks validated, bounded rows; projected only when their week is active
 ---@field lastSend? number
 ---@field batch? PW.ChallengeBatch
 ---@field presentAt? number
@@ -306,16 +328,16 @@
 
 ---@class PW.ChallengePendingReward
 ---@field reward PW.ChallengeReward
+---@field source? string
 ---@field busy? boolean
 
 ---@class PW.ChallengeServer
 ---@field badReportData? table<string, boolean>
 ---@field deps PW.ChallengeServerDeps
 ---@field players table<Player, PW.ChallengeConnection>
----@field week PW.ChallengeWeek
----@field templates table<string, PW.ChallengeTemplate>
----@field modes table<string, PW.ChallengeCombine>
----@field plan PW.ChallengeProgressPlan
+---@field week PW.ChallengeWeek weekly entry, kept for the weekly API
+---@field tracks table<string, PW.ChallengeTrack>
+---@field providers table<string, PW.ChallengeTrackProvider>
 ---@field match? PW.ChallengeMatchContext
 ---@field serial integer
 ---@field roundOpen boolean
@@ -413,6 +435,11 @@
 ---@field ProgressInterval number
 ---@field _NewServer fun(deps: PW.ChallengeServerDeps): PW.ChallengeServer
 ---@field _ScheduleServer fun(server: PW.ChallengeServer)
+---@field _RestoreChallengeTracks fun(server: PW.ChallengeServer)
+---@field _RegisterChallengeTrack fun(server: PW.ChallengeServer, key: string, provider: PW.ChallengeTrackProvider?)
+---@field _ChallengeTrackProgress fun(server: PW.ChallengeServer, ply: Player,
+---    track: PW.ChallengeTrack): PW.ChallengeTrackProgress
+---@field _SaveChallengeTracks fun(server: PW.ChallengeServer, ply: Player)
 ---@field _RefreshWeek fun(server: PW.ChallengeServer, refreshCatalogue?: boolean)
 ---@field _ChallengeConnection fun(server: PW.ChallengeServer, ply: Player): PW.ChallengeConnection
 ---@field _ChallengeHuman fun(server: PW.ChallengeServer, ply: Player): boolean
@@ -426,7 +453,7 @@
 ---@field _ChallengeBoundary fun(server: PW.ChallengeServer, ply: Player, boundary: PW.ChallengeProgressBoundary)
 ---@field _ChallengeEvent PW.ChallengeEventFn
 ---@field _ChallengeCatalogue fun(): PW.ChallengeCandidate[]
----@field _QueueChallengeReward fun(server: PW.ChallengeServer, ply: Player, week: PW.ChallengeWeek, id: string)
+---@field _QueueChallengeReward fun(server: PW.ChallengeServer, ply: Player, track: PW.ChallengeTrack, id: string)
 ---@field _RetryChallengeRewards fun(server: PW.ChallengeServer)
 
 ---@class PW

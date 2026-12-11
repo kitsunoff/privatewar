@@ -24,15 +24,16 @@ end
 ---@param server PW.ChallengeServer
 ---@param ply Player
 ---@param claim string
----@param reward PW.ChallengeReward
+---@param entry PW.ChallengePendingReward
 ---@return boolean
-local function pay(server, ply, claim, reward)
+local function pay(server, ply, claim, entry)
+    local reward = entry.reward
     local unlocks = PW.Unlocks
     if unlocks == nil or not unlocks.IsReady(ply) then return false end
     if unlocks.HasClaim(ply, claim) then return true end
     local items, currency = resolveItems(unlocks, ply, reward)
     ---@type PW.UnlockGrantOptions
-    local opts = { source = "challenge", grant = claim, xp = reward.xp or 0, currency = currency }
+    local opts = { source = entry.source or "challenge", grant = claim, xp = reward.xp or 0, currency = currency }
     local _, reason = unlocks.Grant(ply, items, opts)
     if (reason == "full" or reason == "toomany") and #items > 0 then
         opts.currency = currency + #items * (reward.duplicateCurrency or 0)
@@ -51,7 +52,7 @@ end
 local function attempt(server, ply, queue, claim, entry)
     if entry.busy then return end
     entry.busy = true
-    if pay(server, ply, claim, entry.reward) then queue[claim] = nil end
+    if pay(server, ply, claim, entry) then queue[claim] = nil end
     entry.busy = false
 end
 
@@ -64,15 +65,15 @@ local function getReward(week, id)
     return nil
 end
 
-function lib._QueueChallengeReward(server, ply, week, id)
-    local reward = getReward(week, id)
+function lib._QueueChallengeReward(server, ply, track, id)
+    local reward = getReward(track.week, id)
     if reward == nil then return end
     local connection = lib._ChallengeConnection(server, ply)
     local queue = connection.rewards or {}
     connection.rewards = queue
-    local claim = "challenge:" .. week.label .. ":" .. id
+    local claim = track.claimPrefix .. ":" .. id
     if queue[claim] ~= nil then return end
-    local entry = { reward = reward }
+    local entry = { reward = reward, source = track.source }
     queue[claim] = entry
     attempt(server, ply, queue, claim, entry)
 end

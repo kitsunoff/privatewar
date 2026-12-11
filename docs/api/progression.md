@@ -567,6 +567,17 @@ The client writes `data/privatewar/pacing.json` (`PW.Progression.PacingPath`) wh
   `PacingMaxWeapons` (16) weapons by XP and `PacingMaxUnlocks` (64) unlock keys (`unlockCount` keeps the total).
   A missing or malformed file reads as empty.
 
+### Challenge track notifications
+
+The weekly challenge set is the `weekly` track. The server sends the same weekly state, progress and delta
+messages as before, and keeps the same `challenge:<week>:<instance>` and `challenge:<week>:bonus` grant IDs.
+`PW.Challenges.GetWeek`, `GetActive` and `GetProgress` still refer to the weekly set.
+
+`PW_ChallengeProgress(ply, id, objective, value, target, trackKey)`,
+`PW_ChallengeCompleted(ply, id, label, trackKey)` and `PW_ChallengeBonus(ply, label, trackKey)` append the track key.
+Existing listeners may ignore the added argument. A listener that handles only weekly notifications should check
+for `weekly`. Other tracks do not write `challenges.json` or use its weekly network messages.
+
 ### Simulation
 
 | Function | Contract |

@@ -6,13 +6,13 @@ local module = MODULE
 ---@field progress PW.ChallengeProgress
 ---@field saved integer[]
 
----@param server PW.ChallengeServer
----@param connection PW.ChallengeConnection
+---@param track PW.ChallengeTrack
+---@param connection PW.ChallengeTrackProgress
 ---@param before table<string, PW.ChallengeBefore>
 ---@param id string
-local function remember(server, connection, before, id)
+local function remember(track, connection, before, id)
     if before[id] ~= nil then return end
-    local view = lib._ReadProgress(server.plan, connection.progress, id)
+    local view = lib._ReadProgress(track.plan, connection.progress, id)
     if view == nil then return end
     ---@type integer[]
     local saved = {}
@@ -20,71 +20,94 @@ local function remember(server, connection, before, id)
     before[id] = { progress = view, saved = saved }
 end
 
----@param server PW.ChallengeServer
+---@param track PW.ChallengeTrack
 ---@param ply Player
----@param connection PW.ChallengeConnection
+---@param connection PW.ChallengeTrackProgress
 ---@param before table<string, PW.ChallengeBefore>
-local function markDifferences(server, ply, connection, before)
+local function markDifferences(track, ply, connection, before)
     for id, old in pairs(before) do
-        local view = lib._ReadProgress(server.plan, connection.progress, id)
+        local view = lib._ReadProgress(track.plan, connection.progress, id)
         if view == nil then continue end
         for slot, value in ipairs(view.values) do
             if value ~= old.progress.values[slot] then
                 connection.dirty[id] = true
-                PW.Notify("PW_ChallengeProgress", ply, id, slot, value, view.targets[slot])
+                PW.Notify("PW_ChallengeProgress", ply, id, slot, value, view.targets[slot], track.key)
             end
             local best = connection.progress.items[id].counters[slot].best
             if math.floor(best) ~= old.saved[slot] then connection.persist = true end
         end
-        if view.done ~= old.progress.done then connection.dirty[id], connection.persist = true, true end
+        if view.done ~= old.progress.done then
+            connection.dirty[id], connection.persist = true, true
+        end
     end
 end
 
 function lib._ChallengeBoundary(server, ply, boundary)
     local connection = server.players[ply]
     if connection == nil then return end
+    for key, track in pairs(server.tracks) do
+        local row = key == "weekly" and connection or (connection.tracks or {})[key]
+        if row == nil then continue end
+        ---@type table<string, PW.ChallengeBefore>
+        local before = {}
+        for id in pairs(track.plan.entries) do remember(track, row, before, id) end
+        lib._ResetProgress(track.plan, row.progress, boundary)
+        markDifferences(track, ply, row, before)
+    end
+end
+
+---@param server PW.ChallengeServer
+---@param ply Player
+---@param track PW.ChallengeTrack
+---@param routes PW.ChallengeRoutes
+---@param ev PW.ChallengeEvent
+local function advanceTrack(server, ply, track, routes, ev)
+    local connection = lib._ChallengeTrackProgress(server, ply, track)
     ---@type table<string, PW.ChallengeBefore>
     local before = {}
-    for id in pairs(server.plan.entries) do remember(server, connection, before, id) end
-    lib._ResetProgress(server.plan, connection.progress, boundary)
-    markDifferences(server, ply, connection, before)
+    for _, objective in ipairs(routes.increments) do remember(track, connection, before, objective.id) end
+    for _, rule in ipairs(routes.resets) do remember(track, connection, before, rule.objective.id) end
+    local label, key = track.week.label, track.key
+    local result = lib._AdvanceProgress(track.plan, connection.progress, ev)
+    markDifferences(track, ply, connection, before)
+    for _, id in ipairs(result.completed) do
+        lib._QueueChallengeReward(server, ply, track, id)
+        PW.Notify("PW_ChallengeCompleted", ply, id, label, key)
+    end
+    if result.bonus then
+        connection.persist = true
+        lib._QueueChallengeReward(server, ply, track, "bonus")
+        PW.Notify("PW_ChallengeBonus", ply, label, key)
+    end
+    if #result.completed == 0 and not result.bonus then return end
+    if key == "weekly" then
+        lib._FlushChallengeProgress(server, ply, true)
+        lib._FlushChallengeDelta(server, ply)
+    else
+        lib._SaveChallengeTracks(server, ply)
+    end
 end
 
 function lib._ChallengeEvent(server, ply, kind, facts)
     local match = server.match
     if match == nil or server.deps.phase() ~= "LIVE" or not lib._ChallengeHuman(server, ply) then return false end
-    local routes = server.plan.byType[kind]
     local connection = lib._ChallengeConnection(server, ply)
     local now = server.deps.clock()
     if connection.presentAt == nil and lib._ChallengeParticipant(server, ply) then connection.presentAt = now end
-    if routes == nil then return false end
-    ---@type PW.ChallengeEvent
-    local ev = { type = kind, player = ply, value = 1, mode = match.mode, modeBase = match.modeBase,
-        playlist = match.playlist, match = server.serial, week = server.week.index, time = now }
-    for key, value in pairs(facts or {}) do rawset(ev, key, value) end
-    if PW.Ask("PW_ChallengeCanCount", ply, ev) == false then return false end
-
-    ---@type table<string, PW.ChallengeBefore>
-    local before = {}
-    for _, objective in ipairs(routes.increments) do remember(server, connection, before, objective.id) end
-    for _, rule in ipairs(routes.resets) do remember(server, connection, before, rule.objective.id) end
-    local week = server.week
-    local result = lib._AdvanceProgress(server.plan, connection.progress, ev)
-    markDifferences(server, ply, connection, before)
-    for _, id in ipairs(result.completed) do
-        lib._QueueChallengeReward(server, ply, week, id)
-        PW.Notify("PW_ChallengeCompleted", ply, id, week.label)
+    ---@type PW.ChallengeEvent?
+    local ev
+    for _, track in pairs(server.tracks) do
+        local routes, eligible = track.plan.byType[kind], track.provider.eligible
+        if routes == nil or (eligible ~= nil and not eligible(ply)) then continue end
+        if ev == nil then
+            ev = { type = kind, player = ply, value = 1, mode = match.mode, modeBase = match.modeBase,
+                playlist = match.playlist, match = server.serial, week = server.week.index, time = now }
+            for key, value in pairs(facts or {}) do rawset(ev, key, value) end
+            if PW.Ask("PW_ChallengeCanCount", ply, ev) == false then return false end
+        end
+        advanceTrack(server, ply, track, routes, ev)
     end
-    if result.bonus then
-        connection.persist = true
-        lib._QueueChallengeReward(server, ply, week, "bonus")
-        PW.Notify("PW_ChallengeBonus", ply, week.label)
-    end
-    if #result.completed > 0 or result.bonus then
-        lib._FlushChallengeProgress(server, ply, true)
-        lib._FlushChallengeDelta(server, ply)
-    end
-    return true
+    return ev ~= nil
 end
 
 ---@param server PW.ChallengeServer
@@ -374,5 +397,6 @@ PW.HookFor(module, "PlayerDisconnected", function(_, ply)
     end
     lib._FlushChallengeProgress(server, ply, true)
     lib._FlushChallengeDelta(server, ply)
+    lib._SaveChallengeTracks(server, ply)
     server.players[ply] = nil
 end)
