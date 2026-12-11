@@ -1,6 +1,6 @@
 -- T-3.4 ammo owned by the core (TASKS.md, "Mandatory test cases" T-3.4; 04-weapons.md d.1; docs/api/adapter.md
--- "Ammo"). Pure cases check the magazine arithmetic and the setting. In-game cases give weapon_smg1 and weapon_pistol
--- to the host (no bots), then strip them and restore the host's weapons and ammo.
+-- "Ammo"). Pure cases check magazine arithmetic and the setting. Give cases cover stock weapons, an unknown class
+-- that must never reach native Give, and a registered non-catalogued SWEP.
 
 ---Fails the case when a value is nil; returns it narrowed for the type checker.
 ---@generic T
@@ -19,6 +19,19 @@ end
 ---@return Player
 local function host()
     return must(player.GetHumans()[1])
+end
+
+---@param class string
+local function expectRejectedBeforeGive(class)
+    local methods = assert(FindMetaTable("Player"))
+    stub(methods, "HasWeapon").returns(false) -- Ownership must not mask a missing class check.
+    local calls = 0
+    stub(methods, "Give").with(function()
+        calls = calls + 1
+        return NULL
+    end)
+    expect(ammo().Give(host(), class, { magazines = 3 })).to.beNil()
+    expect(calls).to.equal(0)
 end
 
 ---Runs body with the host's state saved; afterwards the given classes are stripped (unless the host held them) and
@@ -128,7 +141,35 @@ return {
         {
             name = "Give: an unknown class gives nothing",
             func = function()
-                expect(ammo().Give(host(), "pwt_no_such_weapon", { magazines = 3 })).to.beNil()
+                expectRejectedBeforeGive("pwt_no_such_weapon")
+            end
+        },
+        {
+            name = "Give: the unlisted native physgun is rejected before engine Give",
+            func = function()
+                stub(weapons, "GetStored").returns(nil) -- The native class, not an addon's Lua override.
+                expectRejectedBeforeGive("weapon_physgun")
+            end
+        },
+        {
+            name = "Give: a registered non-spawnable SWEP outside the catalogue is still given",
+            func = function()
+                local class = "weapon_pw_frag"
+                expect(weapons.GetStored(class) ~= nil).to.beTrue()
+                expect(must(weapons.Get(class)).Spawnable).to.beFalse()
+                expect(must(PW.Weapons).Get(class)).to.beNil()
+                local ply = host()
+                local amount = ply:GetAmmoCount("pw_frag")
+                local ok, err = pcall(function()
+                    withHost({ class }, function(owner)
+                        owner:StripWeapon(class)
+                        local wep = must(ammo().Give(owner, class, { magazines = 2 }))
+                        expect(IsValid(wep)).to.beTrue()
+                        expect(wep:GetClass()).to.equal(class)
+                    end)
+                end)
+                ply:SetAmmo(amount, "pw_frag")
+                if not ok then error(err, 0) end
             end
         }
     }
