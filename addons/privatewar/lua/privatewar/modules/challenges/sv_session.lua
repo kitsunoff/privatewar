@@ -151,9 +151,26 @@ function lib._SaveChallengeTracks(server, ply)
     end
 end
 
+---@param server PW.ChallengeServer
+---@param ply Player
+---@param connection PW.ChallengeConnection
+local function flushTrackViews(server, ply, connection)
+    if not lib._ChallengeHuman(server, ply) then return end
+    for key, row in pairs(connection.tracks or {}) do
+        if next(row.dirty) == nil then continue end
+        row.dirty = {}
+        local track = server.tracks[key]
+        local changed = track ~= nil and track.provider.viewChanged or nil
+        if changed ~= nil then changed(ply) end
+    end
+end
+
 function lib._FlushChallenges(server, view, file, force)
-    for ply in pairs(server.players) do
-        if view then lib._FlushChallengeProgress(server, ply, force) end
+    for ply, connection in pairs(server.players) do
+        if view then
+            lib._FlushChallengeProgress(server, ply, force)
+            flushTrackViews(server, ply, connection)
+        end
         if file then
             lib._FlushChallengeDelta(server, ply)
             lib._SaveChallengeTracks(server, ply)
@@ -218,11 +235,21 @@ local function same(a, b)
     return true
 end
 
+function lib._OrderedChallengeKeys(server)
+    local order = server.trackOrder
+    if order ~= nil then return order end
+    order = table.GetKeys(server.tracks) --[[@as string[] ]]
+    table.sort(order, lib._TrackBefore)
+    server.trackOrder = order
+    return order
+end
+
 ---@param server PW.ChallengeServer
 ---@param key string
 ---@param track PW.ChallengeTrack?
 local function replaceTrack(server, key, track)
     local previous = server.tracks[key]
+    if (previous == nil) ~= (track == nil) then server.trackOrder = nil end
     server.tracks[key] = track
     for _, connection in pairs(server.players) do
         local rows = connection.tracks
@@ -291,6 +318,13 @@ function lib._RefreshWeek(server, refreshCatalogue)
     for _, ply in ipairs(server.deps.players()) do lib._SendChallengeState(server, ply) end
 end
 
+---@param track PW.ChallengeTrack
+---@param row PW.ChallengeTrackProgress
+local function markMatchView(track, row)
+    if track.key == "weekly" or track.provider.viewChanged == nil then return end
+    for id in pairs(track.plan.entries) do row.dirty[id] = true end
+end
+
 function lib._OpenMatch(server)
     local context = server.deps.matchContext()
     server.match, server.serial = context, server.serial + 1
@@ -306,6 +340,7 @@ function lib._OpenMatch(server)
             row.progress = lib._NewProgress(plan, lib._SaveProgress(previous, row.progress))
             lib._ResetProgress(plan, row.progress, "match_start")
             if server.roundOpen then lib._ResetProgress(plan, row.progress, "round_start") end
+            markMatchView(track, row)
         end
     end
     local now = server.deps.clock()

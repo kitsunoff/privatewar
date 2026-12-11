@@ -253,6 +253,11 @@ function lib._LiveEdges()
         sendDelta = sender(netDelta, lib._EncodeDelta),
         sendLevels = sender(netLevels, lib._EncodeLevels),
         sendSummary = sender(netSummary, lib._EncodeSummary),
+        sendPassReceipt = assert(PW.Unlocks)._SendPassReceipt,
+        canPayPassTier = function(ply, claim)
+            local passes = PW.Passes
+            return passes ~= nil and passes._CanPayTier ~= nil and passes._CanPayTier(ply, claim)
+        end,
         refresh = refreshClasses
     }
 end

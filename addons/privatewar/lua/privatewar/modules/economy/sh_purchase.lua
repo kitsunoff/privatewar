@@ -36,7 +36,8 @@ end
 local function ownedReason(ctx, offer)
     if ctx.owned(offer.key) then return "owned" end
     if not offer.bundle then
-        if ctx.unlocked(offer.kind, offer.id) then return "unlocked" end
+        -- A paid pass has no level or unlockall path. Only an actual entitlement makes it owned.
+        if offer.kind ~= "passes" and ctx.unlocked(offer.kind, offer.id) then return "unlocked" end
         return nil
     end
     for _, item in ipairs(offer.items) do

@@ -1,6 +1,11 @@
 -- Only server-observed completions enqueue rewards. Unlocks owns the idempotency ledger and the payout batch.
 local lib = assert(PW.Challenges)
 
+function lib._TrackBefore(a, b)
+    if a == "weekly" or b == "weekly" then return b ~= "weekly" end
+    return a < b
+end
+
 ---@param unlocks PW.UnlocksLib
 ---@param ply Player
 ---@param reward PW.ChallengeReward
@@ -39,7 +44,11 @@ local function pay(server, ply, claim, entry)
         opts.currency = currency + #items * (reward.duplicateCurrency or 0)
         _, reason = unlocks.Grant(ply, {}, opts)
     end
-    if reason == nil or reason == "claimed" then return true end
+    if reason == nil then
+        if entry.onPaid ~= nil then entry.onPaid() end
+        return true
+    end
+    if reason == "claimed" then return true end
     server.deps.log("challenges: reward " .. claim .. " deferred: " .. reason)
     return false
 end
@@ -73,16 +82,33 @@ function lib._QueueChallengeReward(server, ply, track, id)
     connection.rewards = queue
     local claim = track.claimPrefix .. ":" .. id
     if queue[claim] ~= nil then return end
-    local entry = { reward = reward, source = track.source }
+    ---@type PW.ChallengePendingReward
+    local entry = { reward = reward, source = track.source, track = track.key }
+    local rewarded = track.provider.rewarded
+    if rewarded ~= nil then entry.onPaid = function() rewarded(ply, id, track) end end
     queue[claim] = entry
     attempt(server, ply, queue, claim, entry)
+end
+
+---@param server PW.ChallengeServer
+---@param ply Player
+---@param queue table<string, PW.ChallengePendingReward>
+local function retry(server, ply, queue)
+    local claims = table.GetKeys(queue) --[[@as string[] ]]
+    table.sort(claims, function(a, b)
+        local left, right = queue[a].track or "weekly", queue[b].track or "weekly"
+        if left == right then return a < b end
+        return lib._TrackBefore(left, right)
+    end)
+    for _, claim in ipairs(claims) do
+        local entry = queue[claim]
+        if entry ~= nil then attempt(server, ply, queue, claim, entry) end
+    end
 end
 
 function lib._RetryChallengeRewards(server)
     for ply, connection in pairs(server.players) do
         local queue = connection.rewards
-        if queue ~= nil and lib._ChallengeHuman(server, ply) then
-            for claim, entry in pairs(queue) do attempt(server, ply, queue, claim, entry) end
-        end
+        if queue ~= nil and next(queue) ~= nil and lib._ChallengeHuman(server, ply) then retry(server, ply, queue) end
     end
 end

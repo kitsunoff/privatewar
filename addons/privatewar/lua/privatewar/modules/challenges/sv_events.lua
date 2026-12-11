@@ -96,7 +96,9 @@ function lib._ChallengeEvent(server, ply, kind, facts)
     if connection.presentAt == nil and lib._ChallengeParticipant(server, ply) then connection.presentAt = now end
     ---@type PW.ChallengeEvent?
     local ev
-    for _, track in pairs(server.tracks) do
+    for _, trackKey in ipairs(lib._OrderedChallengeKeys(server)) do
+        local track = server.tracks[trackKey]
+        if track == nil then continue end
         local routes, eligible = track.plan.byType[kind], track.provider.eligible
         if routes == nil or (eligible ~= nil and not eligible(ply)) then continue end
         if ev == nil then

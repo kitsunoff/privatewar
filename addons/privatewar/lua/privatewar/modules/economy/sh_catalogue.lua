@@ -162,7 +162,11 @@ function lib._LiveCatalogue()
     for kind, registry in pairs(registries) do
         ---@type table<string, table<string, any>>
         local entities = {}
-        for _, entity in ipairs(registry.GetEnabledList()) do entities[entity.ClassName] = entity end
+        for _, entity in ipairs(registry.GetEnabledList()) do
+            local passes = PW.Passes
+            if kind == "passes" and (passes == nil or passes.GetDefinition(entity.ClassName) == nil) then continue end
+            entities[entity.ClassName] = entity
+        end
         catalogue[kind] = entities
     end
     return catalogue

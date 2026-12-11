@@ -96,6 +96,7 @@
 
 ---Declarative class table in lua/privatewar/challenges/<id>.lua.
 ---@class PW.Challenge : PW.Entity
+---@field PassXP? integer
 ---@field Name string
 ---@field Description string
 ---@field Icon? string
@@ -165,6 +166,9 @@
 ---@field values? table<string, string[]>
 
 ---@class PW.ChallengeSelectOptions
+---@field pool? "weekly"|"none"
+---@field salt? string
+---@field maxId? integer
 ---@field count? integer
 ---@field bonusNeeded? integer
 ---@field seed? integer
@@ -299,6 +303,8 @@
 ---@field eligible? fun(ply: Player): boolean
 ---@field load? fun(ply: Player, label: string): PW.ChallengeFileWeek?
 ---@field save? fun(ply: Player, label: string, row: PW.ChallengeFileWeek)
+---@field rewarded? fun(ply: Player, id: string, track: PW.ChallengeTrack) only on the first successful grant
+---@field viewChanged? fun(ply: Player) current counters changed; no persistence implied
 
 ---@class PW.ChallengeTrack
 ---@field key string
@@ -327,8 +333,10 @@
 ---@field attachments table<string, table<string, boolean>>
 
 ---@class PW.ChallengePendingReward
+---@field track? string omitted by a pre-track reload
 ---@field reward PW.ChallengeReward
 ---@field source? string
+---@field onPaid? fun()
 ---@field busy? boolean
 
 ---@class PW.ChallengeServer
@@ -337,6 +345,7 @@
 ---@field players table<Player, PW.ChallengeConnection>
 ---@field week PW.ChallengeWeek weekly entry, kept for the weekly API
 ---@field tracks table<string, PW.ChallengeTrack>
+---@field trackOrder? string[]
 ---@field providers table<string, PW.ChallengeTrackProvider>
 ---@field match? PW.ChallengeMatchContext
 ---@field serial integer
@@ -377,6 +386,8 @@
 ---    facts?: PW.ChallengeEventFacts): boolean
 
 ---@class PW.ChallengesLib
+---@field _ResolveChallengeReward fun(template: PW.ChallengeTemplate, tier: PW.ChallengeTier,
+---    defaults?: table<PW.ChallengeTier, PW.ChallengeReward>): PW.ChallengeReward
 ---@field RegisterEventType fun(id: string, def: PW.ChallengeEventType): boolean
 ---@field Report fun(ev: PW.ChallengeEventInput): boolean server only
 ---@field _CustomEventTypes PW.ChallengeEventTypes
@@ -437,6 +448,8 @@
 ---@field _ScheduleServer fun(server: PW.ChallengeServer)
 ---@field _RestoreChallengeTracks fun(server: PW.ChallengeServer)
 ---@field _RegisterChallengeTrack fun(server: PW.ChallengeServer, key: string, provider: PW.ChallengeTrackProvider?)
+---@field _OrderedChallengeKeys fun(server: PW.ChallengeServer): string[]
+---@field _TrackBefore fun(a: string, b: string): boolean
 ---@field _ChallengeTrackProgress fun(server: PW.ChallengeServer, ply: Player,
 ---    track: PW.ChallengeTrack): PW.ChallengeTrackProgress
 ---@field _SaveChallengeTracks fun(server: PW.ChallengeServer, ply: Player)

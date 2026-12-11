@@ -12,6 +12,7 @@ local lib = PW.Progression --[[@as PW.ProgressionLib]]
 include("privatewar/modules/progression/sv_storage.lua")
 include("privatewar/modules/progression/sv_wallet.lua")
 include("privatewar/modules/progression/sv_entitlements.lua")
+include("privatewar/modules/progression/sv_pass_receipts.lua")
 include("privatewar/modules/progression/sv_pacing.lua")
 
 ---@param ply Player
@@ -58,7 +59,10 @@ function lib._NewStore(opts)
     opts = opts or {}
     return {
         players = weakKeys(), pending = weakKeys(), batches = weakKeys(), matches = weakKeys(), uploaded = weakKeys(),
-        unlocksUploaded = weakKeys(),
+        unlocksUploaded = weakKeys(), passReceipts = weakKeys(), passReceiptOffers = weakKeys(),
+        expiredReceiptOffers = weakKeys(), lastReceiptNonce = 0,
+        sendPassReceipt = opts.sendPassReceipt or noop,
+        canPayPassTier = opts.canPayPassTier or function() return false end,
         read = opts.read or function(id) return PW.Setting(id) end,
         publish = opts.publish or defaultPublish,
         notify = opts.notify or function(name, ...) PW.Notify(name, ...) end,
@@ -80,6 +84,14 @@ do -- a reload keeps the sessions and the batching, the functions are new
         store.matches = previous.matches or store.matches
         store.uploaded = previous.uploaded or store.uploaded
         store.unlocksUploaded = previous.unlocksUploaded or store.unlocksUploaded
+        store.passReceipts = previous.passReceipts or store.passReceipts
+        store.lastReceiptNonce = previous.lastReceiptNonce or 0
+        store.expiredReceiptOffers = previous.expiredReceiptOffers or store.expiredReceiptOffers
+        -- Old callbacks close over the old store. Retire their claims rather than running them after reload.
+        for ply, offer in pairs(previous.passReceiptOffers or {}) do
+            local expired = store.expiredReceiptOffers[ply] or {}
+            expired[offer.claim], store.expiredReceiptOffers[ply] = true, expired
+        end
         store.nextFlush = previous.nextFlush
     end
     PW._Progression = store
@@ -219,7 +231,8 @@ end
 ---@param amount number
 ---@param weaponClass string?
 ---@param source string score event id or lib.SourceOther
-local function gain(store, ply, amount, weaponClass, source)
+---@param matchAward? boolean
+local function gain(store, ply, amount, weaponClass, source, matchAward)
     local scaled, params = lib._PrepareXP(store, amount)
     if scaled <= 0 then return end
     lib._Track(store, ply, scaled, weaponClass)
@@ -230,7 +243,7 @@ local function gain(store, ply, amount, weaponClass, source)
     lib._TrackRested(store, ply, bonus, drain)
     local before = playerLevel(params, state)
     state.xp = state.xp + scaled + bonus
-    store.notify("PW_ProgressionXP", ply, scaled + bonus, weaponClass)
+    store.notify("PW_ProgressionXP", ply, scaled + bonus, weaponClass, matchAward == true)
     local after = playerLevel(params, state)
     if after > before then store.notify("PW_ProgressionLevelUp", ply, after, before) end
     local weaponUp = weaponClass ~= nil and addWeapon(store, ply, weaponClass, scaled, params)
@@ -252,7 +265,7 @@ function lib._OnScoreEvent(store, ply, eventId, _, xp, weapon)
     -- Only a real Player earns: other score receivers (stand-ins without IsBot) are ignored.
     if not IsValid(ply) or not isfunction(ply.IsBot) or ply:IsBot() then return end
     if isstring(eventId) and store.isMedal(eventId) then lib._CountMedal(store, ply, eventId) end
-    gain(store, ply, xp, classOf(weapon), isstring(eventId) and eventId ~= "" and eventId or lib.SourceOther)
+    gain(store, ply, xp, classOf(weapon), isstring(eventId) and eventId ~= "" and eventId or lib.SourceOther, true)
 end
 
 function lib.GetState(ply)
