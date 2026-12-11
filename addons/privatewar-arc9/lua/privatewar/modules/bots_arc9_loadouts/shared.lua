@@ -14,14 +14,14 @@ PW.Arc9BotLoadouts = lib
 lib.Version = 1
 lib.Archetypes = { "smg", "ar", "shotgun", "lmg", "sniper", "pistol" }
 
--- One perk per existing group. Pistol-only prioritizes explosive resistance and health regeneration.
+-- One perk per existing group.
 lib.Perks = {
     smg = { "fleet_foot", "quick_draw", "quiet_steps" },
-    ar = { "ready_up", "recoil_control", "adrenaline" },
-    shotgun = { "flash_guard", "sleight_of_hand", "adrenaline" },
+    ar = { "ready_up", "recoil_control", "continuity" },
+    shotgun = { "flash_guard", "sleight_of_hand", "continuity" },
     lmg = { "flak_jacket", "sleight_of_hand", "retaliation" },
     sniper = { "soft_landing", "sightline", "ghost" },
-    pistol = { "flak_jacket", "quick_draw", "adrenaline" }
+    pistol = { "flak_jacket", "quick_draw", "continuity" }
 }
 
 function lib.Available(arc9, adapter)

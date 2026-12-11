@@ -159,7 +159,7 @@ Both go through `PW.Ask`, so a module listener answers first and the active mode
 | Function | Contract |
 | --- | --- |
 | `PW.Loadout.Resolve(ply) -> PW.Loadout, string` | The loadout for the player now and its source: `"mode"` (the table `PW_PlayerLoadout` answered), else `"class"` (`GetClass`), else `"default"` |
-| `PW.Loadout.Default() -> PW.Loadout` | A fresh copy of the default loadout: `weapon_smg1` (primary), `weapon_pistol` (secondary), `weapon_crowbar` (melee) for everyone, a gameplay value. While the slots of other modules are declared it adds their defaults: `lethal = "frag"`, `tactical = "flash"`, `perk1 = "ready_up"`, `perk2 = "sleight_of_hand"`, `perk3 = "adrenaline"`, `streak1 = "uav"`, `streak2 = "counter_uav"`, `streak3 = "airstrike"` |
+| `PW.Loadout.Default() -> PW.Loadout` | A fresh copy of the default loadout: `weapon_smg1` (primary), `weapon_pistol` (secondary), `weapon_crowbar` (melee) for everyone, a gameplay value. While the slots of other modules are declared it adds their defaults: `lethal = "frag"`, `tactical = "flash"`, `perk1 = "ready_up"`, `perk2 = "sleight_of_hand"`, `perk3 = "continuity"`, `streak1 = "uav"`, `streak2 = "counter_uav"`, `streak3 = "airstrike"` |
 | `PW.Loadout.SetClass(ply, loadout?)` | Stores the player's class; `nil` clears it. **Not validated** here (the class glue repairs and checks before it calls this, see "Classes"). Weak-keyed by player |
 | `PW.Loadout.GetClass(ply) -> PW.Loadout?` | The stored class |
 
@@ -172,6 +172,10 @@ selected. After the weapons are given, the build of each weapon slot is applied 
 "Gunsmith (T-4.8)"), and a bot's weapons get `PrepareForBot`. Returns the classes given. Slots of other kinds are ignored here (their modules give them: the equipment module equips `lethal` and `tactical` on
 spawn). At the end it notifies `PW_LoadoutGiven(ply, loadout)` (through `PW.Notify`) with the loadout that was given; the
 perks module recomputes on it (`perks.md`), and it is the only trigger for that. It fires on the spawn in LIVE and when a mode gives a new loadout.
+
+Trusted grants still bypass ordinary class validation and Pick X. Before giving and notifying listeners, `Give`
+keeps only the first occurrence of each item id in effective slots that set `distinct`. It leaves the input loadout
+and all other slots unchanged.
 
 The engine hook `PlayerLoadout` (called by the base `GM:PlayerSpawn`) is answered by the module, through
 `PW.HookFor`:
@@ -225,9 +229,9 @@ reads it for its own cut, the server cuts again.
 
 | Preset (id) | primary | secondary | melee | perk1 | perk2 | perk3 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Assault (`assault`) | `weapon_ar2` | `weapon_pistol` | `weapon_crowbar` | `flak_jacket` | `sleight_of_hand` | `adrenaline` |
-| Close quarters (`close_quarters`) | `weapon_shotgun` | `weapon_357` | `weapon_crowbar` | `ready_up` | `sleight_of_hand` | `adrenaline` |
-| Run and gun (`run_and_gun`) | `weapon_smg1` | `weapon_pistol` | `weapon_crowbar` | `ready_up` | `sleight_of_hand` | `adrenaline` |
+| Assault (`assault`) | `weapon_ar2` | `weapon_pistol` | `weapon_crowbar` | `flak_jacket` | `sleight_of_hand` | `continuity` |
+| Close quarters (`close_quarters`) | `weapon_shotgun` | `weapon_357` | `weapon_crowbar` | `ready_up` | `sleight_of_hand` | `continuity` |
+| Run and gun (`run_and_gun`) | `weapon_smg1` | `weapon_pistol` | `weapon_crowbar` | `ready_up` | `sleight_of_hand` | `continuity` |
 
 There is no Marksman preset: the HL2 crossbow has the category `special`, which no weapon slot accepts.
 
@@ -409,7 +413,10 @@ Stats: on `PW_LoadoutGiven` the module stores the player's wildcards and `PW.Per
 their `Stats` (the perks module recomputes). When `PW_CanUseLoadoutKind(ply, "wildcards")` answers exactly `false`,
 nothing is stored on `PW_LoadoutGiven` and the stored wildcards are dropped on `PW_PlayerTeamChanged`
 ([role policy](role-policy.md)); the store is cleared on `PW_MatchEnd`. Samples: `overkill` (secondary also takes primary categories), `perk_greed`
-(`perk1` count +1) and `gunfighter` (`primary.maxattachments` +1, `Stats = { recoil = 0.95 }`), each costs 1. The perks module judges the group rule by the effective slots too, see `perks.md`.
+(`perk1` count +1) and `gunfighter` (`primary.maxattachments` +1, `Stats = { recoil = 0.95 }`), each costs 1.
+`perk2_greed` and `perk3_greed` each cost 1 and add one pick to their existing group slot, with `distinct = true`.
+Class validation rejects duplicate ids in these expanded slots without changing the perk group rule. Perk 1 Greed
+keeps its existing rules. The perks module judges the group rule by the effective slots too, see `perks.md`.
 Bots take classes through `PW.Loadout.SetClass`, see `bots-blackboard.md` item 13.
 
 ## Internal

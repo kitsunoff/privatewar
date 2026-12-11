@@ -152,6 +152,8 @@ function lib.Refresh(ply, loadout)
     local loadoutStore = rawget(PW, "_Loadout") --[[@as PW.LoadoutStore?]]
     local order = loadoutStore ~= nil and loadoutStore.order or lib.Slots
     local slots = loadoutStore ~= nil and loadoutStore.slots or {}
+    local loadoutLib = PW.Loadout
+    if loadoutLib ~= nil then loadout = loadoutLib._DistinctLoadout(loadout, slots, loadoutLib._RegistryLookup) end
     ---@type PW.PerksEntry
     local entry = { ids = {}, instances = {} }
     for _, id in ipairs(lib._PerkIds(order, slots, loadout)) do
