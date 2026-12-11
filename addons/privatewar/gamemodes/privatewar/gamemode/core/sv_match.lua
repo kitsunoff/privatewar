@@ -377,7 +377,13 @@ function match._Tick()
     elseif step ~= nil then
         match._SetPhase(step.phase, step.duration, step.countdown)
     end
-    if store.phase == "LIVE" and store.mode ~= nil then PW.Call(store.mode, "Think") end
+    local mode = store.mode
+    if store.phase ~= "LIVE" or mode == nil then return end
+    PW.Call(mode, "Think")
+    -- Passive healing comes after mode verdicts, including rounds that ended in this frame.
+    if PW._Match ~= store or store.phase ~= "LIVE" or store.mode ~= mode then return end
+    local rules = PW.Modules and PW.Modules.Get("match_rules")
+    if rules ~= nil then PW.Call(rules, "_RegenerateHealth") end
 end
 
 PW.Privilege("pw.match.abort", "superadmin")
