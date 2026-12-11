@@ -30,14 +30,15 @@ or pistol backup. Missing categories are omitted; no weapon classes are invented
 | Archetype | Group 1 | Group 2 | Group 3 |
 | --- | --- | --- | --- |
 | SMG assault | Fleet Foot | Quick Draw | Quiet Steps |
-| Assault rifle | Ready Up | Recoil Control | Adrenaline |
-| Shotgun | Flash Guard | Sleight of Hand | Adrenaline |
+| Assault rifle | Ready Up | Recoil Control | Continuity |
+| Shotgun | Flash Guard | Sleight of Hand | Continuity |
 | LMG | Flak Jacket | Sleight of Hand | Retaliation |
 | Sniper | Soft Landing | Sightline | Ghost |
-| Pistol-only | Flak Jacket | Quick Draw | Adrenaline |
+| Pistol-only | Flak Jacket | Quick Draw | Continuity |
 
-Pistol-only has no primary: one pistol firearm, knife, grenades and normal perks. Its survivability comes from
-Flak Jacket and Adrenaline; Quick Draw supports switching from grenades/knife. There are no bot-only stat buffs.
+Pistol-only has no primary: one pistol firearm, knife, grenades and normal perks. Flak Jacket resists explosives,
+Quick Draw supports switching from grenades or the knife, and Continuity preserves streak progress on death.
+There are no bot-only stat buffs.
 LMG discovery recognizes curated `lmg` categories, the installed packs' English `SubCategory = Light Machine Guns`,
 and MW2019's `_lm_` class family. ARC9's enum classifies those as assault rifles; the human catalogue is not
 recategorized. Unknown packs keep their published category, not a speculative damage/magazine heuristic.

@@ -11,7 +11,7 @@ end
 ---@return PW.Loadout
 local function candidate()
     return { primary = "rifle", secondary = "pistol", melee = "knife", lethal = "frag", tactical = "flash",
-        perk1 = "flak_jacket", perk2 = "quick_draw", perk3 = "adrenaline",
+        perk1 = "flak_jacket", perk2 = "quick_draw", perk3 = "continuity",
         builds = { primary = { optic = "optic", camo = "camo" } } }
 end
 
