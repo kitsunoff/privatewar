@@ -21,8 +21,11 @@ local function host()
     return must(player.GetHumans()[1])
 end
 
+---GLuaTest injects test tools into the case function, not into file-local helpers.
 ---@param class string
-local function expectRejectedBeforeGive(class)
+---@param stub fun(tbl: table, key: string): GLuaTest_Stub
+---@param expect fun(subject: any): GLuaTest_Expect
+local function expectRejectedBeforeGive(class, stub, expect)
     local methods = assert(FindMetaTable("Player"))
     stub(methods, "HasWeapon").returns(false) -- Ownership must not mask a missing class check.
     local calls = 0
@@ -141,14 +144,14 @@ return {
         {
             name = "Give: an unknown class gives nothing",
             func = function()
-                expectRejectedBeforeGive("pwt_no_such_weapon")
+                expectRejectedBeforeGive("pwt_no_such_weapon", stub, expect)
             end
         },
         {
             name = "Give: the unlisted native physgun is rejected before engine Give",
             func = function()
                 stub(weapons, "GetStored").returns(nil) -- The native class, not an addon's Lua override.
-                expectRejectedBeforeGive("weapon_physgun")
+                expectRejectedBeforeGive("weapon_physgun", stub, expect)
             end
         },
         {
