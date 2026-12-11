@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 128" width="512" height="128">
+  <title>Crossfire</title>
+  <defs>
+    <linearGradient id="field" x2="0.86" y2="1"><stop stop-color="#60433d"/><stop offset="1" stop-color="#272129"/></linearGradient>
+    <pattern id="scan" width="8" height="8" patternUnits="userSpaceOnUse">
+      <path d="M0 1h8" stroke="#fff" stroke-opacity=".06"/>
+    </pattern>
+    <linearGradient id="veil"><stop stop-color="#272129"/><stop offset=".45" stop-color="#272129" stop-opacity=".15"/>
+      <stop offset=".85" stop-color="#272129" stop-opacity="0"/><stop offset="1" stop-color="#272129" stop-opacity=".5"/></linearGradient>
+  </defs>
+  <rect width="512" height="128" fill="url(#field)"/>
+  <path d="M0 91L90 18h320l102 70M0 94h512M0 52h512" fill="none" stroke="#fff" opacity=".08"/>
+
+<path d="M44 100l128-69 54 41-116 50zm424 0L340 31l-54 41 116 50z" fill="#553b33"/>
+<path d="M64 99L186 38l63 36m199 25L326 38l-63 36" fill="none" stroke="#a66d51" stroke-width="12"/>
+<path d="M74 106 225 71m211 35L287 71m-164-43 109 40m158-40L280 68" stroke="#ffce87" stroke-width="2"/>
+<path d="M256 24l46 23v22c0 26-25 41-46 48-21-7-46-22-46-48V47z" fill="#27272b" stroke="#efbe80" stroke-width="3"/>
+<path d="M230 56l26 15 26-15m-52 14 26 15 26-15m-39 24 13 7 13-7" fill="none" stroke="#ffce87" stroke-width="5"/>
+  <rect width="512" height="128" fill="url(#scan)"/>
+  <rect width="512" height="128" fill="url(#veil)"/>
+  <path d="M9 28V9h29m436 0h29v19m0 73v18h-29m-436 0H9v-18" fill="none" stroke="#ffce87" opacity=".8" stroke-width="2"/>
+  <rect x="19" y="17" width="5" height="5" fill="#ffce87"/>
+  <text x="30" y="23" fill="#ffce87" font-family="DejaVu Sans Mono, monospace" font-size="10" font-weight="bold" letter-spacing="1.25">DISPATCH // 24</text>
+  <rect x="17" y="88" width="172" height="24" rx="2" fill="#272129" opacity=".91"/>
+  <text x="22" y="105" fill="#f4eee4" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="bold" letter-spacing="1">CROSSFIRE</text>
+  <path d="M469 110h19m-15-4h15m-8-4h8" stroke="#ffce87" stroke-width="1.5"/>
+</svg>
