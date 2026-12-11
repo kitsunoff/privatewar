@@ -29,8 +29,19 @@ A missing card at boot is rejected rather than offered as broken art; a reached 
 
 ## Pass
 
-- Entry: 1,600 CR; 24 stable tiers costing 222,000 total pass XP (3,500 to 15,000 per tier).
-- Rewards: eight pack-exclusive calling cards, 19,350 account XP and 1,200 CR before any missing/duplicate-card fallback.
+- Entry: 9,000 CR for new buyers; existing owners keep access. The 24 stable tiers cost 222,000 total pass XP
+  (3,500 to 15,000 per tier).
+- Guaranteed track unchanged: eight pack-exclusive calling cards, 19,350 account XP and 1,200 CR before any
+  missing/duplicate-card fallback. With the original operator assets mounted, model milestones are Arctic (tier 4),
+  SEB (8), Guerilla (12), SWAT (16), Leet (20) and Phoenix (24). They have no individual price or level unlock.
+- Reached milestones grant only the operator, even if their original tier was claimed on an older build or the pass
+  is not active. Missing models or insufficient storage defer the grant without replacement credits or a tier
+  receipt. Unclaimed item rewards on currently accessible passes, including future Vanilla Pass tiers, take
+  priority. This does not reserve capacity for packs installed or paid passes purchased later. Install the originals
+  on both the server and clients; a local preview cannot confirm the host has the model.
+- Standard Private War policies still apply: with the economy off, the pass is accessible without a purchase,
+  but milestones still require pass XP. The sandbox `unlockall` setting may let humans equip mounted models
+  without earning the grant; it does not award the model entitlement or purchase the pass.
 - Four weekly selections from eight pass-only templates: kills, headshots, hipfire kills, matches, wins, assists,
   multikill medals and streaks earned. Each completion grants 3,000 pass XP and 250–650 account XP, no CR.
 - Challenges do not require this pack's maps, a particular SWEP or a particular objective mode. Streak and medal
@@ -63,7 +74,7 @@ Terrorists Enhanced's author says that its models do not need a CS:S mount. AI n
 [Killhouse v1 (3546811912)](https://steamcommunity.com/sharedfiles/filedetails/?id=3546811912) is a reserve only,
 not another dependency or an automatic substitute. Credits do not confer rights to redistribute any item.
 
-The mounted model candidates, not yet a validated operator roster:
+The six admitted body paths (model and dependency checks, not an in-match animation or hands verification):
 
 - Terrorists: `models/sirgibs/ragdolls/css/terror_arctic_player.mdl`, `terror_guerilla_player.mdl`,
   `terror_leet_player.mdl`, and `terror_phoenix_player.mdl` in the same directory.
@@ -77,8 +88,10 @@ instantiated all eight at their exact paths. The six body models reported a pelv
 of the paths appeared in `player_manager.AllValidModels()` in either realm during that probe. In a separate early
 mount on a fresh launch, the client registered `CSS_Arctic_Enhanced`, `CSS_Guerilla_Enhanced`, `CSS_Leet_Enhanced`,
 `CSS_Phoenix_Enhanced`, `Css_enhanced_seb` and `Css_enhanced_swat`; the server still registered none. This confirms
-asset presence and client registration but not a usable server-side operator entry, animations or hands in a match.
-No operator price, unlock or reward is authored on this evidence.
+asset presence and client registration, but not animations or hands in a match. Private War admits the six exact
+body paths through its `MODEL` kind and reserves those paths so stock aliases cannot bypass the pass. It does not
+add `player_manager` registrations or select the separate CT arms. Without a server-side hands mapping, native
+Garry's Mod falls back to citizen hands; weapon-base behavior and real match animations still need a playtest.
 
 ## Map authoring and remaining gates
 
@@ -101,8 +114,8 @@ reports the rejected candidates and never treats an empty pool as the default ma
 a strict subset; if one admitted candidate later fails its gate, the playlist is suspended. Adding candidates to a
 resolved pool requires a new session.
 
-Next, validate the player model catalogue and camos from the integrated weapon registry; test spawn hulls, navmesh
-and bot paths on each map, then author FFA and objective layouts and run the real mode checks. DOM, Hardpoint and S&D
-stay out of the pilot until their layouts and mode checks are verified. No new operators or camos register from
-file presence alone. Measure load times and performance with bots, then test a fresh friend join and pass
-purchases, receipts and previews. Source/asset checks do not establish any of these game results.
+Next, playtest operators and validate camos from the integrated weapon registry; test spawn hulls, navmesh and bot
+paths on each map, then author FFA and objective layouts and run the real mode checks. DOM, Hardpoint and S&D stay
+out of the pilot until their layouts and mode checks are verified. Measure load times and performance with bots,
+then test a fresh friend join and pass purchases, receipts and previews. Source/asset checks do not establish any of
+these game results.
