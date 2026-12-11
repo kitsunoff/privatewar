@@ -29,7 +29,7 @@ return {
             skip = absent,
             func = function()
                 local pass = assert(assert(PW.Passes).GetDefinition(packId))
-                expect(pass.price).to.equal(1600)
+                expect(pass.price).to.equal(9000)
                 expect(pass.total).to.equal(222000)
                 expect(#pass.tiers).to.equal(24)
                 local previous, xp, currency, exclusiveCards = 0, 0, 0, 0
@@ -61,19 +61,24 @@ return {
             end
         },
         {
-            name = "The actual paid pass quotes 1600 credits and only owned or free passes route match XP",
+            name = "Crossfire quotes 9000 credits for new buyers and never charges an existing owner again",
             skip = absent,
             func = function()
                 local passes, economy = assert(PW.Passes), assert(PW.Economy)
                 local pass = assert(passes.GetDefinition(packId))
-                ---@type PW.EconomyContext
-                local context = { catalogue = economy._LiveCatalogue(), offered = {}, currency = 1600,
-                    unlocked = function() return false end, owned = function() return false end }
-                local quote = assert(economy._Quote(context, "passes:" .. packId))
-                expect(quote.price).to.equal(1600)
-                expect(quote.grants).to.deepEqual({ "passes:" .. packId })
-
+                local key = "passes:" .. packId
                 local enabled, paid = true, false
+                ---@type PW.EconomyContext
+                local context = { catalogue = economy._LiveCatalogue(), offered = {}, currency = 8999,
+                    unlocked = function() return true end, owned = function(offer) return paid and offer == key end }
+                local _, reason = economy._Quote(context, key)
+                expect(reason).to.equal("funds")
+                context.currency = 9000
+                local quote = assert(economy._Quote(context, key))
+                expect(quote.price).to.equal(9000)
+                expect(quote.grants).to.deepEqual({ key })
+                expect(assert(passes.GetDefinition("vanilla")).price).to.equal(0)
+
                 stub(economy, "_Active").with(function() return enabled end)
                 stub(assert(PW.Unlocks), "IsEntitled").with(function(_, kind, id)
                     return paid and kind == "passes" and id == packId
@@ -83,7 +88,9 @@ return {
                     return passes._RouteXP({ pass }, {}, 3000, packId, function() return passes.IsOwned(ply, pass) end)
                 end
                 expect(route()[packId]).to.beNil()
-                paid = true
+                paid, context.currency = true, 0
+                local _, owned = economy._Quote(context, key)
+                expect(owned).to.equal("owned")
                 expect(route()[packId]).to.equal(3000)
                 paid, enabled = false, false
                 expect(route()[packId]).to.equal(3000)

@@ -1,7 +1,7 @@
 PASS.Name = "Crossfire Pass"
 PASS.Description = "Recover field dispatches from industrial streets and training yards. Earn eight calling cards, "
     .. "account XP and credits. Weekly pass challenges can be completed in any supported match."
-PASS.Price = 1600
+PASS.Price = 9000
 PASS.Order = 10
 PASS.ChallengesPerWeek = 4
 PASS.Challenges = {

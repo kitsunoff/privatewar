@@ -29,7 +29,8 @@ A missing card at boot is rejected rather than offered as broken art; a reached 
 
 ## Pass
 
-- Entry: 1,600 CR; 24 stable tiers costing 222,000 total pass XP (3,500 to 15,000 per tier).
+- Entry: 9,000 CR for new buyers; existing owners keep access. The 24 stable tiers cost 222,000 total pass XP
+  (3,500 to 15,000 per tier).
 - Rewards: eight pack-exclusive calling cards, 19,350 account XP and 1,200 CR before any missing/duplicate-card fallback.
 - Four weekly selections from eight pass-only templates: kills, headshots, hipfire kills, matches, wins, assists,
   multikill medals and streaks earned. Each completion grants 3,000 pass XP and 250–650 account XP, no CR.
