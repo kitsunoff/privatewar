@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 128" width="512" height="128">
+  <title>County Line</title>
+  <defs>
+    <linearGradient id="field" x2="0.86" y2="1"><stop stop-color="#766050"/><stop offset="1" stop-color="#2a1b26"/></linearGradient>
+    <pattern id="scan" width="8" height="8" patternUnits="userSpaceOnUse">
+      <path d="M0 1h8" stroke="#fff" stroke-opacity=".06"/>
+    </pattern>
+    <linearGradient id="veil"><stop stop-color="#2a1b26"/><stop offset=".45" stop-color="#2a1b26" stop-opacity=".15"/>
+      <stop offset=".85" stop-color="#2a1b26" stop-opacity="0"/><stop offset="1" stop-color="#2a1b26" stop-opacity=".5"/></linearGradient>
+  </defs>
+  <rect width="512" height="128" fill="url(#field)"/>
+  <path d="M0 91L90 18h320l102 70M0 94h512M0 52h512" fill="none" stroke="#fff" opacity=".08"/>
+
+<circle cx="292" cy="44" r="25" fill="#d49d79"/>
+<path d="M0 78l64-21 45 8 48-16 61 25 37-12 45 11 88-20 48 15 76-13v73H0z" fill="#574247"/>
+<path d="M0 99l86-18 85 8 86-19 56 19 105-8 94 17v30H0z" fill="#2c252b"/>
+<path d="M182 128l71-57 15 3-19 20 83 34z" fill="#715958"/>
+<path d="M233 118l16-15m3-11 6-9m-56-4V42h38v16h-38m57 16h32" fill="none" stroke="#f5cda1" stroke-width="3"/>
+<path d="M75 71V46m-12 7h25m338 18V46m-13 7h27" stroke="#ad8c79" stroke-width="2"/>
+  <rect width="512" height="128" fill="url(#scan)"/>
+  <rect width="512" height="128" fill="url(#veil)"/>
+  <path d="M9 28V9h29m436 0h29v19m0 73v18h-29m-436 0H9v-18" fill="none" stroke="#f5cda1" opacity=".8" stroke-width="2"/>
+  <rect x="19" y="17" width="5" height="5" fill="#f5cda1"/>
+  <text x="30" y="23" fill="#f5cda1" font-family="DejaVu Sans Mono, monospace" font-size="10" font-weight="bold" letter-spacing="1.25">OUTSKIRTS // 20</text>
+  <rect x="17" y="88" width="172" height="24" rx="2" fill="#2a1b26" opacity=".91"/>
+  <text x="22" y="105" fill="#f4eee4" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="bold" letter-spacing="1">COUNTY LINE</text>
+  <path d="M469 110h19m-15-4h15m-8-4h8" stroke="#f5cda1" stroke-width="1.5"/>
+</svg>
