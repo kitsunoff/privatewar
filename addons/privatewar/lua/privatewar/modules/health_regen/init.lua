@@ -66,15 +66,15 @@ local function heal(ply, window, now)
     if hp + amount == maxHp then clear(ply) end
 end
 
----@param now number
-local function tick(now)
+function MODULE:_Tick()
     -- A veto in another engine hook can suppress the post-hook entirely.
     if next(before) ~= nil then table.Empty(before) end
+    local now = CurTime()
     for ply, window in pairs(recovery().hurt) do heal(ply, window, now) end
 end
 
 PW.HookFor(MODULE, "_PW_PlayerDamageAccepted", function(_, ply) capture(ply) end)
-PW.HookFor(MODULE, "_PW_AfterModeThink", function() tick(CurTime()) end)
+PW.HookFor(MODULE, "_PW_AfterModeThink", function(self) PW.Call(self, "_Tick") end)
 for _, name in ipairs({ "PlayerSpawn", "DoPlayerDeath", "PlayerSilentDeath", "PlayerDisconnected" }) do
     PW.HookFor(MODULE, name, function(_, ply) clear(ply) end)
 end

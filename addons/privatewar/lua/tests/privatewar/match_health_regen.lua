@@ -72,7 +72,7 @@ local function step(state, at)
     assert(PW.Match)._Tick()
 end
 
----@return table<string, function>
+---@return table<string, function>, table<string, any>
 local function reinclude()
     local previous = rawget(_G, "MODULE")
     local definition = {}
@@ -84,7 +84,7 @@ local function reinclude()
     rawset(_G, "MODULE", previous)
     for name, callback in pairs(saved) do hook.Add(name, "PW.HealthRegen", callback) end
     assert(ok, tostring(err))
-    return assert(rawget(definition, "_EngineHooks"))
+    return assert(rawget(definition, "_EngineHooks")), definition
 end
 
 return {
@@ -288,25 +288,66 @@ return {
             expect(ply.hp).to.equal(45)
             local damage = { GetAttacker = function() return NULL end, GetDamage = function() return 5 end }
             engine("EntityTakeDamage", ply, damage)
-            local hooks = reinclude()
+            local hooks, definition = reinclude()
             ply.hp = 40
-            hooks.PostEntityTakeDamage({}, ply, damage, true)
+            hooks.PostEntityTakeDamage(definition, ply, damage, true)
             s.now = 16
-            hooks._PW_AfterModeThink({})
+            hooks._PW_AfterModeThink(definition)
             expect(ply.hp).to.equal(55)
             engine("PlayerSpawn", ply)
             s.now = 17
-            hooks._PW_AfterModeThink({})
+            hooks._PW_AfterModeThink(definition)
             expect(ply.hp).to.equal(55)
             notify("PW_RoundEnd", 1, 1, { 1, 0 })
-            local pausedHooks = reinclude()
-            pausedHooks._PW_PlayerDamageAccepted({}, ply)
+            local pausedHooks, pausedDefinition = reinclude()
+            pausedHooks._PW_PlayerDamageAccepted(pausedDefinition, ply)
             ply.hp = 50
-            pausedHooks.PostEntityTakeDamage({}, ply, damage, true)
+            pausedHooks.PostEntityTakeDamage(pausedDefinition, ply, damage, true)
             s.now = 24
-            pausedHooks._PW_AfterModeThink({})
+            pausedHooks._PW_AfterModeThink(pausedDefinition)
             expect(ply.hp).to.equal(50)
         end },
+        { name = "Passive HP: disable and re-enable in the same life cannot resume an old window", func = function(s)
+            local ply = s.human --[[@as PW.RegenTestActor]]
+            local mode = PW._Match.mode
+            hit(ply, 50, 50)
+            step(s, 12)
+            s.disabled = true
+            PW.Modules._Disable("health_regen", "test disable")
+            PW.Modules._Enable("health_regen")
+            s.disabled = false
+            step(s, 16)
+            expect(ply.hp).to.equal(50)
+            expect(PW._Match.phase).to.equal("LIVE")
+            expect(PW._Match.mode).to.equal(mode)
+            hit(ply, 10, 40)
+            step(s, 22)
+            expect(ply.hp).to.equal(60)
+        end },
+        { name = "Passive HP: a SetHealth error quarantines the module without breaking the match tick",
+            func = function(s)
+                local ply = s.human --[[@as PW.RegenTestActor]]
+                local writeAttempts, modeTicks = 0, 0
+                local mode = assert(PW._Match.mode)
+                mode.Think = function() modeTicks = modeTicks + 1 end
+                stub(ply, "SetHealth").with(function()
+                    writeAttempts = writeAttempts + 1
+                    error("test SetHealth failure")
+                end)
+                stub(PW._Call, "log").with(function() end)
+                hit(ply, 50, 50)
+                s.disabled = true
+                local survived = pcall(step, s, 16)
+                expect(survived).to.beTrue()
+                expect(writeAttempts).to.equal(1)
+                expect(IsValid(PW.Modules.Get("health_regen"))).to.beFalse()
+                expect(PW.Modules._DisabledReason("health_regen")).to.exist()
+                expect(PW._Match.phase).to.equal("LIVE")
+                expect(PW._Match.mode).to.equal(mode)
+                step(s, 17)
+                expect(writeAttempts).to.equal(1)
+                expect(modeTicks).to.equal(2)
+            end },
         { name = "Passive HP: disabling clears pending recovery even across module reload", func = function(s)
             local ply = s.human --[[@as PW.RegenTestActor]]
             hit(ply, 50, 50)
