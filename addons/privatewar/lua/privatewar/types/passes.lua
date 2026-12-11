@@ -118,7 +118,8 @@
 ---@field _CanPayTier? fun(ply: Player, claim: string): boolean server checks current ownership and threshold
 ---@field _QuoteTierReward fun(unlocks: PW.UnlocksLib, ply: Player, reward: PW.ChallengeReward, key: string):
 ---    PW.PassTierRewardQuote
----@field _SettleMilestoneModels fun(pass: PW.Pass, xp: integer, ply: Player, unlocks: PW.UnlocksLib) server only
+---@field _SettleMilestoneModels fun(pass: PW.Pass, xp: integer, ply: Player, unlocks: PW.UnlocksLib,
+---    store: PW.ProgressionStore) server only
 ---@field _ReconcileRewards fun(ply: Player, pass: PW.Pass, profile: PW.PassServerPlayer,
 ---    unlocks: PW.UnlocksLib, store: PW.ProgressionStore) server only
 ---@field _RewardXPFits fun(xp: integer?): boolean

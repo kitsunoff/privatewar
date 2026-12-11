@@ -45,9 +45,9 @@ end
 ---@param reached boolean
 ---@param owned boolean
 local function milestoneStatus(available, earned, reached, owned)
-    if not available then return "UNAVAILABLE" end
+    if not available then return "UNAVAILABLE LOCALLY" end
     if earned then return "OWNED" end
-    return reached and owned and "PENDING" or "LOCKED"
+    return reached and owned and "TIER REACHED · REQUIRES HOST CONTENT" or "LOCKED"
 end
 
 ---@type fun(w: number, h: number, aspect: number): number, number

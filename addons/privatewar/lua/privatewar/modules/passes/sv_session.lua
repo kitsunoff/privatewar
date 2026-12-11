@@ -105,6 +105,9 @@ function module:PW_PassTierPaid(ply, claim)
     local paid, id = profile.paidTiers or {}, pass.id
     paid[id], profile.paidTiers = i, paid
     profile.claims[id] = true
+    for _, track in ipairs(definitions) do
+        if track.hasMilestoneModels then profile.claims[track.id] = true end
+    end
 end
 
 function lib._QuoteTierReward(unlocks, ply, reward, key)
@@ -139,20 +142,50 @@ local function grantTier(unlocks, store, ply, reward, key)
     return reason
 end
 
-function lib._SettleMilestoneModels(pass, xp, ply, unlocks)
-    if not pass.hasMilestoneModels then return end
-    local progression = PW.Modules.Get("progression")
-    if progression == nil or not progression:IsValid()
+---Reserve the ordinary item keys of this track until their receipts are paid, even at future tiers.
+---@param pass PW.Pass
+---@param ply Player
+---@param unlocks PW.UnlocksLib
+---@param state PW.ProgressionState
+---@param prefix string
+---@return table<string, boolean>
+local function outstandingRewards(pass, ply, unlocks, state, prefix)
+    ---@type table<string, boolean>
+    local reserved = {}
+    local grants = state.grants or {}
+    for _, tier in ipairs(pass.tiers) do
+        local items = tier.reward.items
+        if items == nil or unlocks.HasClaim(ply, prefix .. tier.id) then continue end
+        for _, item in ipairs(items) do
+            local key = unlocks.KeyOf(item)
+            if key ~= nil and grants[key] == nil then reserved[key] = true end
+        end
+    end
+    return reserved
+end
+
+function lib._SettleMilestoneModels(pass, xp, ply, unlocks, store)
+    if xp <= 0 or not pass.hasMilestoneModels then return end
+    local progression, owner = PW.Progression, PW.Modules.Get("progression")
+    if progression == nil or owner == nil or not owner:IsValid()
         or not unlocks.IsReady(ply) or not lib.IsOwned(ply, pass) then return end
-    local threshold = 0
+    local prefix = "pass:" .. pass.id .. ":"
+    local pending = store.passReceiptOffers[ply]
+    if pending ~= nil and SysTime() < pending.deadline and not string.StartsWith(pending.claim, prefix) then return end
+    local state = progression._StateOf(store, ply)
+    local reserved = outstandingRewards(pass, ply, unlocks, state, prefix)
+    local limit, threshold = unlocks.MaxGrants - table.Count(reserved), 0
     for _, entry in ipairs(pass.tiers) do
         threshold = threshold + entry.xp
         if xp < threshold then break end
         local model = entry.milestoneModel
         if model == nil or unlocks.IsEntitled(ply, "models", model.id) then continue end
         local item = unlocks.Describe({ kind = "models", id = model.id })
-        -- The entitlement itself is durable. Never consume a receipt or pay fallback for this bonus.
-        if item.valid then unlocks.Grant(ply, { item.key }, { source = "pass" }) end
+        -- Do not turn a later ordinary award of this model into a duplicate payout.
+        if item.valid and not reserved[item.key] then
+            if table.Count(state.grants or {}) >= limit then return end
+            unlocks.Grant(ply, { item.key }, { source = "pass" })
+        end
     end
 end
 
@@ -160,6 +193,7 @@ function lib._ReconcileRewards(ply, pass, profile, unlocks, store)
     if not unlocks.IsReady(ply) or not lib.IsOwned(ply, pass) then return end
     local id, xp, threshold = pass.id, profile.xp[pass.id] or 0, 0
     profile.claims[id] = nil
+    lib._SettleMilestoneModels(pass, xp, ply, unlocks, store)
     if profile.badReward ~= nil and profile.badReward[id] then return end
     for _, entry in ipairs(pass.tiers) do
         threshold = threshold + entry.xp
@@ -176,8 +210,6 @@ function lib._ReconcileRewards(ply, pass, profile, unlocks, store)
         end
         return
     end
-    -- Guaranteed rewards get first use of the finite entitlement storage, including pending receipt ACKs.
-    lib._SettleMilestoneModels(pass, xp, ply, unlocks)
 end
 
 ---@param pass PW.Pass

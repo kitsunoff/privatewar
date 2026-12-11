@@ -112,18 +112,17 @@ local function inspect(view, index)
         or (index == view.nextTier and "NEXT TIER" or "LOCKED"))
     view.preview:SetPreview(visual.preview, visual.name, visual.kind, true)
     view.detail:SetTitle(string.format("TIER %d · %s", index, status))
-    ---@type { [1]: string, [2]: string }[]
-    local details = { { visual.kind, visual.name }, { "Tier cost", string.format("%d pass XP", row.tier.xp) } }
+    view.detail:SetRows({ { visual.kind, visual.name }, { "Tier cost", string.format("%d pass XP", row.tier.xp) } })
+    local text = rewardText(row.tier.reward, view.economy)
     local milestone, passes, unlocks = row.tier.milestoneModel, PW.Passes, PW.Unlocks
     if milestone ~= nil and passes ~= nil and unlocks ~= nil then
         local item = unlocks.Describe({ kind = "models", id = milestone.id })
         local player, state = LocalPlayer(), passes.GetState(view.id)
         local earned = IsValid(player) and unlocks.IsEntitled(player, "models", milestone.id)
         local label = track.MilestoneStatus(item.valid, earned, row.into == row.tier.xp, state ~= nil and state.owned)
-        details[#details + 1] = { milestone.name, label }
+        text = text .. (text == "" and "" or " · ") .. milestone.name .. ": " .. label
     end
-    view.detail:SetRows(details)
-    view.detail:SetText(rewardText(row.tier.reward, view.economy))
+    view.detail:SetText(text)
     view.alternate:SetText(string.format("SWITCH PREVIEW  ·  %d / %d", view.variant, #visuals))
     view.alternate:SetVisible(not view.showingChallenges and #visuals > 1)
     view:InvalidateLayout()

@@ -46,7 +46,7 @@ return {
                 stub(economy, "_Active").with(function() return true end)
                 stub(unlocks, "IsReady").with(function() return ready end)
                 stub(unlocks, "IsUnlocked").with(function() error("must not consult unlock overrides") end)
-                stub(unlocks, "HasClaim").with(function() error("must not read or consume a legacy receipt") end)
+                stub(unlocks, "HasClaim").with(function() return true end)
                 stub(unlocks, "IsEntitled").with(function(_, kind) return kind == "passes" and paid or
                     kind == "models" and earned end)
                 stub(unlocks, "Describe").with(function()
@@ -61,7 +61,8 @@ return {
                     earned = true
                     return 1
                 end)
-                local function settle(xp) passes._SettleMilestoneModels(pass, xp, ply, unlocks) end
+                local store = assert(PW.Progression)._NewStore()
+                local function settle(xp) passes._SettleMilestoneModels(pass, xp, ply, unlocks, store) end
                 settle(30)
                 ready = true
                 settle(30)
@@ -83,12 +84,13 @@ return {
             end
         },
         {
-            name = "The ordinary card, XP and CR keep the last grant slot before a deferred bonus model",
+            name = "A future card reserves the last grant slot both before and during its ACK",
             func = function()
                 local passes, unlocks, progression = assert(PW.Passes), assert(PW.Unlocks), assert(PW.Progression)
                 local ply = { IsValid = function() return true end, IsPlayer = function() return true end,
                     IsBot = function() return false end } --[[@as Player]]
                 local def = fixture()
+                def.Tiers[1].milestoneModel, def.Tiers[2].milestoneModel = def.Tiers[2].milestoneModel, nil
                 def.Tiers[2].reward = { xp = 20, currency = 150, duplicateCurrency = 25,
                     items = { { kind = "cards", id = "legacy" } } }
                 local pass = assert(passes._Compile(packId, def, function() return true end))
@@ -123,11 +125,16 @@ return {
                     return unlocks._Grant(store, owner, items, opts)
                 end)
                 ---@type PW.PassServerPlayer
-                local profile = { file = { v = 1, passes = {} }, xp = { [packId] = 30 }, dirty = {}, claims = {} }
+                local profile = { file = { v = 1, passes = {} }, xp = { [packId] = 10 }, dirty = {}, claims = {} }
                 local function reconcile() passes._ReconcileRewards(ply, pass, profile, unlocks, store) end
                 reconcile()
                 expect(#deltas).to.equal(0)
+                expect(store.passReceiptOffers[ply]).to.beNil()
+                profile.xp[packId] = 30
+                reconcile()
                 local offer = assert(store.passReceiptOffers[ply])
+                reconcile()
+                expect(#deltas).to.equal(0)
                 expect(unlocks._AckPassTier(store, ply, offer.nonce, claim, offer.deadline - 1)).to.beTrue()
                 expect(deltas[1].xp).to.equal(20)
                 expect(deltas[1].earned).to.equal(150)
@@ -136,6 +143,12 @@ return {
                 expect(#deltas).to.equal(1)
                 expect((state.grants or {})[model]).to.beNil()
                 expect(unlocks._Revoke(store, ply, { "cards:fixture_1" }, { source = "fixture" })).to.equal(1)
+                local foreign = "pass:another_track:t01"
+                expect(unlocks._OfferPassTier(store, ply, foreign, function() return 0 end)).to.equal("receiptpending")
+                local other = assert(store.passReceiptOffers[ply])
+                reconcile()
+                expect(#deltas).to.equal(2)
+                expect(unlocks._AckPassTier(store, ply, other.nonce, foreign, other.deadline - 1)).to.beTrue()
                 reconcile()
                 expect(assert(deltas[3].granted)[model].source).to.equal("pass")
                 expect(deltas[3].xp).to.equal(0)
@@ -144,13 +157,81 @@ return {
             end
         },
         {
-            name = "Model milestone presentation distinguishes unavailable, locked, pending, and owned",
+            name = "Later receipt errors do not suppress an earlier reached bonus when capacity is available",
+            func = function()
+                local passes, unlocks = assert(PW.Passes), assert(PW.Unlocks)
+                local ply = {} --[[@as Player]]
+                local def = fixture()
+                def.Tiers[1].milestoneModel, def.Tiers[2].milestoneModel = def.Tiers[2].milestoneModel, nil
+                local pass = assert(passes._Compile(packId, def, function() return true end))
+                local store = assert(PW.Progression)._NewStore()
+                local reason, grants, mounted, entitled = "", 0, false, false
+                stub(assert(PW.Economy), "_Active").with(function() return true end)
+                stub(unlocks, "IsReady").with(function() return true end)
+                stub(unlocks, "HasClaim").with(function(_, key) return key == "pass:" .. packId .. ":t01" end)
+                stub(unlocks, "IsEntitled").with(function(_, kind) return kind == "passes" or entitled end)
+                stub(unlocks, "Describe").with(function()
+                    return { kind = "models", id = arcticId, key = "models:" .. arcticId,
+                        name = "Arctic", valid = mounted }
+                end)
+                stub(unlocks, "Grant").with(function() grants, entitled = grants + 1, true return 1 end)
+                stub(unlocks, "_GrantPassTier").with(function() return 0, reason end)
+                for _, failure in ipairs({ "receiptfull", "receipttimeout", "badreward" }) do
+                    reason, mounted, entitled = failure, false, false
+                    ---@type PW.PassServerPlayer
+                    local profile = { file = { v = 1, passes = {} }, xp = { [packId] = 30 }, dirty = {}, claims = {} }
+                    local before = grants
+                    passes._ReconcileRewards(ply, pass, profile, unlocks, store)
+                    expect(assert(profile.badReward)[packId]).to.beTrue()
+                    expect(grants).to.equal(before)
+                    mounted = true
+                    passes._ReconcileRewards(ply, pass, profile, unlocks, store)
+                    passes._ReconcileRewards(ply, pass, profile, unlocks, store)
+                    expect(grants).to.equal(before + 1)
+                end
+            end
+        },
+        {
+            name = "Reserve counts a repeated ordinary reward once but never grants an overlapping model early",
+            func = function()
+                local passes, unlocks, progression = assert(PW.Passes), assert(PW.Unlocks), assert(PW.Progression)
+                local ply = {} --[[@as Player]]
+                local store, def, earned = progression._NewStore(), fixture(), false
+                def.Tiers[1].milestoneModel, def.Tiers[2].milestoneModel = def.Tiers[2].milestoneModel, nil
+                ---@type table<string, PW.UnlockGrantMeta>
+                local existing = {}
+                for i = 1, unlocks.MaxGrants - 2 do existing["cards:fixture_" .. i] = { source = "fixture", at = 0 } end
+                progression._StateOf(store, ply).grants = existing
+                stub(assert(PW.Economy), "_Active").with(function() return true end)
+                stub(unlocks, "IsReady").with(function() return true end)
+                stub(unlocks, "HasClaim").with(function(_, key) return key == "pass:" .. packId .. ":t01" end)
+                stub(unlocks, "IsEntitled").with(function(_, kind) return kind == "passes" or earned end)
+                stub(unlocks, "Describe").with(function()
+                    return { kind = "models", id = arcticId, key = "models:" .. arcticId,
+                        name = "Arctic", valid = true }
+                end)
+                stub(unlocks, "Grant").with(function() earned = true return 1 end)
+                local function settle()
+                    local pass = assert(passes._Compile(packId, def, function() return true end))
+                    passes._SettleMilestoneModels(pass, 10, ply, unlocks, store)
+                end
+                def.Tiers[2].reward.items = { { kind = "models", id = arcticId } }
+                settle()
+                expect(earned).to.beFalse()
+                def.Tiers[2].reward.items = { { kind = "cards", id = "legacy" } }
+                def.Tiers[3] = { id = "t03", xp = 30, reward = def.Tiers[2].reward }
+                settle()
+                expect(earned).to.beTrue()
+            end
+        },
+        {
+            name = "Model milestone presentation reports local absence and never assumes host availability",
             func = function()
                 local track = assert(PW.UI).PassTrack
-                expect(track.MilestoneStatus(false, false, true, true)).to.equal("UNAVAILABLE")
+                expect(track.MilestoneStatus(false, false, true, true)).to.equal("UNAVAILABLE LOCALLY")
                 expect(track.MilestoneStatus(true, false, true, false)).to.equal("LOCKED")
                 expect(track.MilestoneStatus(true, false, false, true)).to.equal("LOCKED")
-                expect(track.MilestoneStatus(true, false, true, true)).to.equal("PENDING")
+                expect(track.MilestoneStatus(true, false, true, true)).to.equal("TIER REACHED · REQUIRES HOST CONTENT")
                 expect(track.MilestoneStatus(true, true, true, true)).to.equal("OWNED")
             end
         },

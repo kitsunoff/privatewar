@@ -35,8 +35,12 @@ A missing card at boot is rejected rather than offered as broken art; a reached 
   missing/duplicate-card fallback. With the original operator assets mounted, model milestones are Arctic (tier 4),
   SEB (8), Guerilla (12), SWAT (16), Leet (20) and Phoenix (24). They have no individual price or level unlock.
 - Reached milestones grant only the operator, even if their original tier was claimed on an older build or the pass
-  is not active. Missing models wait for a later reconciliation; they pay no replacement credits and do not consume
-  a tier receipt. Install the originals on both the server and clients for gameplay and previews.
+  is not active. Missing models or insufficient storage defer the grant without replacement credits or a tier
+  receipt. Slots for unclaimed calling cards, including future tiers, take priority. Install the originals on both
+  the server and clients; a local preview cannot confirm the host has the model.
+- Standard Private War policies still apply: with the economy off, the pass is accessible without a purchase,
+  but milestones still require pass XP. The sandbox `unlockall` setting may let humans equip mounted models
+  without earning the grant; it does not award the model entitlement or purchase the pass.
 - Four weekly selections from eight pass-only templates: kills, headshots, hipfire kills, matches, wins, assists,
   multikill medals and streaks earned. Each completion grants 3,000 pass XP and 250–650 account XP, no CR.
 - Challenges do not require this pack's maps, a particular SWEP or a particular objective mode. Streak and medal
