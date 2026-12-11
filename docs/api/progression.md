@@ -87,8 +87,8 @@ retain the progression view's fallback. Only the server mutates grants and claim
 | `IsEntitled(ply, kind, id) -> boolean` | Shared. Granted, or purchased while economy is active, independent of the decision |
 | `ListEntitled(ply) -> table<string, PW.UnlockGrantMeta>` | Shared. Stored entitlements by key. Purchases have `source = "purchase"`, `at = 0`. Uploaded grants on the server have `source = "grant"`, `at = 0`; grants made in the current session retain their metadata |
 | `ListUnlocked(ply, kind) -> string[]` | Shared. Sorted unlocked ids of enabled definitions; options use `<weapon>:<option>` and are enumerated from curation |
-| `HasClaim(ply, grant) -> boolean` | Shared. Whether the grant id has been claimed (uploaded or recorded in the session on the server; local file on the client). On the server, wait for `IsReady` before checking |
-| `IsReady(ply) -> boolean` | Server. True only for a human whose unlock upload was accepted |
+| `HasClaim(ply, grant) -> boolean` | Shared. Checks rolling claims and pass tier receipts. On the server, `IsReady` is required; a false result for a tier id is not conclusive before the separate receipt upload |
+| `IsReady(ply) -> boolean` | Server. True only for a human whose ordinary unlock upload was accepted. Does not report pass receipt readiness |
 | `Grant(ply, items, opts) -> integer, string?` | Server. Takes an array of `PW.UnlockItem` or key strings and `PW.UnlockGrantOptions`; returns newly added key count and refusal, if any |
 | `Revoke(ply, items, opts) -> integer, string?` | Server. Same inputs; returns removed grant count and refusal, if any. Never removes purchases or claims |
 | `LockedOptions(ply, weaponId, build) -> table<string, boolean>`, `AttachmentLimit(ply, weaponId) -> integer` | Shared. See the `PW.Progression` wrappers of the same name |
@@ -112,12 +112,18 @@ Before the accepted upload, both return `0, "notready"` for a valid human withou
 refreshing or notifying. A successful grant flushes the pending delta at once. A grant or revoke that changes
 keys refreshes classes and notifies; a claim-only grant does not send an item notification.
 
-To award items, XP or currency together, defer the **entire** reward until `IsReady`. Then check the claim and
-call `Grant` with the items and `xp`/`currency` in its options (the weekly challenges module does this). With a
-successful grant the items, claim and balances travel in one delta; the client persists the claim first.
-For a balance-only reward use an empty item array and a grant id. Queuing XP with `PW.Progression.AddXP` and
-currency with `PW.Progression.AddCurrency` before a `Grant` still works, but books that XP under `@other`. Grants and claims are forgeable by design, like
-progression; there is no new host setting.
+For an ordinary reward (including weekly and pass challenges), defer the **entire** award until `IsReady`.
+Then check the claim and call `Grant` with the items and `xp`/`currency` in its options. On success, the items,
+rolling claim and balances travel in one delta; the client persists the claim first. For a balance-only reward,
+use an empty item array and a grant id. Queuing XP with `PW.Progression.AddXP` and currency with
+`PW.Progression.AddCurrency` before a `Grant` still works, but books that XP under `@other`.
+
+The `pass:<pass>:<tier>` id format is reserved for tier rewards with source `pass`. This path also requires the
+separate receipt upload. It offers a permanent receipt instead of a rolling claim. An offer returns
+`0, "receiptpending"`; nothing is paid until the owner acknowledges the saved receipt. A full receipt index
+refuses new tiers (`receiptfull`) without evicting old receipts. An expired offer cannot be retried on the same
+connection (`receipttimeout`). See [Pass tier receipts](#pass-tier-receipts). All claims and receipts are forgeable
+by design, like progression.
 
 ```lua
 -- Server: after PW.Unlocks.IsReady(ply) and the claim check.
@@ -283,7 +289,7 @@ No return value (`PW.Notify`).
 
 | Hook | Arguments | When |
 | --- | --- | --- |
-| `PW_ProgressionXP` | `ply, xp, weaponClass?` | After every gain; `xp` is the scaled amount plus the rested bonus (the weapon gets only the scaled amount) |
+| `PW_ProgressionXP` | `ply, xp, weaponClass?, matchAward?` | After a positive scaled account gain, including any rested bonus (the weapon gets only the scaled amount). `matchAward` is `true` for `PW_ScoreEvent` XP, `false` for direct `AddXP`, and absent for claimed rewards. Passes route only score-event XP earned during `LIVE` |
 | `PW_ProgressionLevelUp` | `ply, level, oldLevel` | The player level grew (a gain can skip levels) |
 | `PW_ProgressionWeaponLevelUp` | `ply, weaponClass, level, oldLevel` | The weapon level grew |
 
@@ -317,7 +323,7 @@ sessions. Code: `sh_storage.lua` (pure: checks, delta apply, file shape, wire en
   0 or are dropped, so a hand-edited file never causes an error.
 - The file is written after every applied delta.
 
-Grants and claims are kept separately in `data/privatewar/unlocks.json`
+Grants and ordinary rolling claims are kept separately in `data/privatewar/unlocks.json`
 (`PW.Unlocks.FilePath = "privatewar/unlocks.json"`, `PW.Unlocks.FileVersion = 1`):
 
 ```json
@@ -374,6 +380,23 @@ and id, collapses duplicates and retains valid keys for content not installed on
 installs the validated sets as the initial state, marks `IsReady` true and refreshes classes. There is no union
 with early grants or claims: operations before readiness are refused. New keys at capacity return `full`, without
 evicting uploaded keys.
+
+### Pass tier receipts
+
+The client stores up to `MaxPassReceipts` (768) permanent tier ids in `data/privatewar/pass_receipts.json`
+(`{ "v": 1, "receipts": { "pass:example:first": true } }`). These ids do not occupy rolling claim slots.
+A missing receipt file starts empty; an invalid file or unverified write blocks tier payouts rather than resetting it.
+
+| Message | Direction | Contract |
+| --- | --- | --- |
+| `pw_unlocks_pass_receipts_upload` | Client to server | Sent after the ordinary unlock upload. Up to six ordered parts of up to 128 ids, accepted only as a complete batch. Each part has a 1-based index and total (UInt(8) each), version UInt(8) (1), count UInt(16), then ids with UInt(8) byte lengths |
+| `pw_unlocks_pass_receipt_offer` | Server to owner | At most one outstanding offer per connection, valid for 10 seconds: nonzero nonce UInt(32), then tier id string |
+| `pw_unlocks_pass_receipt_ack` | Owner to server | Echoes the nonce and tier id only after saving and reading back the receipt |
+
+A matching, timely acknowledgment consumes the receipt before the server revalidates eligibility and the reward.
+A successful payout sends a separate `pw_progression_delta` for the tier, with no rolling claim or unrelated pending
+progress. If revalidation fails or the client disconnects after saving but before payout, a retained receipt can
+prevent retry on this or another host even though the reward was not delivered.
 
 ### Server rules
 
@@ -574,9 +597,11 @@ messages as before, and keeps the same `challenge:<week>:<instance>` and `challe
 `PW.Challenges.GetWeek`, `GetActive` and `GetProgress` still refer to the weekly set.
 
 `PW_ChallengeProgress(ply, id, objective, value, target, trackKey)`,
-`PW_ChallengeCompleted(ply, id, label, trackKey)` and `PW_ChallengeBonus(ply, label, trackKey)` append the track key.
-Existing listeners may ignore the added argument. A listener that handles only weekly notifications should check
-for `weekly`. Other tracks do not write `challenges.json` or use its weekly network messages.
+`PW_ChallengeCompleted(ply, id, weekLabel, trackKey)` and `PW_ChallengeBonus(ply, weekLabel, trackKey)` append the track
+key. Progress and completion can now come from `weekly` or `pass:<passId>`; the built-in pass tracks have no set
+bonus. Weekly-only listeners must require `trackKey == "weekly"`. Listeners that handle all tracks should include
+`trackKey` when identifying a challenge, since instance ids can overlap. Pass tracks use their own storage and wire
+messages, not `challenges.json` or its weekly messages.
 
 ### Simulation
 
