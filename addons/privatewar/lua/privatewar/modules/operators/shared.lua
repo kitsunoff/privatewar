@@ -53,8 +53,18 @@ end
 
 ---@return table<string, string>
 local function stockModels()
-    local all = player_manager.AllValidModels()
-    return istable(all) and all or {}
+    local all = player_manager.AllValidModels() --[[@as table<string, string>]]
+    if not istable(all) then return {} end
+    ---@type table<string, boolean>
+    local reserved = {}
+    PW.Notify("PW_ReserveOperatorPaths", reserved)
+    if next(reserved) == nil then return all end
+    ---@type table<string, string>
+    local stock = {}
+    for name, path in pairs(all) do
+        if isstring(path) and not reserved[lib.NormalPath(path)] then stock[name] = path end
+    end
+    return stock
 end
 
 function lib.LiveInput(unlocked, requirement)

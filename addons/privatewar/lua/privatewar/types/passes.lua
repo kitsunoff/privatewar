@@ -10,10 +10,15 @@
 ---@field Challenges? string[]
 ---@field ChallengesPerWeek? integer
 
+---@class PW.PassMilestoneModel
+---@field id string a MODEL id, independent of the tier receipt
+---@field name string display name even when the model is unavailable
+
 ---@class PW.PassTier
 ---@field id string
 ---@field xp integer
 ---@field reward PW.ChallengeReward
+---@field milestoneModel? PW.PassMilestoneModel
 
 ---@class PW.Pass
 ---@field id string
@@ -26,6 +31,7 @@
 ---@field total integer
 ---@field challenges table<string, boolean>
 ---@field count integer
+---@field hasMilestoneModels? boolean
 
 ---@class PW.PassFileRow
 ---@field xp integer
@@ -35,6 +41,17 @@
 ---@class PW.PassFile
 ---@field v integer
 ---@field passes table<string, PW.PassFileRow>
+
+---@class PW.PassServerPlayer
+---@field file PW.PassFile
+---@field xp table<string, integer>
+---@field active? string
+---@field publishedActive? string
+---@field dirty table<string, boolean>
+---@field pendingViews? table<string, boolean>
+---@field claims table<string, boolean>
+---@field badReward? table<string, boolean> pass ids blocked by a terminal reward error
+---@field paidTiers? table<string, integer> latest tier acknowledgment to present once
 
 ---@class PW.PassUploadBatch
 ---@field total integer
@@ -101,6 +118,9 @@
 ---@field _CanPayTier? fun(ply: Player, claim: string): boolean server checks current ownership and threshold
 ---@field _QuoteTierReward fun(unlocks: PW.UnlocksLib, ply: Player, reward: PW.ChallengeReward, key: string):
 ---    PW.PassTierRewardQuote
+---@field _SettleMilestoneModels fun(pass: PW.Pass, xp: integer, ply: Player, unlocks: PW.UnlocksLib) server only
+---@field _ReconcileRewards fun(ply: Player, pass: PW.Pass, profile: PW.PassServerPlayer,
+---    unlocks: PW.UnlocksLib, store: PW.ProgressionStore) server only
 ---@field _RewardXPFits fun(xp: integer?): boolean
 ---@field _ChallengeRewardsFit fun(ch: PW.ChallengesLib, template: PW.ChallengeTemplate): boolean
 

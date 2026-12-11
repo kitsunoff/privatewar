@@ -13,7 +13,9 @@ end
 
 ---@param reward PW.ChallengeReward
 ---@param resolve PW.UIPassResolve
-local function rewardVisuals(reward, resolve)
+---@param milestone? PW.PassMilestoneModel
+local function rewardVisuals(reward, resolve, milestone)
+    ---@type PW.UIPassVisual[], integer, integer
     local visuals, models, art = {}, 0, 0
     for _, item in ipairs(reward.items or {}) do
         local preview, name = resolve(item)
@@ -24,11 +26,28 @@ local function rewardVisuals(reward, resolve)
         table.insert(visuals, model and models + 1 or (preview and models + art + 1 or #visuals + 1), visual)
         if model then models = models + 1 elseif preview then art = art + 1 end
     end
-    if #visuals > 0 then return visuals end
-    local xp = (reward.xp or 0) > 0
-    return { { name = xp and string.format("%d XP", reward.xp) or string.format("%d CR", reward.currency or 0),
-        kind = xp and "Account XP" or "Currency", preview = { type = "material",
-            path = xp and "icon16/star.png" or "icon16/coins.png" } } }
+    if #visuals == 0 then
+        local xp = (reward.xp or 0) > 0
+        visuals[1] = { name = xp and string.format("%d XP", reward.xp) or string.format("%d CR", reward.currency or 0),
+            kind = xp and "Account XP" or "Currency", preview = { type = "material",
+                path = xp and "icon16/star.png" or "icon16/coins.png" } }
+    end
+    if milestone ~= nil then
+        local preview = resolve({ kind = "models", id = milestone.id })
+        visuals[#visuals + 1] = { name = milestone.name, kind = "Operator",
+            preview = preview or { type = "material", path = "icon16/user.png" } }
+    end
+    return visuals
+end
+
+---@param available boolean
+---@param earned boolean
+---@param reached boolean
+---@param owned boolean
+local function milestoneStatus(available, earned, reached, owned)
+    if not available then return "UNAVAILABLE" end
+    if earned then return "OWNED" end
+    return reached and owned and "PENDING" or "LOCKED"
 end
 
 ---@type fun(w: number, h: number, aspect: number): number, number
@@ -37,4 +56,4 @@ local fit = function(w, h, aspect)
     return width, width / aspect
 end
 
-assert(PW.UI).PassTrack = { Indices = indices, Visuals = rewardVisuals, Fit = fit }
+assert(PW.UI).PassTrack = { Indices = indices, Visuals = rewardVisuals, Fit = fit, MilestoneStatus = milestoneStatus }

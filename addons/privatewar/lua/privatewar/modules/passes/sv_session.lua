@@ -1,17 +1,6 @@
 local lib = assert(PW.Passes)
 local module = MODULE
 
----@class PW.PassServerPlayer
----@field file PW.PassFile
----@field xp table<string, integer>
----@field active? string
----@field publishedActive? string
----@field dirty table<string, boolean>
----@field pendingViews? table<string, boolean>
----@field claims table<string, boolean>
----@field badReward? table<string, boolean> pass ids blocked by a terminal reward error
----@field paidTiers? table<string, integer> latest tier acknowledgment to present once
-
 ---@type table<Player, PW.PassServerPlayer>
 local players = rawget(lib, "_Players") or setmetatable({}, { __mode = "k" })
 rawset(lib, "_Players", players)
@@ -137,34 +126,46 @@ function lib._QuoteTierReward(unlocks, ply, reward, key)
 end
 
 ---@param unlocks PW.UnlocksLib
+---@param store PW.ProgressionStore
 ---@param ply Player
 ---@param reward PW.ChallengeReward
 ---@param key string
 ---@return string?
-local function grantTier(unlocks, ply, reward, key)
+local function grantTier(unlocks, store, ply, reward, key)
     if unlocks.HasClaim(ply, key) then return "claimed" end
-    local store = PW._Progression
-    if store == nil then return "notready" end
     local _, reason = unlocks._GrantPassTier(store, ply, function()
         return lib._QuoteTierReward(unlocks, ply, reward, key)
     end)
     return reason
 end
 
----@param ply Player
----@param pass PW.Pass
----@param profile PW.PassServerPlayer
-local function reconcile(ply, pass, profile)
-    local unlocks = PW.Unlocks
-    if unlocks == nil or not unlocks.IsReady(ply) or not owns(ply, pass) then return end
+function lib._SettleMilestoneModels(pass, xp, ply, unlocks)
+    if not pass.hasMilestoneModels then return end
+    local progression = PW.Modules.Get("progression")
+    if progression == nil or not progression:IsValid()
+        or not unlocks.IsReady(ply) or not lib.IsOwned(ply, pass) then return end
+    local threshold = 0
+    for _, entry in ipairs(pass.tiers) do
+        threshold = threshold + entry.xp
+        if xp < threshold then break end
+        local model = entry.milestoneModel
+        if model == nil or unlocks.IsEntitled(ply, "models", model.id) then continue end
+        local item = unlocks.Describe({ kind = "models", id = model.id })
+        -- The entitlement itself is durable. Never consume a receipt or pay fallback for this bonus.
+        if item.valid then unlocks.Grant(ply, { item.key }, { source = "pass" }) end
+    end
+end
+
+function lib._ReconcileRewards(ply, pass, profile, unlocks, store)
+    if not unlocks.IsReady(ply) or not lib.IsOwned(ply, pass) then return end
     local id, xp, threshold = pass.id, profile.xp[pass.id] or 0, 0
     profile.claims[id] = nil
     if profile.badReward ~= nil and profile.badReward[id] then return end
     for _, entry in ipairs(pass.tiers) do
         threshold = threshold + entry.xp
-        if xp < threshold then return end
+        if xp < threshold then break end
         local claim = "pass:" .. id .. ":" .. entry.id
-        local reason = grantTier(unlocks, ply, entry.reward, claim)
+        local reason = grantTier(unlocks, store, ply, entry.reward, claim)
         if reason == "claimed" then continue end
         if reason == "badreward" or reason == "receipttimeout" or reason == "receiptfull" then
             local blocked = profile.badReward or {}
@@ -175,6 +176,8 @@ local function reconcile(ply, pass, profile)
         end
         return
     end
+    -- Guaranteed rewards get first use of the finite entitlement storage, including pending receipt ACKs.
+    lib._SettleMilestoneModels(pass, xp, ply, unlocks)
 end
 
 ---@param pass PW.Pass
@@ -313,7 +316,10 @@ local function publish(ply, profile)
     profile.publishedActive = current ~= nil and current.id or nil
     ---@type table<string, boolean>
     local pending = {}
-    for _, pass in ipairs(definitions) do pending[pass.id] = true end
+    for _, pass in ipairs(definitions) do
+        pending[pass.id] = true
+        if pass.hasMilestoneModels then profile.claims[pass.id] = true end
+    end
     profile.pendingViews = pending
 end
 
@@ -332,9 +338,12 @@ end
 ---@param ply Player
 ---@param profile PW.PassServerPlayer
 local function publishNext(ply, profile)
+    local unlocks, store = PW.Unlocks, PW._Progression
     for _, pass in ipairs(definitions) do
         local id = pass.id
-        if profile.claims[id] then reconcile(ply, pass, profile) end
+        if profile.claims[id] and unlocks ~= nil and store ~= nil then
+            lib._ReconcileRewards(ply, pass, profile, unlocks, store)
+        end
         local paid = profile.paidTiers
         local tier = paid ~= nil and paid[id] or nil
         if tier ~= nil or profile.dirty[id] then
@@ -359,6 +368,10 @@ end
 
 function module:PW_WeaponsLoaded()
     refresh()
+    for _, pass in ipairs(definitions) do
+        if not pass.hasMilestoneModels then continue end
+        for _, profile in pairs(players) do profile.claims[pass.id] = true end
+    end
 end
 
 function module:PW_ChallengeWeek()

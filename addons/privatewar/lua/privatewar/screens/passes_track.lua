@@ -57,7 +57,8 @@ end
 ---@return PW.UIStorePreview?, string
 local function resolve(item)
     local registry = PW.Registries[item.kind]
-    local preview = kit.Store and kit.Store.Preview(item.kind, registry and registry.Get(item.id))
+    local entity = registry and registry.Get(item.id)
+    local preview = entity and entity:IsValid() and kit.Store and kit.Store.Preview(item.kind, entity) or nil
     if preview and ((preview.type == "model" and not file.Exists(preview.path, "GAME"))
         or (preview.type == "material" and Material(preview.path, "smooth"):IsError())) then preview = nil end
     return preview, PW.Unlocks and PW.Unlocks.Describe(item).name or item.id
@@ -111,7 +112,17 @@ local function inspect(view, index)
         or (index == view.nextTier and "NEXT TIER" or "LOCKED"))
     view.preview:SetPreview(visual.preview, visual.name, visual.kind, true)
     view.detail:SetTitle(string.format("TIER %d · %s", index, status))
-    view.detail:SetRows({ { visual.kind, visual.name }, { "Tier cost", string.format("%d pass XP", row.tier.xp) } })
+    ---@type { [1]: string, [2]: string }[]
+    local details = { { visual.kind, visual.name }, { "Tier cost", string.format("%d pass XP", row.tier.xp) } }
+    local milestone, passes, unlocks = row.tier.milestoneModel, PW.Passes, PW.Unlocks
+    if milestone ~= nil and passes ~= nil and unlocks ~= nil then
+        local item = unlocks.Describe({ kind = "models", id = milestone.id })
+        local player, state = LocalPlayer(), passes.GetState(view.id)
+        local earned = IsValid(player) and unlocks.IsEntitled(player, "models", milestone.id)
+        local label = track.MilestoneStatus(item.valid, earned, row.into == row.tier.xp, state ~= nil and state.owned)
+        details[#details + 1] = { milestone.name, label }
+    end
+    view.detail:SetRows(details)
     view.detail:SetText(rewardText(row.tier.reward, view.economy))
     view.alternate:SetText(string.format("SWITCH PREVIEW  ·  %d / %d", view.variant, #visuals))
     view.alternate:SetVisible(not view.showingChallenges and #visuals > 1)
@@ -255,7 +266,7 @@ end
 local function addTier(view, tier, index)
     local paint = kit.Draw
     local px, font = paint.Px, kit.FontName("small")
-    local visuals = track.Visuals(tier.reward, resolve)
+    local visuals = track.Visuals(tier.reward, resolve, tier.milestoneModel)
     local image = visuals[1].preview
     local material = Material(image.type == "model" and "icon16/user.png" or image.path, "smooth")
     local size = material:Width() <= 32 and 0.4 or 0.9
@@ -336,6 +347,10 @@ function SCREEN:Build(ctx)
     panel.Think = function() if kit.Store ~= nil then kit.Store.Tick() end end
     view.PWRefresh = function() refresh(view) end
     hook.Add("PW_PassChanged", view, function(_, changed) if changed == id then refresh(view) end end)
+    if pass.hasMilestoneModels then
+        hook.Add("PW_UnlockGranted", view, function() refresh(view) end)
+        hook.Add("PW_UnlockRevoked", view, function() refresh(view) end)
+    end
     refresh(view)
     return view
 end

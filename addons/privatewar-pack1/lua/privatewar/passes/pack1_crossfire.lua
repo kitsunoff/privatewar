@@ -1,6 +1,7 @@
 PASS.Name = "Crossfire Pass"
 PASS.Description = "Recover field dispatches from industrial streets and training yards. Earn eight calling cards, "
-    .. "account XP and credits. Weekly pass challenges can be completed in any supported match."
+    .. "account XP, credits and six operators with the original models mounted. "
+    .. "Weekly pass challenges can be completed in any supported match."
 PASS.Price = 9000
 PASS.Order = 10
 PASS.ChallengesPerWeek = 4
@@ -43,3 +44,17 @@ PASS.Tiers = {
     { id = "t23", xp = 14500, reward = { xp = 2100 } },
     { id = "t24", xp = 15000, reward = dispatch("crossfire", 1100) }
 }
+
+---@param tier integer
+---@param suffix string
+---@param name string
+local function milestone(tier, suffix, name)
+    PASS.Tiers[tier].milestoneModel = { id = "pack1_operator_" .. suffix, name = "Crossfire " .. name }
+end
+
+milestone(4, "arctic", "Arctic")
+milestone(8, "seb", "SEB")
+milestone(12, "guerilla", "Guerilla")
+milestone(16, "swat", "SWAT")
+milestone(20, "leet", "Leet")
+milestone(24, "phoenix", "Phoenix")
