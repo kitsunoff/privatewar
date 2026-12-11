@@ -134,15 +134,20 @@ function lib._RouteXP(defs, xp, amount, choice, owned)
     ---@type table<string, integer>
     local result = {}
     local start, slot = lib._ActivePass(defs, xp, choice, owned)
-    if start == nil or slot == nil or not (amount > 0 and amount < math.huge) then return result end
+    if start == nil or slot == nil or not (amount >= 1 and amount < math.huge) then return result, choice end
     local left = math.floor(amount)
     for advance = 0, #defs - 1 do
-        if left == 0 then break end
         local pass = defs[(slot + advance - 1) % #defs + 1]
         local current = xp[pass.id] or 0
         if current >= pass.total or not owned(pass.id) then continue end
+        -- Exact completion still hands off to the next eligible pass, even with no XP left to book.
+        if left == 0 then return result, pass.id end
         local added = math.min(left, pass.total - current)
         left, result[pass.id] = left - added, current + added
+        if current + added < pass.total then
+            if advance == 0 then return result, choice end
+            return result, pass.id
+        end
     end
-    return result
+    return result, nil
 end

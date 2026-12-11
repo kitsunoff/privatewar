@@ -187,9 +187,12 @@ end
 function module:PW_ProgressionXP(ply, amount, _, matchAward)
     local profile = players[ply]
     if not matchAward or profile == nil or not human(ply) or PW.Match.GetPhase() ~= "LIVE" then return end
-    local changes = lib._RouteXP(definitions, profile.xp, amount, profile.active,
+    local changes, choice = lib._RouteXP(definitions, profile.xp, amount, profile.active,
         function(id) return owns(ply, installed[id]) end)
     for id, xp in pairs(changes) do addXP(installed[id], profile, xp) end
+    if choice == profile.active then return end
+    profile.active = choice
+    if choice ~= nil then profile.dirty[choice] = true end
 end
 
 ---@param id string

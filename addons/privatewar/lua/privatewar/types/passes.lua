@@ -88,7 +88,7 @@
 ---@field _ValidId fun(id: any): boolean
 ---@field _Compile fun(id: string, raw: any, knownKind: fun(kind: string): boolean): PW.Pass?, string?
 ---@field _RouteXP fun(defs: PW.Pass[], xp: table<string, integer>, amount: integer, choice: string?,
----    owned: fun(id: string): boolean): table<string, integer>
+---    owned: fun(id: string): boolean): table<string, integer>, string? updated choice after a completion
 ---@field _ActivePass fun(defs: PW.Pass[], xp: table<string, integer>, choice: string?,
 ---    owned: fun(id: string): boolean): PW.Pass?, integer?
 ---@field Definitions fun(): PW.Pass[]
