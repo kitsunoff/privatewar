@@ -213,6 +213,7 @@ end
 ---@field operator PWOperator
 ---@field preview? PW.UIStorePreview
 ---@field material? IMaterial
+---@field fit? boolean
 ---@field _title string
 ---@field _subtitle string
 local previewClass = {}
@@ -223,11 +224,20 @@ function previewClass:Init()
     self.operator:SetVisible(false)
 end
 
-function previewClass:SetPreview(preview, title, subtitle)
+function previewClass:SetPreview(preview, title, subtitle, fit)
+    self.fit = fit
     self.preview, self._title, self._subtitle = preview, string.upper(title or ""), subtitle or ""
     local model = preview ~= nil and preview.type == "model"
     self.operator:SetVisible(model)
-    if model then self.operator:SetOperatorModel(preview.path) end
+    if model then
+        local fallback = self.operator:SetOperatorModel(preview.path, fit)
+        local entity = fit and self.operator:GetEntity()
+        local path = entity and IsValid(entity) and string.lower(entity:GetModel() or "")
+        if fit and (fallback or not path or path == "" or path == "models/error.mdl") then
+            self.operator:SetVisible(false)
+            self.preview = nil
+        end
+    end
     self.material = nil
     if preview ~= nil and preview.type == "material" then
         local material = Material(preview.path, "smooth")
@@ -248,10 +258,16 @@ function previewClass:Paint(w, h)
     paint.Outline(0, 0, w, h, s.border)
     local material = self.material
     if material ~= nil then
-        local size = math.min(w, h - paint.Px(72)) * 0.6
+        local area = h - paint.Px(72)
+        local width = math.min(w, area) * 0.6
+        local height = width
+        if self.fit then
+            width, height = lib.PassTrack.Fit(w * 0.92, area * (material:Width() <= 32 and 0.3 or 0.92),
+                material:Width() / math.max(1, material:Height()))
+        end
         surface.SetMaterial(material)
         surface.SetDrawColor(255, 255, 255, 255)
-        surface.DrawTexturedRect(math.floor((w - size) / 2), math.floor((h - paint.Px(72) - size) / 2), size, size)
+        surface.DrawTexturedRect(math.floor((w - width) / 2), math.floor((area - height) / 2), width, height)
     elseif self.preview == nil then
         draw.SimpleText("NO PREVIEW", fontBody, w / 2, (h - paint.Px(72)) / 2, s.text_disabled, TEXT_ALIGN_CENTER,
             TEXT_ALIGN_CENTER)

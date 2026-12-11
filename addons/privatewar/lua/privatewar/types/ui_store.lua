@@ -133,7 +133,7 @@
 
 ---A preview of a store item: a player model (PWOperator), a card material, or "NO PREVIEW"; a title strip below.
 ---@class PWStorePreview : Panel
----@field SetPreview fun(self: PWStorePreview, preview?: PW.UIStorePreview, title?: string, subtitle?: string)
+---@field SetPreview fun(self: PWStorePreview, item?: PW.UIStorePreview, title?: string, sub?: string, fit?: boolean)
 
 ---A horizontal bar in the accent colour with a centred label.
 ---@class PWProgressBar : Panel
@@ -180,6 +180,19 @@
 ---@field SummaryRows fun(summary?: PW.ProgressionSummary, nameOf?: PW.UINameOf, sourceName?: PW.UINameOf):
 ---{ [1]: string, [2]: string }[]?
 
+---@class PW.UIPassVisual
+---@field name string
+---@field kind string
+---@field preview PW.UIStorePreview
+
+---@alias PW.UIPassResolve fun(item: PW.UnlockItem): PW.UIStorePreview?, string
+
+---@class PW.UIPassTrackLib
+---@field Indices fun(rows: PW.PassTierView[], id?: string): integer?, integer?
+---@field Visuals fun(reward: PW.ChallengeReward, resolve: PW.UIPassResolve): PW.UIPassVisual[]
+---@field Fit fun(w: number, h: number, aspect: number): number, number
+
 ---@class PW.UILib
 ---@field Store? PW.UIStoreLib
 ---@field Progress? PW.UIProgressLib
+---@field PassTrack PW.UIPassTrackLib
