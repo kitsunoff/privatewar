@@ -304,6 +304,7 @@
 
 ---Internal (00-core.md d.1-d.5): state of the phase machine.
 ---@class PW.MatchStore : PW.PhaseState
+---@field healthRegen? PW.HealthRegenStore internal, present only with passive regeneration
 ---@field mode? table the mode of the current or next match (resolved entity)
 ---@field ready table<any, true> PREMATCH ready set (reset to loaded when a match begins, cleared in LOBBY)
 ---@field loaded table<any, true> weak-keyed: players whose client reported loaded on this map

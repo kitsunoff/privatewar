@@ -29,20 +29,28 @@ local function actor(bot)
     return ply
 end
 
+---@return table<string, table<any, function>>
+local function subscriptions() return hook.GetTable() --[[@as table<string, table<any, function>>]] end
+
 ---@param name string
 ---@param ... any
 ---@return any
 local function engine(name, ...)
-    local module = assert(PW.Modules.Get("match_rules"))
-    return assert(assert(module._EngineHooks)[name])(module, ...)
+    if name == "EntityTakeDamage" then
+        local rules = assert(PW.Modules.Get("match_rules"))
+        return assert(assert(rules._EngineHooks)[name])(rules, ...)
+    end
+    local regen = PW.Modules.Get("health_regen")
+    if regen == nil then return end
+    local callback = (subscriptions()[name] or {})[regen]
+    if callback ~= nil then return callback(regen, ...) end
 end
 
 ---@param name string
 ---@param ... any
 local function notify(name, ...)
-    local module = assert(PW.Modules.Get("match_rules"))
-    local callback = assert(rawget(module, name))
-    callback(module, ...)
+    local callback = assert((subscriptions()[name] or {})["PW.HealthRegen"])
+    callback(...)
 end
 
 ---@param ply PW.RegenTestActor
@@ -64,15 +72,19 @@ local function step(state, at)
     assert(PW.Match)._Tick()
 end
 
----@return PW.HealthRegenHooks, table<string, function>
+---@return table<string, function>
 local function reinclude()
     local previous = rawget(_G, "MODULE")
     local definition = {}
+    ---@type table<string, function>
+    local saved = {}
+    for name, callbacks in pairs(subscriptions()) do saved[name] = callbacks["PW.HealthRegen"] end
     rawset(_G, "MODULE", definition)
-    local ok, loaded = pcall(include, "privatewar/modules/match_rules/sv_health_regen.lua")
+    local ok, err = pcall(include, "privatewar/modules/health_regen/init.lua")
     rawset(_G, "MODULE", previous)
-    assert(ok, tostring(loaded))
-    return loaded --[[@as PW.HealthRegenHooks]], assert(rawget(definition, "_EngineHooks"))
+    for name, callback in pairs(saved) do hook.Add(name, "PW.HealthRegen", callback) end
+    assert(ok, tostring(err))
+    return assert(rawget(definition, "_EngineHooks"))
 end
 
 return {
@@ -99,6 +111,7 @@ return {
         notify("PW_MatchEnd")
     end,
     afterEach = function(state)
+        if state.disabled then PW.Modules._Enable("health_regen") end
         notify("PW_MatchEnd")
         local bot = state.nativeBot --[[@as Player?]]
         if bot ~= nil and IsValid(bot) then bot:Kick("PW passive health test complete") end
@@ -275,21 +288,57 @@ return {
             expect(ply.hp).to.equal(45)
             local damage = { GetAttacker = function() return NULL end, GetDamage = function() return 5 end }
             engine("EntityTakeDamage", ply, damage)
-            local fresh, hooks = reinclude()
+            local hooks = reinclude()
             ply.hp = 40
             hooks.PostEntityTakeDamage({}, ply, damage, true)
-            fresh.Tick(16)
+            s.now = 16
+            hooks._PW_AfterModeThink({})
             expect(ply.hp).to.equal(55)
             engine("PlayerSpawn", ply)
-            fresh.Tick(17)
+            s.now = 17
+            hooks._PW_AfterModeThink({})
             expect(ply.hp).to.equal(55)
             notify("PW_RoundEnd", 1, 1, { 1, 0 })
-            local intermission, pausedHooks = reinclude()
-            intermission.Capture(ply --[[@as Player]])
+            local pausedHooks = reinclude()
+            pausedHooks._PW_PlayerDamageAccepted({}, ply)
             ply.hp = 50
             pausedHooks.PostEntityTakeDamage({}, ply, damage, true)
-            intermission.Tick(24)
+            s.now = 24
+            pausedHooks._PW_AfterModeThink({})
             expect(ply.hp).to.equal(50)
+        end },
+        { name = "Passive HP: disabling clears pending recovery even across module reload", func = function(s)
+            local ply = s.human --[[@as PW.RegenTestActor]]
+            hit(ply, 50, 50)
+            s.disabled = true
+            PW.Modules._Disable("health_regen", "test disable")
+            step(s, 16)
+            expect(ply.hp).to.equal(50)
+            notify("PW_RoundEnd", 1, 1, { 1, 0 })
+            reinclude()
+            PW.Modules._Enable("health_regen")
+            s.disabled = false
+            hit(ply, 10, 40)
+            step(s, 22)
+            expect(ply.hp).to.equal(40)
+            notify("PW_RoundStart", 2, false)
+            hit(ply, 10, 30)
+            step(s, 28)
+            expect(ply.hp).to.equal(50)
+        end },
+        { name = "Passive HP: missing module leaves damage and the match tick functional", func = function(s)
+            local ply = s.human --[[@as PW.RegenTestActor]]
+            local get = PW.Modules.Get
+            stub(PW.Modules, "Get").with(function(id)
+                if id ~= "health_regen" then return get(id) end
+            end)
+            expect(subscriptions()._PW_PlayerDamageAccepted).to.exist()
+            s.disabled = true
+            PW.Modules._Disable("health_regen", "test missing subscription")
+            notify("PW_RegistriesLoaded")
+            hit(ply, 40, 60)
+            step(s, 16)
+            expect(ply.hp).to.equal(60)
         end },
         { name = "Passive HP native: TakeDamageInfo drives timed healing and native spawn retires its window",
             func = function(s)

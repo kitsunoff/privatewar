@@ -10,7 +10,6 @@
 -- Kill counts are reset when PREMATCH turns into LIVE and when the lobby returns, like the score module's.
 
 local lib = PW.MatchRules --[[@as PW.MatchRulesLib]]
-local regen = include("privatewar/modules/match_rules/sv_health_regen.lua") --[[@as PW.HealthRegenHooks]]
 
 function lib.Spawn(ply)
     ply:Spawn()
@@ -159,14 +158,12 @@ end
 ---@param phase PW.PhaseName
 ---@param oldPhase PW.PhaseName
 function MODULE:PW_PhaseChange(phase, oldPhase)
-    if phase ~= "LIVE" then regen.Reset(false) end
     if (phase == "LIVE" and oldPhase == "PREMATCH") or phase == "LOBBY" then reset(PW._MatchRules) end
     if phase == "PREMATCH" or phase == "LOBBY" then publishHud(lib._TeamKillsKey, 0) end
 end
 
 ---@param result PW.MatchResult?
 function MODULE:PW_MatchEnd(result)
-    regen.Reset(false)
     if result == nil then return end
     local winner, draw, teams = lib._ResultFields(result)
     SetGlobal2Int(lib._ResultWinnerKey, winner)
@@ -184,7 +181,6 @@ function MODULE:PW_MatchStart()
 end
 
 PW.HookFor(MODULE, "DoPlayerDeath", function(_, victim, attacker, dmg)
-    regen.Clear(victim)
     if not live() then return end
     PW.Notify("PW_PlayerKilled", victim, attacker, dmg)
 end)
@@ -192,13 +188,9 @@ end)
 PW.HookFor(MODULE, "EntityTakeDamage", function(_, target, dmg)
     if not live() or not target:IsPlayer() then return end
     if PW.Ask("PW_CanTakeDamage", target, dmg:GetAttacker(), dmg) == false then return true end
-    regen.Capture(target --[[@as Player]])
+    -- Internal observation before the engine applies damage; listeners do not decide acceptance.
+    hook.Run("_PW_PlayerDamageAccepted", target)
 end)
-
-PW.HookFor(MODULE, "PlayerDisconnected", function(_, ply) regen.Clear(ply) end)
-PW.HookFor(MODULE, "PlayerSilentDeath", function(_, ply) regen.Clear(ply) end)
-
-function MODULE:_RegenerateHealth() regen.Tick(CurTime()) end
 
 ---The death think of one dead player in LIVE: sets the respawn time on the first call, respawns once it is due.
 ---@param ply Player
@@ -239,7 +231,6 @@ PW.HookFor(MODULE, "PlayerSelectSpawn", function(_, ply, transition)
 end)
 
 PW.HookFor(MODULE, "PlayerSpawn", function(_, ply)
-    regen.Clear(ply)
     if not live() then return end
     local store = PW._MatchRules
     store.respawnAt[ply] = nil

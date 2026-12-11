@@ -37,23 +37,12 @@
 ---@field pos Vector
 ---@field yaw? number
 
----Internal (server): passive health timing for one damaged life.
----@class PW.HealthRegenWindow
----@field startsAt number
----@field granted integer
-
----Internal (server): reload-stable recovery windows and round latch.
----@class PW.HealthRegenStore
----@field hurt table<Player, PW.HealthRegenWindow>
----@field roundPaused boolean
-
 ---Internal (server): state of the current match.
 ---@class PW.MatchRulesStore
 ---@field kills table<any, integer> enemy kills by player
 ---@field teamKills table<integer, integer> enemy kills by team index
 ---@field respawnAt table<any, number> CurTime() at which a dead player respawns (set on the first death tick)
 ---@field points table<any, PW.SpawnPoint> a PW_SelectSpawn data answer, applied when the player spawns
----@field healthRegen? PW.HealthRegenStore server-only recovery windows retained across reload
 
 ---Kill, respawn and win rules shared by the modes (T-2.2). Kills are counted toward the score limit; the score
 ---module keeps the points (PW.Score).
