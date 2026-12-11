@@ -490,7 +490,9 @@ the weapon base's default ammo is suppressed, then the module gives the configur
 `PW.WeaponAmmo.Give` accepts registered Lua SWEPs (including non-spawnable SWEPs and those outside the Private War
 catalogue) and the [HL2 classes listed by the fallback adapter](#fallback-adapter-t-32). It rejects other classnames
 before calling `Player:Give`, including unlisted native weapons such as `weapon_physgun`. This restriction is specific
-to the ammo API; it does not change `Player:Give`.
+to the ammo API; it does not change `Player:Give`. External callers intentionally giving an unsupported native
+weapon must use the GMod API directly, pass only a classname they already know is valid, and manage ammo separately.
+Do not use `Player:Give` to probe whether a classname exists.
 
 | Function | Realm | Contract |
 | --- | --- | --- |

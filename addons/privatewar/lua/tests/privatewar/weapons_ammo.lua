@@ -21,6 +21,19 @@ local function host()
     return must(player.GetHumans()[1])
 end
 
+---@param class string
+local function expectRejectedBeforeGive(class)
+    local methods = assert(FindMetaTable("Player"))
+    stub(methods, "HasWeapon").returns(false) -- Ownership must not mask a missing class check.
+    local calls = 0
+    stub(methods, "Give").with(function()
+        calls = calls + 1
+        return NULL
+    end)
+    expect(ammo().Give(host(), class, { magazines = 3 })).to.beNil()
+    expect(calls).to.equal(0)
+end
+
 ---Runs body with the host's state saved; afterwards the given classes are stripped (unless the host held them) and
 ---the ammo of their types is restored.
 ---@param classes string[]
@@ -128,13 +141,14 @@ return {
         {
             name = "Give: an unknown class gives nothing",
             func = function()
-                local calls = 0
-                stub(assert(FindMetaTable("Player")), "Give").with(function()
-                    calls = calls + 1
-                    return NULL
-                end)
-                expect(ammo().Give(host(), "pwt_no_such_weapon", { magazines = 3 })).to.beNil()
-                expect(calls).to.equal(0)
+                expectRejectedBeforeGive("pwt_no_such_weapon")
+            end
+        },
+        {
+            name = "Give: the unlisted native physgun is rejected before engine Give",
+            func = function()
+                stub(weapons, "GetStored").returns(nil) -- The native class, not an addon's Lua override.
+                expectRejectedBeforeGive("weapon_physgun")
             end
         },
         {
