@@ -112,6 +112,25 @@ folder name. Return nothing to accept the edited table, `false` to veto the entr
 methods, `PW.HookFor`) are made when the registries resolve at the end of a boot, which is why the example uses a
 plain `hook.Add`; it stays active even when your module is switched off.
 
+## Battle passes
+
+Copy the [example pass](../../../addons/privatewar/lua/privatewar_fixtures/examples/passes/example.lua) into your
+pack's `lua/privatewar/passes/` directory. Use a pack-prefixed file name; its id and the individual tier ids are
+permanent reward identifiers. Reordering tiers does not create new claims, but renaming a tier does. A pass has a
+nonnegative integer `Price` in CR (`0` is free; the price is ignored when the economy is off). Set optional `Order`
+to place it relative to other installed passes and use positive, per-tier `xp` costs in its ordered `Tiers` list.
+A tier can pay at most 100,000 account XP before scaling (payable at the maximum supported 100× multiplier).
+Another pass cannot be a tier reward.
+
+List your [pass challenge templates](../../../addons/privatewar/lua/privatewar_fixtures/examples/challenges/example_pass_kills.lua)
+by id in `PASS.Challenges`. Use `CHALLENGE.Pool = "none"` to keep them out of the general weekly rotation, set
+`CHALLENGE.PassXP` for the pass that selected the challenge, and `CHALLENGE.Rewards.xp` separately for account XP.
+The default draw is four templates per week when the pool has enough eligible templates. Challenges do not send
+account reward XP back through the active pass; only match XP does that.
+
+Server/client transport supports up to 16 enabled passes and 64 tiers per pass. The permanent tier receipt ledger is
+shared across installed and removed passes; at capacity it refuses new rewards without erasing old receipts.
+
 ## Optional dependency checks
 
 | You depend on | How to check |
