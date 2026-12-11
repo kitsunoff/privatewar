@@ -377,7 +377,12 @@ function match._Tick()
     elseif step ~= nil then
         match._SetPhase(step.phase, step.duration, step.countdown)
     end
-    if store.phase == "LIVE" and store.mode ~= nil then PW.Call(store.mode, "Think") end
+    local mode = store.mode
+    if store.phase ~= "LIVE" or mode == nil then return end
+    PW.Call(mode, "Think")
+    -- Internal notification after mode verdicts, only if the same match is still live.
+    if PW._Match ~= store or store.phase ~= "LIVE" or store.mode ~= mode then return end
+    hook.Run("_PW_AfterModeThink")
 end
 
 PW.Privilege("pw.match.abort", "superadmin")
