@@ -35,9 +35,9 @@ end
 
 ---@param ply Player
 ---@param profile PW.PassServerPlayer
----@return PW.Pass?
+---@return PW.Pass?, integer?
 local function activePass(ply, profile)
-    return (lib._ActivePass(definitions, profile.xp, profile.active, function(id) return owns(ply, installed[id]) end))
+    return lib._ActivePass(definitions, profile.xp, profile.active, function(id) return owns(ply, installed[id]) end)
 end
 
 ---@param profile PW.PassServerPlayer
@@ -184,15 +184,36 @@ local function addXP(pass, profile, xp)
     profile.xp[pass.id], profile.dirty[pass.id], profile.claims[pass.id] = xp, true, true
 end
 
+---@param profile PW.PassServerPlayer
+---@param choice string?
+local function selectActive(profile, choice)
+    if choice == profile.active then return end
+    profile.active = choice
+    if choice ~= nil then profile.dirty[choice] = true end
+end
+
 function module:PW_ProgressionXP(ply, amount, _, matchAward)
     local profile = players[ply]
     if not matchAward or profile == nil or not human(ply) or PW.Match.GetPhase() ~= "LIVE" then return end
     local changes, choice = lib._RouteXP(definitions, profile.xp, amount, profile.active,
         function(id) return owns(ply, installed[id]) end)
     for id, xp in pairs(changes) do addXP(installed[id], profile, xp) end
-    if choice == profile.active then return end
-    profile.active = choice
-    if choice ~= nil then profile.dirty[choice] = true end
+    selectActive(profile, choice)
+end
+
+---@param ply Player
+---@param pass PW.Pass
+---@param profile PW.PassServerPlayer
+---@param bonus integer
+local function awardChallengeXP(ply, pass, profile, bonus)
+    local current = profile.xp[pass.id] or 0
+    local xp = lib._ChallengeXP(pass, current, bonus)
+    local active, slot = activePass(ply, profile)
+    addXP(pass, profile, xp)
+    if active ~= pass or slot == nil or xp < pass.total then return end
+    local successor = lib._NextActivePass(definitions, profile.xp, slot, nil,
+        function(id) return owns(ply, installed[id]) end)
+    selectActive(profile, successor ~= nil and successor.id or nil)
 end
 
 ---@param id string
@@ -206,10 +227,7 @@ local function challengeXP(id, ply, instance, track)
         if challenge.id ~= instance then continue end
         local template = track.templates[challenge.template]
         local bonus = template ~= nil and template.definition.PassXP or nil
-        if bonus ~= nil then
-            local current = profile.xp[id] or 0
-            addXP(pass, profile, lib._ChallengeXP(pass, current, bonus))
-        end
+        if bonus ~= nil then awardChallengeXP(ply, pass, profile, bonus) end
         return
     end
 end

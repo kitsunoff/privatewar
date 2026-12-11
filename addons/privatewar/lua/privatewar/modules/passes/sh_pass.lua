@@ -130,24 +130,30 @@ function lib._ActivePass(defs, xp, choice, owned)
     return first, slot
 end
 
+function lib._NextActivePass(defs, xp, slot, updated, owned)
+    for advance = 1, #defs - 1 do
+        local index = (slot + advance - 1) % #defs + 1
+        local pass = defs[index]
+        local current = (updated ~= nil and updated[pass.id]) or xp[pass.id] or 0
+        if current < pass.total and owned(pass.id) then return pass, index end
+    end
+    return nil, nil
+end
+
 function lib._RouteXP(defs, xp, amount, choice, owned)
     ---@type table<string, integer>
     local result = {}
-    local start, slot = lib._ActivePass(defs, xp, choice, owned)
-    if start == nil or slot == nil or not (amount >= 1 and amount < math.huge) then return result, choice end
+    if not (amount >= 1 and amount < math.huge) then return result, choice end
+    local pass, slot = lib._ActivePass(defs, xp, choice, owned)
     local left = math.floor(amount)
-    for advance = 0, #defs - 1 do
-        local pass = defs[(slot + advance - 1) % #defs + 1]
+    while pass ~= nil and slot ~= nil and left > 0 do
         local current = xp[pass.id] or 0
-        if current >= pass.total or not owned(pass.id) then continue end
-        -- Exact completion still hands off to the next eligible pass, even with no XP left to book.
-        if left == 0 then return result, pass.id end
         local added = math.min(left, pass.total - current)
         left, result[pass.id] = left - added, current + added
-        if current + added < pass.total then
-            if advance == 0 then return result, choice end
-            return result, pass.id
-        end
+        if current + added < pass.total then break end
+        -- Exact completion still chooses a successor even with no XP left to book.
+        pass, slot = lib._NextActivePass(defs, xp, slot, result, owned)
+        choice = pass ~= nil and pass.id or nil
     end
-    return result, nil
+    return result, choice
 end

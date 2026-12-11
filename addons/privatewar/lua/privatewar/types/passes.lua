@@ -91,6 +91,8 @@
 ---    owned: fun(id: string): boolean): table<string, integer>, string? updated choice after a completion
 ---@field _ActivePass fun(defs: PW.Pass[], xp: table<string, integer>, choice: string?,
 ---    owned: fun(id: string): boolean): PW.Pass?, integer?
+---@field _NextActivePass fun(defs: PW.Pass[], xp: table<string, integer>, slot: integer,
+---    updated: table<string, integer>?, owned: fun(id: string): boolean): PW.Pass?, integer?
 ---@field Definitions fun(): PW.Pass[]
 ---@field GetDefinition fun(id: string): PW.Pass?
 ---@field IsOwned fun(ply: Player, pass: PW.Pass): boolean
