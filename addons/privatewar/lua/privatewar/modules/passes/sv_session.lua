@@ -174,6 +174,11 @@ function lib._SettleMilestoneModels(pass, xp, ply, unlocks, store)
     if pending ~= nil and SysTime() < pending.deadline and not string.StartsWith(pending.claim, prefix) then return end
     local state = progression._StateOf(store, ply)
     local reserved = outstandingRewards(pass, ply, unlocks, state, prefix)
+    for _, track in ipairs(definitions) do
+        if track.id == pass.id or not lib.IsOwned(ply, track) then continue end
+        local keys = outstandingRewards(track, ply, unlocks, state, "pass:" .. track.id .. ":")
+        for key in pairs(keys) do reserved[key] = true end
+    end
     local limit, threshold = unlocks.MaxGrants - table.Count(reserved), 0
     for _, entry in ipairs(pass.tiers) do
         threshold = threshold + entry.xp

@@ -109,7 +109,9 @@ return {
                 local state = progression._StateOf(store, ply)
                 stub(assert(PW.Economy), "_Active").with(function() return true end)
                 stub(unlocks, "IsReady").with(function() return true end)
-                stub(unlocks, "HasClaim").with(function(_, key) return store.passReceipts[ply][key] == true end)
+                stub(unlocks, "HasClaim").with(function(_, key)
+                    return not string.StartsWith(key, "pass:" .. packId .. ":") or store.passReceipts[ply][key] == true
+                end)
                 stub(unlocks, "IsUnlocked").with(function() return false end)
                 stub(unlocks, "IsEntitled").with(function(_, kind, id)
                     return kind == "passes" or (state.grants or {})[kind .. ":" .. id] ~= nil
@@ -154,6 +156,68 @@ return {
                 expect(deltas[3].xp).to.equal(0)
                 expect(deltas[3].earned).to.equal(0)
                 expect(next(deltas[3].claims or {})).to.beNil()
+            end
+        },
+        {
+            name = "Crossfire cannot displace Route Kanal on the owned inactive Vanilla Pass",
+            skip = absent,
+            func = function()
+                local passes, unlocks, progression = assert(PW.Passes), assert(PW.Unlocks), assert(PW.Progression)
+                local crossfire, vanilla = assert(passes.GetDefinition(packId)), assert(passes.GetDefinition("vanilla"))
+                local ply = { IsValid = function() return true end, IsPlayer = function() return true end,
+                    IsBot = function() return false end } --[[@as Player]]
+                ---@type table<string, boolean>, table<string, boolean>
+                local roster, oldReceipts = {}, {}
+                for i = 1, unlocks.MaxGrants - 1 do roster["cards:fixture_" .. i] = true end
+                for _, tier in ipairs(crossfire.tiers) do oldReceipts["pass:" .. packId .. ":" .. tier.id] = true end
+                ---@type PW.ProgressionDelta[]
+                local deltas = {}
+                local store = progression._NewStore({ read = function() end, ownedActive = function() return true end,
+                    publish = function() end, notify = function() end, canPayPassTier = function() return true end,
+                    sendDelta = function(_, delta) deltas[#deltas + 1] = delta end })
+                assert(unlocks._OnUpload(store, ply, { grants = roster, claims = {} }))
+                assert(unlocks._AcceptPassReceiptsUpload(store, ply, oldReceipts))
+                local state = progression._StateOf(store, ply)
+                state.owned = { ["passes:" .. packId] = true }
+                local card, model = "cards:vanilla_route_kanal", "models:" .. arcticId
+                local claim = "pass:vanilla:route_kanal"
+                stub(assert(PW.Economy), "_Active").with(function() return true end)
+                stub(unlocks, "IsReady").with(function() return true end)
+                stub(unlocks, "HasClaim").with(function(_, key) return store.passReceipts[ply][key] == true end)
+                stub(unlocks, "IsUnlocked").with(function() return false end)
+                ---@param kind string
+                ---@param id string
+                local function entitled(_, kind, id)
+                    local key = kind .. ":" .. id
+                    return (state.owned or {})[key] == true or (state.grants or {})[key] ~= nil
+                end
+                stub(unlocks, "IsEntitled").with(entitled)
+                local describe = unlocks.Describe
+                stub(unlocks, "Describe").with(function(item)
+                    if unlocks.KeyOf(item) ~= model then return describe(item) end
+                    return { key = model, kind = "models", id = arcticId, name = "Arctic", valid = true }
+                end)
+                stub(unlocks, "_Known").with(function(key) return key == card or key == model end)
+                stub(unlocks, "Grant").with(function(owner, items, opts)
+                    return unlocks._Grant(store, owner, items, opts)
+                end)
+                local arcticXP = 0
+                for i = 1, 4 do arcticXP = arcticXP + crossfire.tiers[i].xp end
+                ---@type PW.PassServerPlayer
+                local profile = { file = { v = 1, passes = {} }, active = packId, xp = { [packId] = arcticXP },
+                    dirty = {}, claims = {} }
+                expect(passes.IsOwned(ply, vanilla)).to.beTrue()
+                expect(passes.IsOwned(ply, crossfire)).to.beTrue()
+                passes._ReconcileRewards(ply, crossfire, profile, unlocks, store)
+                expect(#deltas).to.equal(0)
+                expect((state.grants or {})[model]).to.beNil()
+                profile.xp[vanilla.id] = vanilla.tiers[1].xp
+                passes._ReconcileRewards(ply, vanilla, profile, unlocks, store)
+                local offer = assert(store.passReceiptOffers[ply])
+                expect(unlocks._AckPassTier(store, ply, offer.nonce, claim, offer.deadline - 1)).to.beTrue()
+                expect(deltas[1].xp).to.equal(vanilla.tiers[1].reward.xp)
+                expect(assert(deltas[1].granted)[card].grant).to.equal(claim)
+                expect((state.grants or {})[model]).to.beNil()
             end
         },
         {
@@ -204,7 +268,9 @@ return {
                 progression._StateOf(store, ply).grants = existing
                 stub(assert(PW.Economy), "_Active").with(function() return true end)
                 stub(unlocks, "IsReady").with(function() return true end)
-                stub(unlocks, "HasClaim").with(function(_, key) return key == "pass:" .. packId .. ":t01" end)
+                stub(unlocks, "HasClaim").with(function(_, key)
+                    return not string.StartsWith(key, "pass:" .. packId .. ":") or key == "pass:" .. packId .. ":t01"
+                end)
                 stub(unlocks, "IsEntitled").with(function(_, kind) return kind == "passes" or earned end)
                 stub(unlocks, "Describe").with(function()
                     return { kind = "models", id = arcticId, key = "models:" .. arcticId,

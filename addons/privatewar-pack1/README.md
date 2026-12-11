@@ -36,8 +36,9 @@ A missing card at boot is rejected rather than offered as broken art; a reached 
   SEB (8), Guerilla (12), SWAT (16), Leet (20) and Phoenix (24). They have no individual price or level unlock.
 - Reached milestones grant only the operator, even if their original tier was claimed on an older build or the pass
   is not active. Missing models or insufficient storage defer the grant without replacement credits or a tier
-  receipt. Slots for unclaimed calling cards, including future tiers, take priority. Install the originals on both
-  the server and clients; a local preview cannot confirm the host has the model.
+  receipt. Unclaimed item rewards on currently accessible passes, including future Vanilla Pass tiers, take
+  priority. This does not reserve capacity for packs installed or paid passes purchased later. Install the originals
+  on both the server and clients; a local preview cannot confirm the host has the model.
 - Standard Private War policies still apply: with the economy off, the pass is accessible without a purchase,
   but milestones still require pass XP. The sandbox `unlockall` setting may let humans equip mounted models
   without earning the grant; it does not award the model entitlement or purchase the pass.
