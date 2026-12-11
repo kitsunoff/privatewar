@@ -128,8 +128,10 @@ by id in `PASS.Challenges`. Use `CHALLENGE.Pool = "none"` to keep them out of th
 The default draw is four templates per week when the pool has enough eligible templates. Challenges do not send
 account reward XP back through the active pass; only match XP does that.
 
-Server/client transport supports up to 16 enabled passes and 64 tiers per pass. The permanent tier receipt ledger is
-shared across installed and removed passes; at capacity it refuses new rewards without erasing old receipts.
+Server/client transport supports up to 16 enabled passes and 64 tiers per pass. The id `vanilla` is reserved for
+Vanilla Pass: it joins normal `Order`/id sorting when there is room, but yields its slot when 16 or more eligible
+pack passes are enabled. The permanent tier receipt ledger is shared across installed and removed passes; at
+capacity it refuses new rewards without erasing old receipts.
 
 ## Optional dependency checks
 

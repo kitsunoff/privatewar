@@ -44,7 +44,17 @@ function lib.Definitions()
     table.sort(list, function(a, b)
         return a.order == b.order and a.id < b.id or a.order < b.order
     end)
-    for i = #list, lib.MaxInstalledPasses + 1, -1 do list[i] = nil end
+    local limit = lib.MaxInstalledPasses
+    if #list > limit then
+        -- The built-in Vanilla Pass must not displace a pack that would otherwise make the cut.
+        for i = 1, limit do
+            if list[i].id == "vanilla" then
+                table.remove(list, i)
+                break
+            end
+        end
+    end
+    for i = #list, limit + 1, -1 do list[i] = nil end
     return list
 end
 

@@ -10,11 +10,12 @@ return {
                     function() return true end))
                 local installed = false
                 stub(passes, "Definitions").with(function() return installed and { fixture } or {} end)
-                local view = router.New({})
-                expect(view.tabById.passes).to.beNil()
-                installed = true
                 local screen = { ClassName = "passes_home", Tab = "passes", Root = true,
                     Build = function() return {} end } --[[@as PW.Screen]]
+                local view = router.New({ screen })
+                expect(#view.tabs).to.equal(4)
+                expect(view.tabById.passes).to.beNil()
+                installed = true
                 view = router.New({ screen })
                 expect(view.tabs[3].id).to.equal("progress")
                 expect(view.tabs[4].id).to.equal("passes")
