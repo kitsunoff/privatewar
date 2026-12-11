@@ -10,7 +10,7 @@ lib.Router = router
 
 -- Hub tabs (d.8). SETTINGS is a hint-bar action, not a tab. The in-match roots (T-7.6) open the router over
 -- another tab set: the pause menu over MATCH and LOADOUT, the death class picker over CLASS alone.
-router.TabOrder = { "play", "loadout", "progress", "store" }
+router.TabOrder = { "play", "loadout", "progress", "passes", "store" }
 router.TabLabels = {
     play = "PLAY", loadout = "LOADOUT", progress = "PROGRESS", store = "STORE", match = "MATCH", class = "CLASS"
 }
@@ -45,6 +45,8 @@ function router.New(screens, tabs)
     local model = { tabs = {}, tabById = {}, stacks = {}, screens = {}, active = order[1] }
     for _, item in ipairs(screens) do model.screens[item.ClassName] = item end
     for _, id in ipairs(order) do
+        local passes = PW.Passes
+        if id == "passes" and (passes == nil or #passes.Definitions() == 0) then continue end
         local root = rootOf(screens, id)
         ---@type PW.UIRouterTab
         local tab = { id = id, label = router.TabLabels[id] or string.upper(id), locked = root == nil, root = root }

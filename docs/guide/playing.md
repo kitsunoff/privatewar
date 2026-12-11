@@ -101,13 +101,14 @@ applies: Ground War on a 12-slot server with one human gets at most 10 bots.
 
 ## The menu
 
-The front end has four tabs, switched with Q and E (LB and RB on a gamepad):
+The front-end tabs are switched with Q and E (LB and RB on a gamepad):
 
 | Tab | What it holds |
 | --- | --- |
 | PLAY | Playlists and Custom Game on the left, your operator in the centre, weekly challenges and the party on the right. Custom Game holds START MATCH, MODE & MAP, GAME SETUP, ENABLED CONTENT and NAVMESH |
 | LOADOUT | Your own classes with EDIT, COPY, RENAME, DELETE and NEW CLASS; the class editor and the gunsmith (on weapon bases that support it); OPERATOR (your player model) and CALLING CARD |
 | PROGRESS | Level and XP bar, the rested XP pool, the last match summary, weapon levels, next unlocks and the Weekly challenges screen |
+| PASSES | Installed battle passes, tier rewards and progress; includes the free Vanilla Pass when enabled |
 | STORE | FEATURED (daily) and WEEKLY bundles with a countdown to the next rotation, then permanent offers: operator models, calling cards, camos and other items, bought with the match currency |
 
 Settings is a screen opened with F2 (Start on a gamepad), or from the Match menu. It has three sections:
@@ -196,6 +197,17 @@ In a match:
   scoreboard, in the lobby and on their kill card.
 - Operators: pick your player model in LOADOUT > OPERATOR: your GMod player model (the default), any installed
   player model, or a STORE model.
+
+## Vanilla Pass
+
+Vanilla Pass comes with the core gamemode and needs no extra addons. Open PASSES and set it active if you are
+working on another pass. Match XP, including rested XP, advances the track. It does not expire, and the account XP
+awarded by its tiers does not advance the pass itself.
+
+The ten tiers cost 86,000 match XP in total. They reward account XP, four Half-Life 2 calling cards, and CR on hosts
+with the economy enabled. Tier 10 also grants the existing Combine Elite operator if it is still locked. If you
+already own the model or the economy is off, you still receive the calling card and account XP. The store offer
+remains 2,000 CR.
 
 ## Weekly challenges
 

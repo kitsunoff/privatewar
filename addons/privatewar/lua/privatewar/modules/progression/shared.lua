@@ -20,6 +20,7 @@
 --   4. The XP keeps counting past the level cap; the bar stays full.
 
 MODULE.Name = "Progression"
+local maxXPScale = 100
 
 MODULE.Settings = {
     unlockall = { scope = "server", type = "bool", default = false, label = "Unlock everything (XP still counts)" },
@@ -43,7 +44,7 @@ MODULE.Settings = {
         label = "Legacy weapon curve base (old saves keep their level)" },
     weaponxpexp = { scope = "server", type = "float", default = 1.1, min = 0, max = 4,
         label = "Legacy weapon curve exponent (old saves keep their level)" },
-    xpscale = { scope = "server", type = "float", default = 1, min = 0, max = 100, label = "XP multiplier" },
+    xpscale = { scope = "server", type = "float", default = 1, min = 0, max = maxXPScale, label = "XP multiplier" },
     -- T-11.7: read by the module autounlock (06 d.2 revision); off = no automatic levels, attachments by count.
     autounlock = { scope = "server", type = "bool", default = true,
         label = "Unlock levels from weapon stats (next map)" },
@@ -55,6 +56,7 @@ MODULE.Settings = {
 
 local lib = (rawget(PW, "Progression") or {}) --[[@as PW.ProgressionLib]]
 PW.Progression = lib
+lib.MaxXPScale = maxXPScale
 local unlocks = (rawget(PW, "Unlocks") or {}) --[[@as PW.UnlocksLib]]
 PW.Unlocks = unlocks
 
@@ -64,6 +66,7 @@ if SERVER then
     AddCSLuaFile("privatewar/modules/progression/sh_rested.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_unlock_spec.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_entitlements.lua")
+    AddCSLuaFile("privatewar/modules/progression/sh_pass_receipts.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_unlocks.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_wallet.lua")
     AddCSLuaFile("privatewar/modules/progression/sh_storage.lua")
@@ -79,6 +82,7 @@ include("privatewar/modules/progression/sh_wallet.lua")
 include("privatewar/modules/progression/sh_unlock_spec.lua")
 include("privatewar/modules/progression/sh_unlocks.lua")
 include("privatewar/modules/progression/sh_entitlements.lua")
+include("privatewar/modules/progression/sh_pass_receipts.lua")
 include("privatewar/modules/progression/sh_storage.lua")
 include("privatewar/modules/progression/sh_simulate.lua")
 include("privatewar/modules/progression/sh_simulate_plan.lua")

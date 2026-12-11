@@ -79,6 +79,7 @@ return {
         {
             name = "Tabs come in the fixed order; a tab without a root is locked; the first open tab is active",
             func = function()
+                stub(must(PW.Passes), "Definitions").with(function() return {} end)
                 local model = hub()
                 ---@type string[]
                 local out = {}

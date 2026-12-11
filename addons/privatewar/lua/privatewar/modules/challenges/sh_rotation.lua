@@ -49,6 +49,7 @@ end
 ---@field reserve integer minimum bytes needed by all following segments, including separators
 
 ---@class PW.ChallengeReadyCandidate
+---@field maxId integer
 ---@field template PW.ChallengeTemplate
 ---@field domains PW.ChallengeDomain[]
 
@@ -77,8 +78,9 @@ end
 ---@param index integer
 ---@param hostSeed integer
 ---@return integer, PW.ChallengeDraw
-local function generator(index, hostSeed)
-    local salt = hashOf("challenges")
+---@param scope string?
+local function generator(index, hostSeed, scope)
+    local salt = hashOf(scope or "challenges")
     local seed = ((index + 1) * spread + salt + hostSeed) % modulus
     if seed == 0 then seed = 1 end
     local state = seed
@@ -129,10 +131,11 @@ local function availableValues(candidate, key)
 end
 
 ---@param candidate PW.ChallengeCandidate
+---@param opts PW.ChallengeSelectOptions
 ---@return PW.ChallengeReadyCandidate?
-local function prepare(candidate)
+local function prepare(candidate, opts)
     local template = candidate.template
-    if template.pool ~= "weekly" then return nil end
+    if template.pool ~= (opts.pool or "weekly") then return nil end
     ---@type string[]
     local keys = {}
     for key in pairs(template.params) do keys[#keys + 1] = key end
@@ -149,8 +152,9 @@ local function prepare(candidate)
         domains[index] = { key = key, values = values, reserve = reserve }
         reserve = reserve + 1 + shortest
     end
-    if #template.id + reserve > lib._MaxInstanceId then return nil end
-    return { template = template, domains = domains }
+    local maxId = opts.maxId or lib._MaxInstanceId
+    if #template.id + reserve > maxId then return nil end
+    return { template = template, domains = domains, maxId = maxId }
 end
 
 ---@param choices PW.ChallengeReadyCandidate[]
@@ -244,7 +248,7 @@ local function bind(candidate, draw)
     ---@type PW.ChallengeParams
     local params = {}
     for _, domain in ipairs(candidate.domains) do
-        local budget = lib._MaxInstanceId - #id - 1 - domain.reserve
+        local budget = candidate.maxId - #id - 1 - domain.reserve
         ---@type string[]
         local values = {}
         for _, value in ipairs(domain.values) do
@@ -266,7 +270,7 @@ end
 ---@param tier PW.ChallengeTier
 ---@param defaults? table<PW.ChallengeTier, PW.ChallengeReward>
 ---@return PW.ChallengeReward
-local function resolveReward(template, tier, defaults)
+function lib._ResolveChallengeReward(template, tier, defaults)
     local reward = template.definition.Rewards
     if reward ~= nil and (rawget(reward, "easy") or rawget(reward, "medium") or rawget(reward, "hard")) then
         reward = rawget(reward, tier)
@@ -308,7 +312,7 @@ local function instance(candidate, tier, opts, draw)
     local id, params = bind(candidate, draw)
     return {
         id = id, template = template.id, tier = tier, params = params, targets = targetsFor(template, tier),
-        reward = copyReward(resolveReward(template, tier, opts.tierDefaults))
+        reward = copyReward(lib._ResolveChallengeReward(template, tier, opts.tierDefaults))
     }
 end
 
@@ -321,7 +325,7 @@ local function largestBinding(ready)
     ---@type PW.ChallengeParams
     local params = {}
     for _, domain in ipairs(ready.domains) do
-        local limit = lib._MaxInstanceId - #id - 1 - domain.reserve
+        local limit = ready.maxId - #id - 1 - domain.reserve
         local longest = 0
         for _, value in ipairs(domain.values) do longest = math.max(longest, #value) end
         local value = string.rep("x", math.min(limit, longest))
@@ -338,7 +342,7 @@ local function fitsShare(ready, opts, share)
     local template = ready.template
     local id, params = largestBinding(ready)
     for _, tier in ipairs(template.tiers) do
-        local reward = resolveReward(template, tier, opts.tierDefaults)
+        local reward = lib._ResolveChallengeReward(template, tier, opts.tierDefaults)
         if not lib._ValidWireReward(reward) then return false end
         local bits = lib._InstanceBits({ id = id, template = template.id, tier = tier, params = params,
             targets = targetsFor(template, tier), reward = reward })
@@ -355,7 +359,7 @@ local function preparePool(pool, opts, share)
     ---@type PW.ChallengeReadyCandidate[]
     local available = {}
     for _, candidate in ipairs(pool) do
-        local ready = prepare(candidate)
+        local ready = prepare(candidate, opts)
         if ready ~= nil and fitsShare(ready, opts, share) then available[#available + 1] = ready end
     end
     table.sort(available, function(a, b) return a.template.id < b.template.id end)
@@ -403,7 +407,7 @@ end
 
 function lib._Select(index, pool, opts)
     local startsAt, endsAt = lib.WeekBounds(index)
-    local seed, draw = generator(index, opts.seed or 0)
+    local seed, draw = generator(index, opts.seed or 0, opts.salt)
     local count = math.max(0, math.min(12, opts.count or 5))
     local hard = count >= 3 and math.max(1, math.floor(count / 4)) or 0
     local rest = count - hard

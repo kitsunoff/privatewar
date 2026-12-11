@@ -94,6 +94,7 @@ net.Receive("pw_progression_delta", function()
     if not IsValid(module) then return end
     loadFile()
     unlocks._LocalFile()
+    unlocks._LocalPassReceipts()
     local delta = lib._DecodeDelta(lib._NetReader())
     local stored = localState.file
     -- Playing now: the absence for the next accrual starts here (written with the delta).

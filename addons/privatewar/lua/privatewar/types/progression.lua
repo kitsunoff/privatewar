@@ -70,10 +70,12 @@
 ---@field notify? fun(name: string, ...: any)
 
 ---Progression module. Server state is per player and lives for the session; persistence and the 10 s deltas are
----T-4.10. Notifications (no return value): PW_ProgressionXP(ply, xp, weaponClass?) after every gain (scaled XP),
+---T-4.10. `PW_ProgressionXP(ply, xp, weaponClass?, matchAward?)` follows every scaled gain; `matchAward` is true
+---only for score-event XP (including its rested bonus). Other notifications (no return value):
 ---PW_ProgressionLevelUp(ply, level, oldLevel), PW_ProgressionWeaponLevelUp(ply, weaponClass, level, oldLevel).
 ---NW2 on the player (read by the HUD): Int "pw_level", "pw_xpin" (XP into the level), "pw_xpneed" (0 at the cap).
 ---@class PW.ProgressionLib
+---@field MaxXPScale number maximum supported progression.xpscale setting
 ---The design defaults.
 ---@field Defaults PW.ProgressionParams
 ---Server. The state of a player (a copy): total XP and XP per weapon class.

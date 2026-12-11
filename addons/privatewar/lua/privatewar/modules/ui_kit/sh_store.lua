@@ -115,7 +115,7 @@ end
 function store.OfferState(offer, facts)
     if facts.pending == offer.key then return "pending" end
     if ownedOffer(offer, facts) then return "owned" end
-    if not offer.bundle and facts.unlocked(offer.kind, offer.id) then return "unlocked" end
+    if not offer.bundle and offer.kind ~= "passes" and facts.unlocked(offer.kind, offer.id) then return "unlocked" end
     if offer.price > facts.currency then return "funds" end
     return "buyable"
 end

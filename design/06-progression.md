@@ -170,7 +170,7 @@ XP, unlocks, persistence.
      When a player is killed by another human, only the killer sees a banner with the victim's name and calling
      card, centred above the XP bar during `LIVE`. Team kills do not show a banner. The card is also shown
      in the scoreboard and the lobby (approved 2026-11-28). Killfeed and killcam placements stay future work.
-   - After MVP, as separate modules: battle pass (100 reward tiers per season; season derived from the date, no backend), supply drops (random rewards for currency).
+   - After MVP, as separate modules: supply drops (random rewards for currency). Battle passes: d.11.
 
 7. **Operators and bot names** (decided with the user on 2026-11-07; module `operators`, `../docs/api/operators.md`).
    - One global operator skin per player, not per class: chosen once, used in every match and in the lobby operator
@@ -197,6 +197,9 @@ XP, unlocks, persistence.
    - Entitlements are stored ownership records: purchases (d.6) and grants. Code can grant or revoke grants
      through the API, for example for challenges, events, battle passes or admin commands. Grants are idempotent
      by grant ID. Revocation removes grants only; purchases and claims remain.
+   - Battle pass tier receipts (d.11) occupy a separate permanent index within the unlock authority. They do not
+     consume rolling claim slots and are not evicted. A full receipt index refuses a new tier grant without paying
+     any rewards. The client persists the receipt before applying its XP and currency (d.0 still applies).
    - Levels are computed conditions, never stored entitlements, so curve changes apply retroactively.
    - The authority supplies the requirement for locked items, such as "Unlocks at level 20",
      "Buy it in the STORE for 600 CR", or a reward hint.
@@ -219,6 +222,8 @@ XP, unlocks, persistence.
      Completing four challenges grants the default weekly bonus. The whole reward waits for
      `PW.Unlocks.IsReady` before claim lookup or queuing XP/currency. An empty item list can record a claim;
      XP and currency queued before the grant flush with it, and the client persists the claim first.
+   - Battle passes reuse the challenge engine through separate tracks (d.11). The weekly track retains its behavior,
+     storage file and wire format.
 10. **Catch-up and end-of-match summary** (approved 2026-11-28; record `../changes/done/progression-rebalance.md`).
     - **Rested XP.** A pool accrues 0.5 match-equivalent per day, up to 4 match-equivalents (d.4). While the pool
       lasts, XP gains are doubled and the pool is drained by the bonus. It is a local, forgeable client value
@@ -226,6 +231,24 @@ XP, unlocks, persistence.
     - **No unannounced bonuses.** Every XP and reward source is visible in the summary.
     - **Summary.** The end-of-match `POSTMATCH` summary (d.5) shows the XP and levels gained and the progress
       towards the next unlocks, without near-miss framing such as "almost there" or "N left".
+
+11. **Battle passes** (approved 2026-12-10).
+    - The `passes/` kind holds pass definitions shipped by content packs. A pass has a name, a price in CR, an
+      ordered list of tiers (each with a stable tier id, an XP cost and a reward in the d.9 reward schema) and a
+      pool of challenge templates. The tier count is chosen by the pass author.
+    - A pass never expires; it exists while its addon is installed. Several passes may be installed.
+    - A pass is bought as a whole with currency through the d.6 purchase path; with the economy module off every
+      pass is owned. A pass that is not owned gains no progress.
+    - Match XP (rested bonus included) advances one active pass, chosen by the player among owned unfinished
+      passes; when it completes, XP flows to the next owned unfinished pass in pass order.
+    - Each pass selects 4 challenges per week from its own pool with the d.9 rotation (week, host seed and pass
+      id). Completing a pass challenge grants its configured pass XP to that pass whether or not it is active and
+      its separately configured account XP to the player, once each. Account reward XP is not match XP. Unfinished
+      pass challenges expire with their week.
+    - Tier rewards are granted once through the permanent tier receipt index in d.8: source `pass`, grant
+      `pass:<pass>:<tier>`.
+    - Progress travels with the client in `data/privatewar/passes.json` (forgeable, d.0), separate from
+      `progression.json` and `challenges.json`.
 
 ## Interfaces
 

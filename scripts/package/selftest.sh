@@ -41,8 +41,10 @@ card_shipped() {
     local path="materials/privatewar/cards/$1.png"
     cmp "$root/addons/privatewar/$path" "$gm/$path" >/dev/null 2>&1
 }
+check "Vanilla Pass definition shipped" present lua/privatewar/passes/vanilla.lua
 for card in default level_20 level_40 level_55 challenge_headshots challenge_longshots challenge_captures \
-    challenge_streak_kills challenge_life_kills challenge_wins; do
+    challenge_streak_kills challenge_life_kills challenge_wins \
+    vanilla_route_kanal vanilla_ravenholm vanilla_nova_prospekt vanilla_citadel; do
     check "calling card $card shipped unchanged" card_shipped "$card"
 done
 
