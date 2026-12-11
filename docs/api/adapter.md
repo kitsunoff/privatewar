@@ -485,11 +485,16 @@ Types: `lua/privatewar/types/weapons_statmods.lua`.
 
 Module `weapons_ammo` (T-3.4), namespace `PW.WeaponAmmo` (`PW.Weapons` is the registry). Ammo is owned by the core:
 the weapon base's default ammo is suppressed, then the module gives the configured number of magazines. Types:
-`lua/privatewar/types/weapons_ammo.lua`. Lane agent decisions:
+`lua/privatewar/types/weapons_ammo.lua`.
+
+`PW.WeaponAmmo.Give` accepts registered Lua SWEPs (including non-spawnable SWEPs and those outside the Private War
+catalogue) and the [HL2 classes listed by the fallback adapter](#fallback-adapter-t-32). It rejects other classnames
+before calling `Player:Give`, including unlisted native weapons such as `weapon_physgun`. This restriction is specific
+to the ammo API; it does not change `Player:Give`.
 
 | Function | Realm | Contract |
 | --- | --- | --- |
-| `PW.WeaponAmmo.Give(ply, class, opts?) -> Weapon?` | server | Gives the weapon to the player: `ply:Give(class, true)` (no default ammo), then `ADAPTER:SuppressDefaultAmmo`, the clip is filled to the capacity of `ADAPTER:GetClip` (when above 0), and the reserve of `ADAPTER:GetAmmoType` is set (absolute, replacing what the base left) to `magazines * floor(clip size)`. A weapon without a clip gets one round per magazine. `opts.magazines` overrides the setting. Returns the weapon, or `nil` when nothing was given (an invalid player, a non-string class, the player already holds the weapon, or `Give` failed). The loadout lane calls it |
+| `PW.WeaponAmmo.Give(ply, class, opts?) -> Weapon?` | server | Gives the weapon to the player: `ply:Give(class, true)` (no default ammo), then `ADAPTER:SuppressDefaultAmmo`, the clip is filled to the capacity of `ADAPTER:GetClip` (when above 0), and the reserve of `ADAPTER:GetAmmoType` is set (absolute, replacing what the base left) to `magazines * floor(clip size)`. A weapon without a clip gets one round per magazine. `opts.magazines` overrides the setting. Returns the weapon, or `nil` when nothing was given (an invalid player, an unsupported class, the player already holds the weapon, or `Give` failed). The loadout lane calls it |
 
 Setting (full id `weapons_ammo.magazines`, scope `match`, the default scope):
 
