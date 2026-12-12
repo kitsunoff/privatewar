@@ -3,11 +3,12 @@
 -- handlers registered with an owner drop messages, and the enable snapshot reaches clients through NW2 globals
 -- (the client side is a pure decision over the NW2 values, so the server-only runner covers it).
 -- Every case uses isolated registries of the kind "pwtest_disable" and a fresh net or enable store, and restores
--- them afterwards; the real modules and the real ConVars are never touched. The net case reuses a bot that is
--- already connected, or creates one and kicks it after the group.
+-- them afterwards; the real modules and the real ConVars are never touched. The net cases reuse a connected
+-- bot or share a group-owned bot that the final case releases.
 
 local testKind = "pwtest_disable"
 local engineHook = "PWTestDisableEngine"
+local resources = include("privatewar_fixtures/resource_lifecycle.lua") --[[@as PW.TestFixtureResources]]
 
 ---Fails the case when a value is nil; returns it narrowed for the type checker.
 ---@generic T
@@ -266,6 +267,22 @@ return {
                 enable()._NewMatch()
                 expect(written[2]).to.equal(enable()._Key(testKind, "beta") .. "=false")
                 expect(#written).to.equal(2)
+            end
+        },
+        {
+            name = "Disable fixture: wait for the group-owned sender to disconnect",
+            async = true,
+            timeout = 5,
+            func = function(state)
+                -- Earlier cases have restored their stores. Only the shared owned sender is left to release.
+                local bot = (state.pool --[[@as table<string, Player>]]).bot
+                if bot == nil then done() return end
+                if IsValid(bot) then bot:Kick("PW disable test finished") end
+                resources.Disconnected({ bot }, function()
+                    expect(IsValid(bot)).to.beFalse()
+                    print("[PW] disable fixture: group-owned bot disconnected at tick " .. engine.TickCount())
+                    done()
+                end, timer.Simple)
             end
         }
     }
