@@ -29,15 +29,16 @@ end
 ---@param state table<string, any>
 ---@return Player
 local function joiner(state)
-    local bot = state.bot --[[@as Player?]]
+    local pool = state.joinerPool
+    local bot = pool.bot --[[@as Player?]]
     if bot ~= nil and IsValid(bot) then return bot end
     bot = player.GetBots()[1]
     if bot == nil then
         bot = player.CreateNextBot("PW jip test")
         assert(IsValid(bot), "could not create a bot: needs a listen server with free slots")
-        state.created = bot
+        pool.created = bot
     end
-    state.bot = bot
+    pool.bot = bot
     return bot
 end
 
@@ -106,9 +107,12 @@ end
 
 return {
     groupName = "PW ui entry and join in progress",
+    beforeAll = function(state)
+        state.joinerPool = {}
+    end,
     afterAll = function(state)
-        local bot = state.created --[[@as Player?]]
-        if bot ~= nil and IsValid(bot) then bot:Kick("test finished") end
+        local bot = state.joinerPool.created --[[@as Player?]]
+        if bot ~= nil and IsValid(bot) then bot:Kick("PW JIP fixture finished") end
     end,
     cases = {
         {
@@ -156,6 +160,25 @@ return {
                 expect(host.startReason).to.beNil()
                 expect(#lobby()._Entry(facts(false, 12, false, false)).hints).to.equal(0)
                 expect(#lobby()._Entry(facts(false, 12, true, "unknown")).hints).to.equal(0)
+            end
+        },
+        {
+            name = "Join in progress fixture records only owned joiners for group cleanup",
+            func = function()
+                local actor = must(player.GetHumans()[1])
+                local bots = { actor }
+                stub(player, "GetBots").with(function() return bots end)
+                local create = stub(player, "CreateNextBot").with(function() return actor end)
+                -- GLuaTest only reads through to group state; writing to a case state does not update it.
+                local borrowed, owned = { joinerPool = {} }, { joinerPool = {} }
+                expect(joiner(setmetatable({}, { __index = borrowed }))).to.equal(actor)
+                expect(borrowed.joinerPool.created).to.beNil()
+                expect(create.callCount).to.equal(0)
+                bots = {}
+                expect(joiner(setmetatable({}, { __index = owned }))).to.equal(actor)
+                expect(owned.joinerPool.created).to.equal(actor)
+                expect(joiner(setmetatable({}, { __index = owned }))).to.equal(actor)
+                expect(create.callCount).to.equal(1)
             end
         },
         {
