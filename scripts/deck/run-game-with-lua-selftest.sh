@@ -9,6 +9,26 @@ unset PW_DECK_LOCK_TOKEN PW_MAP PW_GAMEMODE PW_LUA_EVAL_TIMEOUT
 export TMPDIR="$scratch"
 trap 'rm --recursive --force -- "$scratch"' EXIT
 
+# Exercise the real launcher's opt-in preservation of both pre-existing console logs.
+mkdir --parents "$scratch/launcher"
+cp -- "$here/run.sh" "$scratch/launcher/"
+cat >"$scratch/launcher/common.sh" <<'SH'
+set -o errexit -o nounset -o pipefail
+deck_lock() { :; }
+deck_gmod_dir() { printf '%s\n' "$MOCK_DIR/launcher"; }
+deck_run() {
+    case "$1" in
+        pgrep*) return 1 ;;
+        DISPLAY=*) return 0 ;;
+        *) bash -s <<<"$1" ;;
+    esac
+}
+SH
+printf 'current' >"$scratch/launcher/console.log"
+printf 'previous' >"$scratch/launcher/console.log.prev"
+PW_GAME_KEEP_LOGS=1 bash "$scratch/launcher/run.sh"
+[[ -e "$scratch/launcher/console.log" && "$(<"$scratch/launcher/console.log")" == current && "$(<"$scratch/launcher/console.log.prev")" == previous ]] || { echo 'launcher rotated protected logs' >&2; exit 1; }
+
 cp -- "$here/lock.sh" "$scratch/"
 cat >"$scratch/common.sh" <<'SH'
 set -o errexit -o nounset -o pipefail
