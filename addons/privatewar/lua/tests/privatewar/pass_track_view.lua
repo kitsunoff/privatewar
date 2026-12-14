@@ -97,6 +97,7 @@ local function buildTrack(getState, definition, setup)
             OfferState = function() return "buyable" end, BuyButton = function() return { label = "BUY" } end }
     }, { __index = lib })
     local economy = pass.price > 0 and { _Active = function() return true end, GetOffer = function() return {} end }
+        or nil
     local env = setmetatable({ SCREEN = screen, PW = { Passes = api, UI = ui, Economy = economy },
         vgui = { Create = panel, Register = function(name, class) classes[name] = class end },
         hook = { Remove = noop, Add = function(event, owner, fn)
