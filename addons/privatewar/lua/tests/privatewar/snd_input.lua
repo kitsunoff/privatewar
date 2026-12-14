@@ -1,4 +1,6 @@
 -- A real player bot holds E via the ordinary behaviour -> intent -> StartCommand path. No teleport/damage smoke.
+local resources = include("privatewar_fixtures/resource_lifecycle.lua") --[[@as PW.TestFixtureResources]]
+
 ---@generic T
 ---@param value T?
 ---@return T
@@ -31,15 +33,57 @@ local function context(bot, action)
     return ctx --[[@as PW.BotBrainCtx]], must(PW.BotBehaviors.Get("objective")) --[[@as PW.BotBehavior]]
 end
 
+---@param state table<string, any>
+---@param replace fun(tbl: table, key: string): GLuaTest_Stub
+---@param schedule fun(delay: number, callback: fun())
+---@return Player
+local function spawnInputBot(state, replace, schedule)
+    local bot = must(state.bot --[[@as Player?]])
+    assert(IsValid(bot), "S&D input smoke needs its fixture bot")
+    assert(must(PW.Match).GetPhase() == "LOBBY", "S&D input smoke needs the lobby")
+    local unspawn = PW._Jip.unspawn
+    -- These two isolated input cases need a body. Lobby PlayerSpawn normally parks it on a later frame.
+    replace(PW._Jip, "unspawn").with(function(ply)
+        if ply ~= bot then unspawn(ply) end
+    end)
+    state.parkInputBot = function()
+        if IsValid(bot) then unspawn(bot) end
+    end
+    bot:UnSpectate()
+    local rules = must(PW.MatchRules)
+    bot:SetTeam(rules.FreeTeam)
+    rules.Spawn(bot)
+    local tick = engine.TickCount()
+    repeat resources.Yield(schedule) until engine.TickCount() > tick
+    assert(IsValid(bot) and bot:Alive() and bot:GetObserverMode() == OBS_MODE_NONE,
+        "S&D input smoke bot is not playable after spawn")
+    return bot
+end
+
+---@param state table<string, any>
+---@param bot Player
+---@param ctx PW.BotBrainCtx
+---@param behavior PW.BotBehavior
+local function startInput(state, bot, ctx, behavior)
+    state.stopInput = function()
+        if not IsValid(bot) then return end
+        must(PW.BotInput).SetScripted(bot, nil)
+        PW.Call(behavior, "OnEnd", bot, ctx)
+    end
+    PW.Call(behavior, "OnStart", bot, ctx)
+    must(PW.BotInput).SetScripted(bot, ctx:Intent())
+end
+
+---@param state table<string, any>
+local function cleanupInput(state)
+    if state.stopInput ~= nil then state.stopInput() end
+    if state.parkInputBot ~= nil then state.parkInputBot() end
+end
+
 return {
     groupName = "PW SND ordinary input",
     beforeAll = function(state)
         state.bot = player.CreateNextBot("PW SND input")
-        local bot = state.bot --[[@as Player?]]
-        if bot ~= nil and IsValid(bot) then
-            bot:SetTeam(must(PW.MatchRules).FreeTeam)
-            must(PW.MatchRules).Spawn(bot)
-        end
     end,
     afterAll = function(state)
         timer.Remove("PW.SNDInputSmoke")
@@ -71,9 +115,8 @@ return {
             end
         end },
         { name = "SND input: real StartCommand holds E through an ordinary five-second plant", async = true,
-            timeout = 15, func = function(state)
-                local bot = must(state.bot --[[@as Player?]])
-                expect(IsValid(bot) and bot:Alive()).to.beTrue()
+            coroutine = true, timeout = 15, cleanup = cleanupInput, func = function(state)
+                local bot = spawnInputBot(state, stub, timer.Simple)
                 local ctx, behavior = context(bot, "plant")
                 local lib = must(PW.SND)
                 local pos, now = bot:GetPos(), CurTime()
@@ -87,8 +130,7 @@ return {
                 { id = "opponent", userId = 999, team = 2, pos = pos + Vector(500, 0, 0), alive = true,
                     use = false, clear = true, generation = 1 } }
                 local round = lib.NewRound(map, actors, now, 1, "bot")
-                PW.Call(behavior, "OnStart", bot, ctx)
-                must(PW.BotInput).SetScripted(bot, ctx:Intent())
+                startInput(state, bot, ctx, behavior)
                 timer.Create("PW.SNDInputSmoke", 0.1, 80, function()
                     ctx.now = CurTime()
                     PW.Call(behavior, "Update", bot, ctx)
@@ -96,17 +138,15 @@ return {
                     lib.Step(round, CurTime(), actors)
                     if round.phase ~= "planted" and CurTime() - now < 7.8 then return end
                     timer.Remove("PW.SNDInputSmoke")
-                    must(PW.BotInput).SetScripted(bot, nil)
-                    PW.Call(behavior, "OnEnd", bot, ctx)
                     expect(round.phase).to.equal("planted")
                     expect(round.fuse >= now + 50).to.beTrue()
+                    expect(CurTime() - now >= 5).to.beTrue()
                     done()
                 end)
             end },
         { name = "SND input: sole real defender holds E through an ordinary seven-and-half-second defuse",
-            async = true, timeout = 18, func = function(state)
-                local bot = must(state.bot --[[@as Player?]])
-                expect(IsValid(bot) and bot:Alive()).to.beTrue()
+            async = true, coroutine = true, timeout = 18, cleanup = cleanupInput, func = function(state)
+                local bot = spawnInputBot(state, stub, timer.Simple)
                 local ctx, behavior = context(bot, "defuse")
                 local lib, pos, now = must(PW.SND), bot:GetPos(), CurTime()
                 -- A planted-round fixture; only actual bot usercmd input can perform the tested defuse.
@@ -121,8 +161,7 @@ return {
                     use = false, clear = true, generation = 1 } }
                 local round = lib.NewRound(map, actors, now, 1, "attacker")
                 round.phase, round.carrier, round.site, round.fuse = "planted", nil, "A", now + 45
-                PW.Call(behavior, "OnStart", bot, ctx)
-                must(PW.BotInput).SetScripted(bot, ctx:Intent())
+                startInput(state, bot, ctx, behavior)
                 timer.Create("PW.SNDInputSmoke", 0.1, 110, function()
                     ctx.now = CurTime()
                     PW.Call(behavior, "Update", bot, ctx)
@@ -130,8 +169,6 @@ return {
                     lib.Step(round, CurTime(), actors)
                     if round.phase ~= "resolved" and CurTime() - now < 10.8 then return end
                     timer.Remove("PW.SNDInputSmoke")
-                    must(PW.BotInput).SetScripted(bot, nil)
-                    PW.Call(behavior, "OnEnd", bot, ctx)
                     expect(round.phase).to.equal("resolved")
                     expect(round.winner).to.equal(2)
                     expect(CurTime() - now >= 7.5).to.beTrue()
