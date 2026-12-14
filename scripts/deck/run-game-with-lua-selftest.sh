@@ -83,11 +83,18 @@ source "$MOCK_DIR/common.sh"
 deck_lock
 [[ "$1 $2 $3 $4 $5" == '--map gm_construct --mode privatewar --timeout' && "$6" -gt 0 ]]
 printf '%s\n' ready >>"$MOCK_DIR/calls"
+if [[ "${PW_GAME_LUA_WAIT_TESTS:-0}" == 1 ]]; then printf '%s\n' '[PW] testgate: run finished, restored 5 match ConVars' >>"$MOCK_DIR/game dir/console.log"; fi
 if [[ "$MOCK_CASE" == probe-failure ]]; then printf 'bridge unready\n' >&2; exit 124; fi
 SH
 cat >"$scratch/lua-eval.sh" <<'SH'
 source "$MOCK_DIR/common.sh"
 deck_lock
+if [[ "$1" == */test-idle.lua ]]; then
+    [[ "$2" == server ]]
+    printf 'idle\n' >>"$MOCK_DIR/calls"
+    printf 'PW_TEST_IDLE\n'
+    exit 0
+fi
 [[ "$1" == "$MOCK_DIR/input.lua" ]]
 printf '%s\n' "eval:$2" >>"$MOCK_DIR/calls"
 log="$MOCK_DIR/game dir/console.log"
@@ -166,6 +173,24 @@ console="$(transcript)"
 ! grep --quiet --fixed-strings 'devbridge:' "$console" || fail 'bridge echo escaped into transcript'
 [[ "$(<"$scratch/calls")" == $'launch\nready\neval:client' ]] || fail 'wrong call sequence'
 assert_outcome completed 0
+
+reset_case workshop
+cat >"$scratch/map.sh" <<'SH'
+source "$MOCK_DIR/common.sh"
+deck_lock
+[[ "$1 $2 $3" == 'workshop_target privatewar --timeout' && "$4" -gt 0 ]]
+printf '%s\n' changelevel >>"$MOCK_DIR/calls"
+if [[ "$MOCK_CASE" != no-finish ]]; then printf '%s\n' '[PW] testgate: run finished, restored 5 match ConVars' >>"$MOCK_DIR/game dir/console.log"; fi
+SH
+export PW_GAME_LUA_SECONDS=0 PW_MAP=workshop_target PW_GAME_LUA_BOOT_MAP=gm_construct PW_GAME_LUA_WAIT_TESTS=1
+run server 0
+[[ "$(<"$scratch/calls")" == $'launch\nready\nidle\nchangelevel\nidle\neval:server' ]] || fail 'workshop target or native test-idle boundary missed'
+assert_stopped
+reset_case no-finish
+run server 124
+[[ "$(<"$scratch/calls")" == $'launch\nready\nidle\nchangelevel' ]] || fail 'stale previous-map restore marker accepted'
+unset PW_MAP PW_GAME_LUA_BOOT_MAP PW_GAME_LUA_WAIT_TESTS
+export MOCK_CASE=ok
 
 reset_case marker-absent
 export PW_GAME_LUA_SECONDS=1 PW_GAME_LUA_MARKER='-[X]*\n'

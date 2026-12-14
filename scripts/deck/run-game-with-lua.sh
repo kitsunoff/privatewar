@@ -20,6 +20,9 @@ source_file="$1"
 realm="${2-server}"
 [[ "$realm" == server || "$realm" == client ]] || usage_error 'realm must be server or client'
 map="${PW_MAP:-gm_construct}"
+# An optional stock bootstrap map lets Workshop resources mount before changelevel.
+boot_map="${PW_GAME_LUA_BOOT_MAP:-$map}"
+[[ "$boot_map" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]] || usage_error 'invalid PW_GAME_LUA_BOOT_MAP name'
 mode="${PW_GAMEMODE:-privatewar}"
 [[ "$map" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ && "$mode" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]] || usage_error 'invalid PW_MAP or PW_GAMEMODE name'
 [[ -f "$source_file" && -r "$source_file" ]] || usage_error "not a readable Lua file: $source_file"
@@ -223,9 +226,16 @@ if [[ "$detected" != native\ /* && "$detected" != proton\ /* ]] || [[ "$detected
 fi
 printf -v remote_log '%q' "${detected#* }/console.log"
 
+test_cursor=0
+mark_test_boundary() {
+    [[ "${PW_GAME_LUA_WAIT_TESTS:-0}" == 1 ]] || return 0
+    test_cursor="$(deck_call 10 "if [[ -f $remote_log ]]; then wc --bytes < $remote_log; else printf '0\\n'; fi")" || return
+    [[ "$test_cursor" =~ ^[0-9]+$ ]]
+}
+if [[ "${PW_GAME_KEEP_LOGS:-0}" == 1 ]]; then mark_test_boundary || exit 1; fi
 launch_attempted=1
 outcome=launch-error
-PW_MAP="$map" PW_GAMEMODE="$mode" PW_EXTRA_ARGS="${PW_EXTRA_ARGS:+$PW_EXTRA_ARGS }$launch_tag" \
+PW_MAP="$boot_map" PW_GAMEMODE="$mode" PW_EXTRA_ARGS="${PW_EXTRA_ARGS:+$PW_EXTRA_ARGS }$launch_tag" \
     timeout --kill-after=2 45 bash "$here/run.sh" >&2 || status=$?
 check_signal
 if ((status != 0)); then notice 'Steam launch request failed'; exit "$status"; fi
@@ -242,6 +252,43 @@ wait_worker() {
     fi
     worker_pid=''
     return "$rc"
+}
+
+# Read the dev gate after startup, without suppressing or interrupting its native test suite.
+await_tests() {
+    [[ "${PW_GAME_LUA_WAIT_TESTS:-0}" == 1 ]] || return 0
+    local deadline="$1" budget status
+    while :; do
+        check_signal
+        budget=$((deadline - SECONDS))
+        ((budget > 0)) || return 124
+        ((budget > 5)) && budget=5
+        status=0
+        deck_call "$budget" "tail --bytes=+$((test_cursor+1)) -- $remote_log | LC_ALL=C tr --delete '\\000' | grep --extended-regexp '^\\[PW\\] testgate: run finished, restored 5 match ConVars[[:space:]]*$' >/dev/null" || status=$?
+        if ((status == 0)); then break; fi
+        ((status == 1)) || return "$status"
+        sleep 1
+    done
+    notice 'fresh native test suite finished and restored five match ConVars'
+    cat >"$scratch/test-idle.lua" <<'LUA'
+local hooks = hook.GetTable()
+local function gated(event) return (hooks[event] or {}).PW_TestGate ~= nil end
+if PW._DevTestGate and PW._BotsManager and not PW._BotsManager.paused
+    and not timer.Exists('PW_TestGate_Timeout') and not gated('PlayerInitialSpawn')
+    and not gated('StartCommand') and not gated('GLuaTest_Finished')
+    and not file.Exists('privatewar_dev/convars_backup.json', 'DATA') then print('PW_TEST_IDLE') end
+LUA
+    while ((SECONDS < deadline)); do
+        check_signal
+        budget=$((deadline - SECONDS))
+        ((budget > 10)) && budget=10
+        ((budget > 0)) || return 124
+        PW_LUA_EVAL_TIMEOUT="$budget" bash "$here/lua-eval.sh" "$scratch/test-idle.lua" server >"$scratch/test-status" &
+        wait_worker "$!" || return
+        if grep --quiet --line-regexp PW_TEST_IDLE "$scratch/test-status"; then notice 'native test gate idle'; return 0; fi
+        sleep 2
+    done
+    return 124
 }
 
 await_ready() {
@@ -268,8 +315,18 @@ await_ready() {
     fi
     # ready.sh owns the temporary idempotent bridge probes for both realms. It never sees the
     # caller's Lua file. Waiting on the child lets this wrapper forward cancellation on either side.
-    bash "$here/ready.sh" --map "$map" --mode "$mode" --timeout "$budget" >&2 &
-    wait_worker "$!"
+    bash "$here/ready.sh" --map "$boot_map" --mode "$mode" --timeout "$budget" >&2 &
+    wait_worker "$!" || return
+    await_tests "$deadline" || return
+    if [[ "$boot_map" != "$map" ]]; then
+        budget=$((deadline - SECONDS))
+        ((budget > 0)) || return 124
+        owned_command find "$owned" 5 >/dev/null || return 1
+        mark_test_boundary || return 1
+        bash "$here/map.sh" "$map" "$mode" --timeout "$budget" >&2 &
+        wait_worker "$!" || return
+        await_tests "$deadline" || return
+    fi
 }
 outcome=ready-error
 status=0
