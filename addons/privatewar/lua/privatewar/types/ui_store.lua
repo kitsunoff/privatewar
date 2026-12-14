@@ -189,7 +189,9 @@
 
 ---@class PW.UIPassTrackLib
 ---@field Indices fun(rows: PW.PassTierView[], id?: string): integer?, integer?
----@field Visuals fun(reward: PW.ChallengeReward, resolve: PW.UIPassResolve): PW.UIPassVisual[]
+---@field Visuals fun(reward: PW.ChallengeReward, resolve: PW.UIPassResolve,
+---    model?: PW.PassMilestoneModel): PW.UIPassVisual[]
+---@field MilestoneStatus fun(available: boolean, earned: boolean, reached: boolean, owned: boolean): string
 ---@field Fit fun(w: number, h: number, aspect: number): number, number
 
 ---@class PW.UILib

@@ -45,7 +45,20 @@ local function tier(id, value, knownKind)
         if item.kind == "passes" then return nil, "another pass cannot be a tier reward" end
         if not knownKind(item.kind) then return nil end
     end
-    return { id = key, xp = xp, reward = reward }
+    ---@type PW.PassMilestoneModel?
+    local model
+    local candidate = raw.milestoneModel
+    if candidate ~= nil then
+        if type(candidate) ~= "table" then return nil, "invalid milestone model" end
+        local fields = candidate --[[@as table<string, any>]]
+        local modelId, name = fields.id, fields.name
+        if type(modelId) ~= "string" or not lib._ValidId(modelId) or not knownKind("models")
+            or type(name) ~= "string" or name == "" or #name > 64 or name:find("%c") then
+            return nil, "invalid milestone model"
+        end
+        model = { id = modelId, name = name }
+    end
+    return { id = key, xp = xp, reward = reward, milestoneModel = model }
 end
 
 ---@param raw any
@@ -80,14 +93,19 @@ function lib._Compile(id, raw, knownKind)
     if size == nil or size < 1 or size > lib.MaxTiers then return nil, "invalid tier count" end
     ---@type PW.PassTier[]
     local tiers = {}
-    ---@type table<string, boolean>
-    local seen = {}
+    ---@type table<string, boolean>, table<string, boolean>
+    local seen, models = {}, {}
     ---@type integer
     local total = 0
     for _, config in ipairs(def.Tiers --[[@as any[] ]]) do
         local entry, tierError = tier(id, config, knownKind)
         if entry == nil then return nil, tierError or "invalid tier" end
         if seen[entry.id] or total + entry.xp > lib.MaxXP then return nil, "invalid tier" end
+        local model = entry.milestoneModel
+        if model ~= nil then
+            if models[model.id] then return nil, "duplicate milestone model" end
+            models[model.id] = true
+        end
         total = total + entry.xp
         seen[entry.id] = true
         tiers[#tiers + 1] = entry
@@ -98,7 +116,7 @@ function lib._Compile(id, raw, knownKind)
     local compiled = {
         id = id, name = name, description = description, icon = icon --[[@as string?]],
         order = order, price = price, tiers = tiers, challenges = pool, count = perWeek,
-        total = total --[[@as integer]]
+        hasMilestoneModels = next(models) ~= nil, total = total --[[@as integer]]
     }
     return compiled
 end

@@ -122,6 +122,14 @@ to place it relative to other installed passes and use positive, per-tier `xp` c
 A tier can pay at most 100,000 account XP before scaling (payable at the maximum supported 100× multiplier).
 Another pass cannot be a tier reward.
 
+A tier may also declare one `milestoneModel = { id = "my_pack_operator", name = "My Pack Operator" }`. The model
+must have a unique milestone within the pass and use a grant-only `MODEL.Unlock`. A reached milestone on an owned
+pass can grant its enabled model independently of ordinary receipts. The grant keeps storage available for
+unclaimed ordinary item rewards across currently accessible passes, including future tiers on inactive passes,
+and does not grant an overlapping item before its ordinary reward. It does not reserve slots for later purchases
+or catalogue changes. Missing models or unavailable capacity defer the grant; a revoked item can be re-earned
+if the player still meets the milestone.
+
 List your [pass challenge templates](../../../addons/privatewar/lua/privatewar_fixtures/examples/challenges/example_pass_kills.lua)
 by id in `PASS.Challenges`. Use `CHALLENGE.Pool = "none"` to keep them out of the general weekly rotation, set
 `CHALLENGE.PassXP` for the pass that selected the challenge, and `CHALLENGE.Rewards.xp` separately for account XP.

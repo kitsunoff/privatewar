@@ -183,7 +183,9 @@ return {
                 ---@type PW.PassState
                 local state = { id = "track", xp = 0, owned = true, active = true, save = false }
                 local view, handlers = buildTrack(function() return state end, pass, function(env)
-                    env.PW.Registries = { models = { Get = function() return { Model = path } end } }
+                    env.PW.Registries = { models = { Get = function()
+                        return { Model = path, IsValid = function() return true end }
+                    end } }
                     env.PW.UI.Store.Preview = assert(assert(PW.UI).Store).Preview
                     env.PW.Unlocks = {
                         Describe = function() return { kind = "models", id = "fixture", name = "Model" } end,
@@ -201,6 +203,31 @@ return {
                 entitled = true
                 handlers.PW_PassChanged("track")
                 expect(view.detail.text).to.equal("Model (owned)")
+            end
+        },
+        {
+            name = "Crossfire milestone previews require both registry enablement and a locally mounted model",
+            func = function()
+                local path = "models/player/fixture.mdl"
+                for _, facts in ipairs({ { true, true }, { true, false }, { false, true } }) do
+                    local enabled, mounted = facts[1], facts[2]
+                    local pass = fixture(nil, "Paid Crossfire fixture")
+                    pass.tiers[1].milestoneModel = { id = "fixture", name = "Model" }
+                    ---@type PW.PassState
+                    local state = { id = "track", xp = 0, owned = true, active = true, save = false }
+                    local view = buildTrack(function() return state end, pass, function(env)
+                        env.PW.Registries = { models = { Get = function()
+                            return { Model = path, IsValid = function() return enabled end }
+                        end } }
+                        env.PW.UI.Store.Preview = assert(assert(PW.UI).Store).Preview
+                        env.file = { Exists = function(name, realm)
+                            return mounted and name == path and realm == "GAME"
+                        end }
+                    end)
+                    view.alternate:DoClick()
+                    expect(view.preview.preview.type).to.equal(enabled and mounted and "model" or "material")
+                    expect(view.preview.preview.path).to.equal(enabled and mounted and path or "icon16/user.png")
+                end
             end
         },
         {

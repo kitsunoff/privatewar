@@ -25,6 +25,9 @@ are dynamic (`core.md`, "Declaring": `options` may be a function):
    (integer, `false`, or `{ level?, hint?, reward? }`).
 2. Every stock model, sorted by name. A stock model whose path (lowercase, forward slashes) belongs to an enabled economy
    entry is dropped: the economy entry governs that model (the samples reuse stock paths, for example `swat.mdl`).
+   With Crossfire installed, its six model paths are reserved for the pack even if a model is absent or disabled.
+   Their stock aliases cannot bypass the pass. The operator catalogue owns this filtering; it does not register
+   models, change Garry's Mod's own list or consult the active mode.
 
 ## Resolution (`PW.Operators.Resolve`, pure)
 

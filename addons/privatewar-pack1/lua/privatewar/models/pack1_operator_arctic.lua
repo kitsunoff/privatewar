@@ -1,0 +1,3 @@
+MODEL.Name = "Crossfire Arctic"
+MODEL.Model = "models/sirgibs/ragdolls/css/terror_arctic_player.mdl"
+MODEL.Unlock = { level = false, reward = "pass", hint = "Earned at Crossfire Pass tier 4" }
