@@ -33,6 +33,14 @@ local function context(bot, action)
     return ctx --[[@as PW.BotBrainCtx]], must(PW.BotBehaviors.Get("objective")) --[[@as PW.BotBehavior]]
 end
 
+---@param bot Player
+local function spawnFixtureBot(bot)
+    bot:UnSpectate()
+    local rules = must(PW.MatchRules)
+    bot:SetTeam(rules.FreeTeam)
+    rules.Spawn(bot)
+end
+
 ---@param state table<string, any>
 ---@param replace fun(tbl: table, key: string): GLuaTest_Stub
 ---@param schedule fun(delay: number, callback: fun())
@@ -49,10 +57,7 @@ local function spawnInputBot(state, replace, schedule)
     state.parkInputBot = function()
         if IsValid(bot) then unspawn(bot) end
     end
-    bot:UnSpectate()
-    local rules = must(PW.MatchRules)
-    bot:SetTeam(rules.FreeTeam)
-    rules.Spawn(bot)
+    spawnFixtureBot(bot)
     local tick = engine.TickCount()
     repeat resources.Yield(schedule) until engine.TickCount() > tick
     assert(IsValid(bot) and bot:Alive() and bot:GetObserverMode() == OBS_MODE_NONE,
@@ -96,6 +101,8 @@ return {
         { name = "SND input: plant defuse hold use and suspend end revision range release it", func = function(state)
             local bot = must(state.bot --[[@as Player?]])
             expect(IsValid(bot)).to.beTrue()
+            spawnFixtureBot(bot)
+            expect(bot:Alive()).to.beTrue()
             for _, action in ipairs({ "plant", "defuse" }) do
                 local ctx, behavior = context(bot, action)
                 PW.Call(behavior, "OnStart", bot, ctx)

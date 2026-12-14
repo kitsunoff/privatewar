@@ -42,6 +42,12 @@ local function joiner(state)
     return bot
 end
 
+---@param state table<string, any>
+local function disposeJoiner(state)
+    local bot = state.joinerPool.created --[[@as Player?]]
+    if bot ~= nil and IsValid(bot) then bot:Kick("PW JIP fixture finished") end
+end
+
 ---@class PW.JipTestRig
 ---@field store PW.JipStore
 ---@field parked Player[]
@@ -110,10 +116,7 @@ return {
     beforeAll = function(state)
         state.joinerPool = {}
     end,
-    afterAll = function(state)
-        local bot = state.joinerPool.created --[[@as Player?]]
-        if bot ~= nil and IsValid(bot) then bot:Kick("PW JIP fixture finished") end
-    end,
+    afterAll = disposeJoiner,
     cases = {
         {
             name = "Entry hints: Singleplayer gives the listen-server hint and disables Start",
@@ -163,22 +166,29 @@ return {
             end
         },
         {
-            name = "Join in progress fixture records only owned joiners for group cleanup",
+            name = "Join in progress fixture cleans up only its own joiner across cases",
             func = function()
-                local actor = must(player.GetHumans()[1])
-                local bots = { actor }
+                ---@type Player[]
+                local kicked = {}
+                local function kick(bot) kicked[#kicked + 1] = bot end
+                local existing = { IsValid = function() return true end, Kick = kick } --[[@as Player]]
+                local created = { IsValid = function() return true end, Kick = kick } --[[@as Player]]
+                local bots = { existing }
                 stub(player, "GetBots").with(function() return bots end)
-                local create = stub(player, "CreateNextBot").with(function() return actor end)
+                local create = stub(player, "CreateNextBot").with(function() return created end)
                 -- GLuaTest only reads through to group state; writing to a case state does not update it.
                 local borrowed, owned = { joinerPool = {} }, { joinerPool = {} }
-                expect(joiner(setmetatable({}, { __index = borrowed }))).to.equal(actor)
-                expect(borrowed.joinerPool.created).to.beNil()
+                expect(joiner(setmetatable({}, { __index = borrowed }))).to.equal(existing)
                 expect(create.callCount).to.equal(0)
+                disposeJoiner(borrowed)
+                expect(#kicked).to.equal(0)
                 bots = {}
-                expect(joiner(setmetatable({}, { __index = owned }))).to.equal(actor)
-                expect(owned.joinerPool.created).to.equal(actor)
-                expect(joiner(setmetatable({}, { __index = owned }))).to.equal(actor)
+                expect(joiner(setmetatable({}, { __index = owned }))).to.equal(created)
+                expect(joiner(setmetatable({}, { __index = owned }))).to.equal(created)
                 expect(create.callCount).to.equal(1)
+                disposeJoiner(owned)
+                expect(#kicked).to.equal(1)
+                expect(kicked[1]).to.equal(created)
             end
         },
         {
