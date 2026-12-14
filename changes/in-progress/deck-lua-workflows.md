@@ -32,8 +32,16 @@ reader selftests. The local gate initially exposed that its wrapped test command
 running with a bare `PATH`. The wrapper now includes Bash in its Nix runtime inputs instead of assuming a host
 installation.
 
-The fixtures use fake SSH plus LuaJIT stand-ins for engine APIs; they do not verify shared native/Proton DATA
-visibility, real client `ConCommand` dispatch or fresh-run process management. No live device access was used;
-`make test`, the real-device smoke and the merge gate remain pending a confirmed-free device.
+The original fixtures use fake SSH and LuaJIT stand-ins. They do not verify shared native/Proton DATA visibility or
+real client `ConCommand` dispatch.
 
-Operational reference: [Make targets for Deck development](../../TASKS.md#make-targets-for-deck-development).
+A subsequent Steam Deck run verified real server evaluation, cross-realm readiness, literal marker completion and
+separate synchronous/console artifacts. Launching directly into an unmounted Workshop map failed; the runner's
+stock-map bootstrap and locked map switch loaded the installed Workshop target. The opt-in native test wait used a
+fresh restoration marker and checked that the gate was idle before evaluating the probe. A stock-map match produced
+all 30 frame records without row drops and passed the offline telemetry queries. The runner was idle between fresh
+sessions; no deployment was needed.
+
+Client evaluation, native timer completion and the full candidate `make test` gate have not been verified. Keep the
+real-device checklist open. The [runtime query guide](../../scripts/deck/runtime-query.md) explains how to consume the
+separate artifacts. See also [Make targets for Deck development](../../TASKS.md#make-targets-for-deck-development).
