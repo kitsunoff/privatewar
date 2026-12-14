@@ -6,6 +6,7 @@
 
 local listenerId = "PW_Test_AbortRace"
 local watched = { "PW_PhaseChange", "PW_MatchEnd" }
+local resources = include("privatewar_fixtures/resource_lifecycle.lua") --[[@as PW.TestFixtureResources]]
 
 ---Fails the case when a value is nil; returns it narrowed for the type checker.
 ---@generic T
@@ -81,7 +82,7 @@ local function phaseChanges(state)
     return state.changes --[[@as string[] ]]
 end
 
-return {
+local group = {
     groupName = "PW abort race",
     beforeEach = function(state)
         state.previousStore = PW._Match
@@ -112,6 +113,8 @@ return {
         PW._Enable = state.previousEnable
         PW._Call = state.previousCall
         PW.ActiveMode = state.previousMode
+        -- Synthetic phases notify real listeners. Give deferred work a frame after restoring every store.
+        resources.Yield(timer.Simple)
     end,
     cases = {
         {
@@ -211,3 +214,7 @@ return {
         }
     }
 }
+
+-- Keep the race assertions synchronous; only afterEach uses the coroutine boundary.
+for _, case in ipairs(group.cases) do case.coroutine = true end
+return group

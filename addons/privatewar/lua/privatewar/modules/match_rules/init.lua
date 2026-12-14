@@ -188,6 +188,8 @@ end)
 PW.HookFor(MODULE, "EntityTakeDamage", function(_, target, dmg)
     if not live() or not target:IsPlayer() then return end
     if PW.Ask("PW_CanTakeDamage", target, dmg:GetAttacker(), dmg) == false then return true end
+    -- Internal observation before the engine applies damage; listeners do not decide acceptance.
+    hook.Run("_PW_PlayerDamageAccepted", target)
 end)
 
 ---The death think of one dead player in LIVE: sets the respawn time on the first call, respawns once it is due.
