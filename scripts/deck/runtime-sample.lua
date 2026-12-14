@@ -1,5 +1,10 @@
 -- Opt-in server eval. Observe existing game state for 30 seconds; never starts a match or changes settings.
 -- Use run-game-with-lua's fresh console artifact, PW_GAME_LUA_MARKER='[PW] runtime-complete'.
+-- v1: times are simulation seconds. matchElapsed is absent until this observer sees PREMATCH; runElapsed always exists.
+-- Missing cached fields mean unavailable, not zero. Cache age is not LOS or evidence of current cover or a reload.
+-- behaviorObservedFor and behaviorChanged compare adjacent 1 Hz snapshots, not every brain transition. No human IDs
+-- beyond session-local indices, no private profile contents, no adapter queries, additional traces or path searches.
+-- Frame botsSkipped counts roster entries above 16; end.dropped counts rows lost to the separate output cap.
 if not SERVER or not PW or not PW.Match then error('runtime-sample needs the Private War server realm') end
 local tag = 'privatewar_dev_runtime_sample'
 if timer.Exists(tag) then error('runtime-sample already active') end
@@ -9,6 +14,11 @@ local hooks = {}
 ---@type table<integer,integer>
 local shots = {}
 local match, round, frames, rows, dropped = 0, 0, 0, 0, 0
+local map, runAt = game.GetMap(), CurTime()
+---@type number?
+local matchAt
+---@type table<integer,{id:string,since:number}>
+local previous = {}
 -- Ordinals are scoped to this window. Zero means an already-running or as-yet-unobserved boundary.
 ---@param kind string
 ---@param fields? table<string,any>
@@ -17,6 +27,8 @@ local function emit(kind, fields)
     fields = fields or {}
     fields.schema, fields.kind, fields.run, fields.match, fields.round = 1, kind, run, match, round
     fields.time, fields.tick, fields.phase = CurTime(), engine.TickCount(), PW.Match.GetPhase()
+    fields.map, fields.mode = map, PW.ActiveMode and PW.ActiveMode.ClassName
+    fields.runElapsed, fields.matchElapsed = fields.time - runAt, matchAt and fields.time - matchAt
     rows = rows + 1
     print((kind == 'end' and '[PW] runtime-complete ' or '[PW] runtime ') .. util.TableToJSON(fields))
 end
@@ -59,6 +71,22 @@ local function state(ply)
         row.weapon, row.clip, row.ammoType = weapon:GetClass(), weapon:Clip1(), ammo
         if ammo >= 0 then row.reserve = ply:GetAmmoCount(ammo) end
     end
+    if board then
+        local now, facts = CurTime(), board.tactics
+        if facts and row.weapon and facts.active == row.weapon then
+            row.tacticsAge, row.cachedCapacity, row.cachedReserve = now - facts.at, facts.capacity, facts.reserve
+            row.cachedReloading, row.coverAge = facts.reloading, facts.cover and now - facts.cover.at
+        end
+        local contact = (board.target and board.memory and board.memory[board.target]) --[[@as PW.BotContact?]]
+        if contact and contact.ent == board.target then
+            row.contactSource, row.targetVisible, row.contactAge = contact.source, contact.visible, now - contact.time
+        end
+        if board.intent then row.intentJump = bit.band(board.intent.buttons, IN_JUMP) ~= 0 end
+        if board.goal then row.goalReason, row.repaths = board.goal.reason, board.goal.repaths end
+        row.difficulty = board.difficulty and board.difficulty.ClassName
+        row.personality = board.personality and board.personality.ClassName
+        row.behavior = board.behavior and board.behavior.id
+    end
     if board and PW.BotDebug then
         -- Reuse the overlay's bounded snapshot, not an extra path search or perception trace.
         local entry = PW.BotDebug.BuildEntry(ply:EntIndex(), '', board, function(e) return tostring(e:EntIndex()) end)
@@ -68,7 +96,7 @@ local function state(ply)
 end
 emit('begin', { map = game.GetMap(), seconds = 30, mode = PW.ActiveMode and PW.ActiveMode.ClassName })
 observe('PW_PhaseChange', function(to, from)
-    if to == 'PREMATCH' and from ~= 'PREMATCH' then match, round = match + 1, 0 end
+    if to == 'PREMATCH' and from ~= 'PREMATCH' then match, round, matchAt, previous = match + 1, 0, CurTime(), {} end
     emit('phase', { from = from, to = to })
 end)
 observe('PW_RoundPreparing', function() round = round + 1 emit('round_preparing') end)
@@ -78,7 +106,10 @@ for _, event in ipairs({'PW_RoundStart', 'PW_RoundPrepared', 'PW_MatchStart', 'P
 end
 for _, event in ipairs({'PlayerSpawn', 'PW_PlayerSpawned'}) do
     local name = event
-    observe(name, function(ply) if identity(ply) then emit(name, state(ply)) end end)
+    observe(name, function(ply)
+        local id = identity(ply)
+        if id then previous[id] = nil emit(name, state(ply)) end
+    end)
 end
 observe('DoPlayerDeath', function(ply, attacker) emit('death', { player = identity(ply), attacker = identity(attacker) }) end)
 observe('EntityFireBullets', function(ent)
@@ -89,17 +120,26 @@ timer.Create(tag, 1, 30, guarded(function()
     frames = frames + 1
     local bots = player.GetBots()
     local sched = PW.BotScheduler and PW.BotScheduler.Default.GetCounters()
-    emit('frame', { frame = frames, bots = #bots, scheduler = sched and {
+    emit('frame', { frame = frames, bots = #bots, botsSkipped = math.max(0, #bots - 16), scheduler = sched and {
         lastTickMs = sched.lastTickMs, maxTickMs = sched.maxTickMs, brainRuns = sched.brainRuns,
         deferred = sched.deferred, queued = sched.queued, overBudgetTicks = sched.overBudgetTicks, errors = sched.errors
     } or nil })
+    ---@type table<integer,{id:string,since:number}>
+    local current = {}
     for i, bot in ipairs(bots) do
         if i > 16 then break end
         local row = state(bot)
+        if row.alive and row.behavior and row.behavior ~= '' then
+            local prev, now = previous[row.player], CurTime()
+            local since = prev and prev.id == row.behavior and prev.since or now
+            row.behaviorObservedFor = now - since
+            if prev then row.behaviorChanged = prev.id ~= row.behavior end
+            current[row.player] = { id = row.behavior, since = since }
+        end
         row.bulletHookCalls = shots[row.player] or 0
         emit('sample', row)
     end
-    shots = {}
+    shots, previous = {}, current
     if frames == 30 then
         cleanup()
         emit('end', { frames = frames, dropped = dropped })
