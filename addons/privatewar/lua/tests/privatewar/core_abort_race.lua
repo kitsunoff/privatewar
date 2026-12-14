@@ -4,8 +4,7 @@
 -- runs an isolated machine store (fake clock, capturing logger) with fresh PW.Call, settings and enable stores, and
 -- restores them, PW.ActiveMode and the test listeners afterwards; the real machine stays untouched.
 
-local listenerId = "PW_Test_AbortRace"
-local watched = { "PW_PhaseChange", "PW_MatchEnd" }
+local resources = include("privatewar_fixtures/resource_lifecycle.lua") --[[@as PW.TestFixtureResources]]
 
 ---Fails the case when a value is nil; returns it narrowed for the type checker.
 ---@generic T
@@ -81,7 +80,7 @@ local function phaseChanges(state)
     return state.changes --[[@as string[] ]]
 end
 
-return {
+local group = {
     groupName = "PW abort race",
     beforeEach = function(state)
         state.previousStore = PW._Match
@@ -101,22 +100,55 @@ return {
         state.ended = 0
         installStore(state)
         local changes = state.changes --[[@as string[] ]]
-        hook.Add("PW_PhaseChange", listenerId, function(to, from) changes[#changes + 1] = from .. ">" .. to end)
-        hook.Add("PW_MatchEnd", listenerId, function() state.ended = state.ended + 1 end)
+        ---@type table<string, fun(...: any)>
+        local listeners = {
+            PW_PhaseChange = function(to, from) changes[#changes + 1] = from .. ">" .. to end,
+            PW_MatchEnd = function() state.ended = state.ended + 1 end,
+            PW_MatchStart = function() end,
+            PW_MatchStartRefused = function() end
+        }
+        state.listeners = listeners
+        local fakeStore, notify = PW._Match, PW.Notify
+        stub(PW, "Notify").with(function(name, ...)
+            local listener = listeners[name]
+            if PW._Match == fakeStore and listener ~= nil then
+                listener(...)
+            else
+                notify(name, ...)
+            end
+        end)
     end,
     afterEach = function(state)
-        for _, name in ipairs(watched) do hook.Remove(name, listenerId) end
         for _, registry in ipairs(state.registries --[[@as PW.Registry[] ]]) do registry._Release() end
         PW._Match = state.previousStore
         PW._Settings = state.previousSettings
         PW._Enable = state.previousEnable
         PW._Call = state.previousCall
         PW.ActiveMode = state.previousMode
+        -- Keep the frame boundary after all fixture state has been restored.
+        resources.Yield(timer.Simple)
     end,
     cases = {
         {
             name = "Abort from every phase returns to LOBBY with the reason",
             func = function(state)
+                local leaked = 0
+                for _, name in ipairs({ "PW_PhaseChange", "PW_MatchStart", "PW_MatchEnd", "PW_MatchStartRefused" }) do
+                    hook.Add(name, "PW_Test_AbortRaceIsolation", function() leaked = leaked + 1 end)
+                end
+                local forwarded = 0
+                ---@param ... any
+                local function observeUnrelated(...)
+                    forwarded = forwarded + 1
+                    expect(select("#", ...)).to.equal(3)
+                    local first, second, third = ...
+                    expect(first).to.equal("first")
+                    expect(second).to.beNil()
+                    expect(third).to.equal("third")
+                end
+                hook.Add("PW_Test_AbortRaceUnrelated", "PW_Test_AbortRaceIsolation", observeUnrelated)
+                expect(select("#", PW.Notify("PW_Test_AbortRaceUnrelated", "first", nil, "third"))).to.equal(0)
+                expect(forwarded).to.equal(1)
                 local mode = newMode(state)
                 for _, target in ipairs({ "PREMATCH", "LIVE", "POSTMATCH", "VOTE" }) do
                     driveTo(state, mode, target --[[@as PW.PhaseName]])
@@ -126,6 +158,7 @@ return {
                     expect(match().GetAbortReason()).to.equal("abort in " .. target)
                     state.afterMatch = "lobby"
                 end
+                expect(leaked).to.equal(0)
             end
         },
         {
@@ -181,10 +214,11 @@ return {
                 local mode = newMode(state)
                 driveTo(state, mode, "LIVE")
                 local ended = 0
-                hook.Add("PW_MatchEnd", listenerId, function()
+                local listeners = state.listeners --[[@as table<string, fun(...: any)>]]
+                listeners.PW_MatchEnd = function()
                     ended = ended + 1
                     match().Finish({ winner = 2 })
-                end)
+                end
                 match().Abort("abort with a late finish")
                 expect(match().GetPhase()).to.equal("LOBBY")
                 expect(match().GetAbortReason()).to.equal("abort with a late finish")
@@ -197,13 +231,20 @@ return {
             func = function(state)
                 local mode = newMode(state)
                 local changes = phaseChanges(state)
+                local listeners = state.listeners --[[@as table<string, fun(...: any)>]]
+                ---@type number?
+                local prematchEnd
                 ---@param to string
                 ---@param from string
-                hook.Add("PW_PhaseChange", listenerId, function(to, from)
+                ---@param endsAt number
+                listeners.PW_PhaseChange = function(to, from, endsAt)
                     changes[#changes + 1] = from .. ">" .. to
-                    if to == "PREMATCH" then match().Abort("abort during prematch entry") end
-                end)
+                    if to ~= "PREMATCH" then return end
+                    prematchEnd = endsAt
+                    match().Abort("abort during prematch entry")
+                end
                 expect(match().Start(mode)).to.beTrue()
+                expect(prematchEnd).to.equal(1060)
                 expect(match().GetPhase()).to.equal("LOBBY")
                 expect(changes).to.deepEqual({ "LOBBY>PREMATCH", "PREMATCH>LOBBY" })
                 expect(match().GetAbortReason()).to.equal("abort during prematch entry")
@@ -211,3 +252,7 @@ return {
         }
     }
 }
+
+-- Keep the race assertions synchronous; only afterEach uses the coroutine boundary.
+for _, case in ipairs(group.cases) do case.coroutine = true end
+return group

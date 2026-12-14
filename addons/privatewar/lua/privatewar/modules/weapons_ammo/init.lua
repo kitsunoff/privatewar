@@ -2,11 +2,15 @@
 -- (Give, SetClip1, SetAmmo) and the adapter calls are here.
 
 local lib = PW.WeaponAmmo --[[@as PW.WeaponAmmoLib]]
+local hl2 = include("privatewar/modules/weapons_core/sh_hl2.lua") --[[@as PW.StockHL2Weapons]]
 
 include("privatewar/modules/weapons_ammo/sv_resupply.lua")
 
 function lib.Give(ply, class, opts)
-    if not IsValid(ply) or not isstring(class) or ply:HasWeapon(class) then return nil end
+    if not IsValid(ply) or not isstring(class) then return nil end
+    -- An unknown class can terminate the engine in Give. Stock HL2 weapons are not registered Lua SWEPs.
+    if hl2[class] == nil and weapons.GetStored(class) == nil then return nil end
+    if ply:HasWeapon(class) then return nil end
     -- bNoAmmo: the engine gives no default ammo; the adapter then stops what the base gives on its own.
     local wep = ply:Give(class, true)
     if not IsValid(wep) then return nil end

@@ -269,7 +269,7 @@ return {
             func = function()
                 local base = { primary = "weapon_ar2", secondary = "weapon_pistol", melee = "weapon_crowbar",
                     lethal = "frag", tactical = "flash", perk1 = "flak_jacket", perk2 = "sleight_of_hand",
-                    perk3 = "adrenaline" }
+                    perk3 = "continuity" }
                 expect(loadout().Cost(base)).to.equal(8)
                 local overkill = table.Copy(base)
                 overkill.secondary, overkill.wildcard = "weapon_smg1", "overkill"

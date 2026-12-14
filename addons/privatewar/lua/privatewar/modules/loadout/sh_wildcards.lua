@@ -61,6 +61,30 @@ function lib._EffectiveSlots(slots, loadout, lookup, defaultCap)
     return effective
 end
 
+function lib._DistinctLoadout(loadout, declared, lookup)
+    ---@type table<string, PW.LoadoutSlot>?, PW.Loadout?
+    local slots, normalized
+    for id, value in pairs(loadout) do
+        if id == "builds" or not istable(value) or #value < 2 then continue end
+        ---@type table<string, boolean>, any[]
+        local seen, kept = {}, {}
+        local removed = false
+        for _, item in ipairs(value --[[@as any[] ]]) do
+            local key = isstring(item) and item --[[@as string]] or nil
+            if key ~= nil and seen[key] then removed = true continue end
+            if key ~= nil then seen[key] = true end
+            kept[#kept + 1] = item
+        end
+        if not removed then continue end
+        slots = slots or lib._EffectiveSlots(declared, loadout, lookup)
+        if slots[id] ~= nil and slots[id].distinct then
+            normalized = normalized or table.Copy(loadout)
+            normalized[id] = kept
+        end
+    end
+    return normalized or loadout
+end
+
 function lib._WildcardError(slots, loadout)
     if slots[wildcardSlot] == nil then return nil end
     ---@type table<string, boolean>

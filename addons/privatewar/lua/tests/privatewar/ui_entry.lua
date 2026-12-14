@@ -29,16 +29,23 @@ end
 ---@param state table<string, any>
 ---@return Player
 local function joiner(state)
-    local bot = state.bot --[[@as Player?]]
+    local pool = state.joinerPool
+    local bot = pool.bot --[[@as Player?]]
     if bot ~= nil and IsValid(bot) then return bot end
     bot = player.GetBots()[1]
     if bot == nil then
         bot = player.CreateNextBot("PW jip test")
         assert(IsValid(bot), "could not create a bot: needs a listen server with free slots")
-        state.created = bot
+        pool.created = bot
     end
-    state.bot = bot
+    pool.bot = bot
     return bot
+end
+
+---@param state table<string, any>
+local function disposeJoiner(state)
+    local bot = state.joinerPool.created --[[@as Player?]]
+    if bot ~= nil and IsValid(bot) then bot:Kick("PW JIP fixture finished") end
 end
 
 ---@class PW.JipTestRig
@@ -106,10 +113,10 @@ end
 
 return {
     groupName = "PW ui entry and join in progress",
-    afterAll = function(state)
-        local bot = state.created --[[@as Player?]]
-        if bot ~= nil and IsValid(bot) then bot:Kick("test finished") end
+    beforeAll = function(state)
+        state.joinerPool = {}
     end,
+    afterAll = disposeJoiner,
     cases = {
         {
             name = "Entry hints: Singleplayer gives the listen-server hint and disables Start",
@@ -156,6 +163,32 @@ return {
                 expect(host.startReason).to.beNil()
                 expect(#lobby()._Entry(facts(false, 12, false, false)).hints).to.equal(0)
                 expect(#lobby()._Entry(facts(false, 12, true, "unknown")).hints).to.equal(0)
+            end
+        },
+        {
+            name = "Join in progress fixture cleans up only its own joiner across cases",
+            func = function()
+                ---@type Player[]
+                local kicked = {}
+                local function kick(bot) kicked[#kicked + 1] = bot end
+                local existing = { IsValid = function() return true end, Kick = kick } --[[@as Player]]
+                local created = { IsValid = function() return true end, Kick = kick } --[[@as Player]]
+                local bots = { existing }
+                stub(player, "GetBots").with(function() return bots end)
+                local create = stub(player, "CreateNextBot").with(function() return created end)
+                -- GLuaTest only reads through to group state; writing to a case state does not update it.
+                local borrowed, owned = { joinerPool = {} }, { joinerPool = {} }
+                expect(joiner(setmetatable({}, { __index = borrowed }))).to.equal(existing)
+                expect(create.callCount).to.equal(0)
+                disposeJoiner(borrowed)
+                expect(#kicked).to.equal(0)
+                bots = {}
+                expect(joiner(setmetatable({}, { __index = owned }))).to.equal(created)
+                expect(joiner(setmetatable({}, { __index = owned }))).to.equal(created)
+                expect(create.callCount).to.equal(1)
+                disposeJoiner(owned)
+                expect(#kicked).to.equal(1)
+                expect(kicked[1]).to.equal(created)
             end
         },
         {
