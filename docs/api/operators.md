@@ -25,10 +25,9 @@ are dynamic (`core.md`, "Declaring": `options` may be a function):
    (integer, `false`, or `{ level?, hint?, reward? }`).
 2. Every stock model, sorted by name. A stock model whose path (lowercase, forward slashes) belongs to an enabled economy
    entry is dropped: the economy entry governs that model (the samples reuse stock paths, for example `swat.mdl`).
-   The realm-local `PW_ReserveOperatorPaths(paths)` hook lets content packs add lowercase, forward-slash paths as
-   `paths[path] = true`; handlers must not return a value. The operator catalogue calls it without dispatching to
-   the active mode. Reserved aliases stay hidden even if a pack model is absent or disabled. This does not
-   register a model or affect Garry's Mod's own list.
+   With Crossfire installed, its six model paths are reserved for the pack even if a model is absent or disabled.
+   Their stock aliases cannot bypass the pass. The operator catalogue owns this filtering; it does not register
+   models, change Garry's Mod's own list or consult the active mode.
 
 ## Resolution (`PW.Operators.Resolve`, pure)
 

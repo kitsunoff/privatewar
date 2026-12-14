@@ -23,6 +23,6 @@ end)
 
 -- Reserve exactly these bodies even when one definition fails registration or a host disables it.
 ---@param reserved table<string, boolean>
-hook.Add("PW_ReserveOperatorPaths", "PW.Crossfire.Models", function(reserved)
+hook.Add("_PW_ReserveOperatorPaths", "PW.Crossfire.Models", function(reserved)
     for _, path in pairs(paths) do reserved[path] = true end
 end)

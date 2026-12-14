@@ -354,9 +354,10 @@ return {
                 stub(player_manager, "AllValidModels").with(function()
                     return { CSS_Arctic_Enhanced = arctic, kleiner = ops.FallbackPath, unrelated = arctic .. ".other" }
                 end)
-                local notifications = 0
+                local notifications, activeCalls = 0, 0
                 stub(PW, "Notify").with(function() notifications = notifications + 1 end)
-                local mode = { PW_ReserveOperatorPaths = function() error("the active mode is not a provider") end }
+                local function modeCallback() activeCalls = activeCalls + 1 end
+                local mode = { PW_ReserveOperatorPaths = modeCallback, _PW_ReserveOperatorPaths = modeCallback }
                 local current = PW.ActiveMode
                 PW.ActiveMode = mode --[[@as PW.Mode]]
                 local ok, options = pcall(function()
@@ -367,9 +368,61 @@ return {
                 PW.ActiveMode = current
                 if not ok then error(tostring(options)) end
                 expect(notifications).to.equal(0)
+                expect(activeCalls).to.equal(0)
                 expect(table.HasValue(assert(options), "CSS_Arctic_Enhanced")).to.beFalse()
                 expect(table.HasValue(assert(options), "kleiner")).to.beTrue()
                 expect(table.HasValue(assert(options), "unrelated")).to.beTrue()
+            end
+        },
+        {
+            name = "Only the installed Crossfire provider reserves all six aliases regardless of model availability",
+            skip = absent,
+            func = function()
+                local ops = assert(PW.Operators)
+                local terror = "models/sirgibs/ragdolls/css/terror_"
+                local aliases = {
+                    CSS_Arctic_Enhanced = arctic:upper():gsub("/", "\\"),
+                    CSS_Guerilla_Enhanced = terror .. "guerilla_player.mdl",
+                    CSS_Leet_Enhanced = terror .. "leet_player.mdl",
+                    CSS_Phoenix_Enhanced = terror .. "phoenix_player.mdl",
+                    Css_enhanced_seb = "models/css_seb_swat/css_seb.mdl",
+                    Css_enhanced_swat = "models/css_seb_swat/css_swat.mdl"
+                }
+                local near = terror .. "arctic_player_variant.mdl"
+                stub(player_manager, "AllValidModels").with(function()
+                    local stock = table.Copy(aliases)
+                    stock.variant, stock.kleiner = near, ops.FallbackPath
+                    return stock
+                end)
+                local registry = assert(PW.Registries.models)
+                stub(registry, "GetEnabledList").with(function() return {} end)
+                local disabled = false
+                stub(registry, "GetList").with(function()
+                    if not disabled then return {} end
+                    -- Present in the full list but not enabled, unlike the absent case.
+                    return { { ClassName = arcticId, Model = arctic, Name = "Arctic" } }
+                end)
+                local input = ops.LiveInput()
+                expect(input.economy).to.deepEqual({})
+                expect(input.stock).to.deepEqual({ variant = near, kleiner = ops.FallbackPath })
+                disabled = true
+                input = ops.LiveInput()
+                expect(input.economy).to.deepEqual({})
+                expect(input.stock).to.deepEqual({ variant = near, kleiner = ops.FallbackPath })
+                local entity = assert(PW.Modules.Get("operators"))
+                local schema = PW.Settings._Schema(entity, "modules", function() end)
+                local options = assert(PW.Settings._Options(assert(schema.model)))
+                expect(table.HasValue(options, "models:" .. arcticId)).to.beTrue()
+                expect(table.HasValue(options, "CSS_Arctic_Enhanced")).to.beFalse()
+                local dispatch = hook.Call
+                stub(hook, "Call").with(function(name, mode, ...)
+                    if name == "_PW_ReserveOperatorPaths" then return end
+                    return dispatch(name, mode, ...)
+                end)
+                local stock = assert(ops.LiveInput().stock)
+                for name, path in pairs(aliases) do expect(stock[name]).to.equal(path) end
+                expect(stock.variant).to.equal(near)
+                expect(stock.kleiner).to.equal(ops.FallbackPath)
             end
         },
         {
