@@ -180,6 +180,23 @@ PW.HookFor(MODULE, "PlayerInitialSpawn", function(_, ply)
 end)
 
 ---@param ply Player
-PW.HookFor(MODULE, "PlayerSpawn", function(_, ply)
-    lib._OnSpawn(PW._Jip, ply)
+---@param transition boolean?
+---@return boolean
+local function prematchBot(ply, transition)
+    return not transition and PW._Jip.phase() == "PREMATCH" and ply:IsBot()
+end
+
+PW.HookFor(MODULE, "PlayerSelectSpawn", function(_, ply, transition)
+    -- Native quota creation otherwise puts each new bot on the same limited map starts as the last one.
+    if prematchBot(ply, transition) then return game.GetWorld() end
+end)
+
+PW.HookFor(MODULE, "PlayerSpawn", function(_, ply, transition)
+    local store = PW._Jip
+    if prematchBot(ply, transition) then
+        -- Park before the next native creation. The TeamBased base also keeps unassigned players spectators.
+        store.unspawn(ply)
+        return
+    end
+    lib._OnSpawn(store, ply)
 end)

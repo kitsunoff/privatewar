@@ -167,6 +167,48 @@ return {
             end
         },
         {
+            name = "Prematch quota bots bypass map starts and park synchronously without becoming JIP spectators",
+            func = function()
+                local module = must(must(PW.Modules).Get("lobby")) --[[@as PW.Module]]
+                local hooks = must(module._EngineHooks)
+                local selectSpawn, spawn = must(hooks.PlayerSelectSpawn), must(hooks.PlayerSpawn)
+                local bot, botState = body(true)
+                local human, humanState = body(false)
+                local transitionBot, transitionState = body(true)
+                local liveBot, liveState = body(true)
+                ---@type PW.PhaseName
+                local phase = "PREMATCH"
+                local writes = 0
+                local store = must(jip()._NewStore)({ phase = function() return phase end,
+                    mark = function() writes = writes + 1 end,
+                    defer = function() error("prematch parking must finish before the next native spawn") end })
+                local previous = PW._Jip
+                PW._Jip = store
+                local ok, err = pcall(function()
+                    expect(selectSpawn(module, bot, false)).to.equal(game.GetWorld())
+                    expect(selectSpawn(module, human, false)).to.beNil()
+                    expect(selectSpawn(module, transitionBot, true)).to.beNil()
+                    spawn(module, bot, false)
+                    expectClean(botState)
+                    spawn(module, human, false)
+                    spawn(module, transitionBot, true)
+                    expect(humanState.observer).to.equal(OBS_MODE_NONE)
+                    expect(transitionState.observer).to.equal(OBS_MODE_NONE)
+                    expect(humanState.weapons).to.equal(2)
+                    expect(transitionState.weapons).to.equal(2)
+                    expect(store.spectators[bot]).to.beNil()
+                    expect(writes).to.equal(0)
+                    expect(must(jip()._CanRespawn)(store, bot)).to.beTrue()
+                    phase = "LIVE"
+                    expect(selectSpawn(module, liveBot, false)).to.beNil()
+                    spawn(module, liveBot, false)
+                    expect(liveState.observer).to.equal(OBS_MODE_NONE)
+                end)
+                PW._Jip = previous
+                if not ok then error(err) end
+            end
+        },
+        {
             name = "Lobby entry: deferred cleanup cannot unspawn a match that already started",
             func = function()
                 local lib = jip()
