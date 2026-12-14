@@ -11,8 +11,10 @@ nix develop --command bash scripts/deck/runtime-query-selftest.sh
 
 Raw JSONL is also accepted. Each input must contain only one run. An invalid JSON row, unknown schema, mixed runs or
 duplicate boundaries is an error. `complete` requires begin, end, 30 uniquely numbered frame rows and no drops;
-`complete_with_drops` records a completed 30-frame window with reported dropped rows; otherwise `incomplete` applies.
-The consumer cannot prove that the input files contain every emitted event; check the separate run metadata and console
+`complete_with_drops` requires unique in-range frame ordinals and no more missing frames than reported dropped rows;
+otherwise `incomplete` applies. A `runtime-failed` line marks the input incomplete; the boolean is conservative and
+requires single-run artifacts. The consumer cannot prove that the input files contain every emitted event; check the
+separate run metadata and console
 for timeout, truncation, overlapping tests and execution context.
 
 Groups are keyed by run, match ordinal, round ordinal, phase and player UserID. Ordinal zero means a boundary was

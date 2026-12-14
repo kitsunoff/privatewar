@@ -67,6 +67,8 @@ def groupreport($spawnPairs; $near):
       target_absent_attack_held:([$absent[] | select(.attackHeld == true)] | length)},
     timeline:(if $timeline then [$rows[] | {time,tick,kind,alive,observer,pos,attackHeld,bulletHookCalls,target,behavior,reason} | with_entries(select(.value != null))] else null end)
   } | if $timeline then . else del(.timeline) end;
+([.[] | select(._runtime_failed == true)] | length) as $failures |
+map(select(._runtime_failed != true)) |
 map(require(type == "object" and .schema == 1 and (.kind | type) == "string" and (.run | type) == "string" and
   (.time | type) == "number" and (.tick | type) == "number" and (.phase | type) == "string" and
   (.match | type) == "number" and (.round | type) == "number";
@@ -82,6 +84,9 @@ require(($begin | length) == 0 or ($end | length) == 0 or
   "invalid boundary times") |
 ([$rows[] | select(.kind == "sample")] | length) as $count |
 [$rows[] | select(.kind == "frame")] as $frames |
+[$frames[].frame] as $ordinals |
+($ordinals | length) as $frameCount |
+([$ordinals[] | select(type == "number" and . >= 1 and . <= 30 and . == floor)] | unique) as $validOrdinals |
 [$rows[] | select(.kind == "PW_PlayerSpawned" and (.player | type) == "number" and
   (.time | type) == "number" and (pos != null))] as $spawns |
 [$spawns | range(0; length) as $i | range($i + 1; length) as $j | .[$i] as $a | .[$j] as $b |
@@ -91,12 +96,13 @@ require(($begin | length) == 0 or ($end | length) == 0 or
 [$spawnPairs[] | select(.distance < 32)] as $near |
 {
   schema:1, run:$rows[0].run,
-  status:(if ($begin | length) != 1 or ($end | length) != 1 then "incomplete"
+  status:(if $failures > 0 or ($begin | length) != 1 or ($end | length) != 1 then "incomplete"
     elif ($end[0].dropped | type) != "number" or ($end[0].frames | type) != "number" then "incomplete"
-    elif $end[0].frames != 30 or $end[0].dropped < 0 then "incomplete"
-    elif $end[0].dropped > 0 then "complete_with_drops"
-    elif ([$frames[].frame] | sort) != [range(1; 31)] then "incomplete" else "complete" end),
-  coverage:{rows:($rows | length), sample_rows:$count, observed_frame_rows:($frames | length),
+    elif $end[0].frames != 30 or $end[0].dropped < 0 or $end[0].dropped != ($end[0].dropped | floor)
+      or $frameCount != ($validOrdinals | length) or (30 - $frameCount) > $end[0].dropped then "incomplete"
+    elif $end[0].dropped > 0 then "complete_with_drops" else "complete" end),
+  coverage:{rows:($rows | length), sample_rows:$count, observed_frame_rows:$frameCount,
+    missing_frame_rows:(30 - ($validOrdinals | length)), observer_failed:($failures > 0),
     begin:($begin | length), end:($end | length),
     frames:($end[0].frames // null), dropped:($end[0].dropped // null)},
   spawn_proximity:{comparable_pairs:($spawnPairs | length), near_pairs:(if ($spawnPairs | length) == 0 then null else ($near | length) end)},

@@ -105,6 +105,33 @@ jq --exit-status '.status == "incomplete"' "$tmp/duplicate.out" >/dev/null
 } >"$tmp/complete.jsonl"
 bash "$here/runtime-query.sh" "$tmp/complete.jsonl" >"$tmp/complete.out"
 jq --exit-status '.status == "complete" and .coverage.observed_frame_rows == 30' "$tmp/complete.out" >/dev/null
+# A single reported drop cannot explain 29 missing frames; only unique in-range ordinals are accepted.
+printf '%s\n' '{"schema":1,"kind":"begin","run":"dropped","match":0,"round":0,"phase":"LIVE","time":0,"tick":0}' \
+    '{"schema":1,"kind":"frame","run":"dropped","match":0,"round":0,"phase":"LIVE","time":1,"tick":1,"frame":1}' \
+    '{"schema":1,"kind":"end","run":"dropped","match":0,"round":0,"phase":"LIVE","time":30,"tick":30,"frames":30,"dropped":1}' >"$tmp/dropped.jsonl"
+bash "$here/runtime-query.sh" "$tmp/dropped.jsonl" >"$tmp/dropped.out"
+jq --exit-status '.status == "incomplete" and .coverage.missing_frame_rows == 29' "$tmp/dropped.out" >/dev/null
+# Exactly one missing frame may be explained by one dropped row; duplicate or out-of-range frames never can.
+{
+    printf '%s\n' '{"schema":1,"kind":"begin","run":"validdrop","match":0,"round":0,"phase":"LIVE","time":0,"tick":0}'
+    for ((i=1; i<=29; i++)); do
+        printf '{"schema":1,"kind":"frame","run":"validdrop","match":0,"round":0,"phase":"LIVE","time":%d,"tick":%d,"frame":%d}\n' "$i" "$i" "$i"
+    done
+    printf '%s\n' '{"schema":1,"kind":"end","run":"validdrop","match":0,"round":0,"phase":"LIVE","time":30,"tick":30,"frames":30,"dropped":1}'
+} >"$tmp/validdrop.jsonl"
+bash "$here/runtime-query.sh" "$tmp/validdrop.jsonl" >"$tmp/validdrop.out"
+jq --exit-status '.status == "complete_with_drops" and .coverage.missing_frame_rows == 1' "$tmp/validdrop.out" >/dev/null
+jq --compact-output 'if .kind == "frame" and .frame == 29 then .frame = 28 else . end' "$tmp/validdrop.jsonl" >"$tmp/dupdrop.jsonl"
+bash "$here/runtime-query.sh" "$tmp/dupdrop.jsonl" >"$tmp/dupdrop.out"
+jq --exit-status '.status == "incomplete"' "$tmp/dupdrop.out" >/dev/null
+jq --compact-output 'if .kind == "frame" and .frame == 29 then .frame = 31 else . end' "$tmp/validdrop.jsonl" >"$tmp/rangedrop.jsonl"
+bash "$here/runtime-query.sh" "$tmp/rangedrop.jsonl" >"$tmp/rangedrop.out"
+jq --exit-status '.status == "incomplete"' "$tmp/rangedrop.out" >/dev/null
+# Failure diagnostics are not valid terminal markers and remain explicitly incomplete.
+printf '%s\n' '[PW] runtime {"schema":1,"kind":"begin","run":"failed","match":0,"round":0,"phase":"LIVE","time":0,"tick":0}' \
+    '[PW] runtime-failed failed simulated failure' >"$tmp/failed.log"
+bash "$here/runtime-query.sh" "$tmp/failed.log" >"$tmp/failed.out"
+jq --exit-status '.status == "incomplete" and .coverage.observer_failed == true' "$tmp/failed.out" >/dev/null
 # Literal filename with equals sign must not be interpreted as an awk variable assignment.
 cp -- "$tmp/complete.jsonl" "$tmp/with=equals.jsonl"
 (cd -- "$tmp" && bash "$here/runtime-query.sh" 'with=equals.jsonl') >"$tmp/equals.out"
