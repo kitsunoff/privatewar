@@ -174,7 +174,7 @@ end
 function MODE:_RespawnAll()
     local list = player.GetAll()
     table.sort(list, function(a, b) return a:UserID() < b:UserID() end)
-    for _, ply in ipairs(list) do assert(PW.MatchRules).Spawn(ply) end
+    return assert(assert(PW.MatchRules).SpawnAll)(list)
 end
 
 ---@param round integer
@@ -279,7 +279,7 @@ function MODE:_Run(actions)
         if action.kind == "swap" then
             assert(PW.Teams).Swap()
         elseif action.kind == "start" then
-            if action.respawn then self:_RespawnAll() end
+            if action.respawn and self:_RespawnAll() == false then return end
             PW.Notify("PW_RoundStart", action.round, action.swapped)
         elseif action.kind == "end" then
             PW.Notify("PW_RoundEnd", action.round, action.winner, action.wins)

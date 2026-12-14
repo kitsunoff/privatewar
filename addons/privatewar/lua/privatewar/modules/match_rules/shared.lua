@@ -62,10 +62,12 @@ end
 
 ---@return PW.MatchRulesStore
 function lib._NewStore()
-    return { kills = {}, teamKills = {}, respawnAt = {}, points = {} }
+    return { kills = {}, teamKills = {}, respawnAt = {}, points = {}, managed = {} }
 end
 
 PW._MatchRules = PW._MatchRules or lib._NewStore()
+-- Store schema also applies when pw_reload keeps the previous definition's store.
+PW._MatchRules.managed = PW._MatchRules.managed or {}
 
 ---@param info PW.KillInfo
 ---@return string[]

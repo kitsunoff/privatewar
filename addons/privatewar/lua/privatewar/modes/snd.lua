@@ -162,14 +162,13 @@ function MODE:PW_SpectatorPolicy(ply)
 end
 
 ---@param ply Player
----@return PW.SpawnPoint?
+---@return PW.SpawnPoint|false
 function MODE:PW_SelectSpawn(ply)
     local state = self._SND --[[@as PW.SNDState?]]
-    if state == nil then return nil end
+    if state == nil then return false end
     local spawns = assert(PW.Spawns)
-    local point = assert(spawns.Pick)(ply, { first = true, all = false, spawns = state.map.spawns })
-    if point == nil then error("S&D authored side has no hull-clear spawn") end
-    return point
+    return assert(spawns.Pick)(ply, { first = true, all = false, sideOnly = true, safe = true,
+        spawns = state.map.spawns }) or false
 end
 
 ---@param victim? Player

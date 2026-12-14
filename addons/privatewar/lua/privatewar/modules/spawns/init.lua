@@ -1,9 +1,9 @@
 -- Spawns module, server glue (T-2.9; 03-mapdata.md d.7). Thin wrappers around the pure rules in shared.lua:
 --   PW_SelectSpawn (module listener, LIVE only, real players only) -> PW.Spawns.Pick: a { pos, yaw } answer that
 --     match_rules applies when the player spawns; nil keeps the base gamemode's choice.
---   Pick reads the living players once (player.GetAll, no ents.Find*), draws Budget.sample candidates, and probes
---     them best first: one hull trace each, then line of sight traces from the nearest enemies, at most
---     Budget.maxTraces per pick (past it a candidate counts as seen).
+--   Pick scores Budget.sample candidates against nearby players. Live selection also validates supported feet,
+--     standing hulls and reserved space, then checks remaining candidates up to Budget.maxSafety on exhaustion.
+--     Only the scored sample can incur LOS traces, capped by Budget.maxTraces.
 --   PlayerSpawn during LIVE -> the player has spawned in this match; spawn protection for the spawns.protection
 --     setting (0 = none). EntityTakeDamage blocks damage while it lasts; KeyPress IN_ATTACK (the player fires)
 --     ends it. The end time is published as NW2 for a HUD.
@@ -19,6 +19,32 @@ function lib._HullClear(pos, filter)
     local tr = util.TraceHull({ start = start, endpos = start, mins = hullMins, maxs = hullMaxs,
         mask = MASK_PLAYERSOLID, filter = filter })
     return not tr.StartSolid
+end
+
+---Strict placement for live spawns: snap the feet to supported ground before checking the full hull.
+function lib._SafePoint(pos, ply, occupied)
+    if not util.IsInWorld(pos) then return nil end
+    local floor = util.TraceLine({ start = pos + hullLift, endpos = pos - Vector(0, 0, 32),
+        mask = MASK_PLAYERSOLID_BRUSHONLY })
+    if not floor.Hit or floor.StartSolid or floor.AllSolid or floor.HitNormal.z < 0.7 then return nil end
+    local feet = floor.HitPos + Vector(0, 0, 1)
+    if lib._Occupied(feet, occupied) then return nil end
+    local hull = util.TraceHull({ start = feet, endpos = feet, mins = hullMins, maxs = hullMaxs,
+        mask = MASK_PLAYERSOLID, filter = ply })
+    if not hull.StartSolid and not hull.AllSolid then return feet end
+end
+
+---@param ply Player
+---@return Vector[]
+local function occupiedByOthers(ply)
+    local rules = PW.MatchRules
+    local occupied = rules ~= nil and rules._Reserved ~= nil and rules._Reserved(ply) or {}
+    for _, other in ipairs(player.GetAll()) do
+        if other ~= ply and other:Alive() and other:GetObserverMode() == OBS_MODE_NONE then
+            occupied[#occupied + 1] = other:GetPos()
+        end
+    end
+    return occupied
 end
 
 ---@return boolean
@@ -89,6 +115,7 @@ end
 ---@return PW.SpawnProbe
 local function makeProbe(ply, enemies, stats)
     local lift = Vector(0, 0, lib.Weights.eyeHeight)
+    local los = 0
     return {
         clear = function(c)
             stats.probed = stats.probed + 1
@@ -99,8 +126,8 @@ local function makeProbe(ply, enemies, stats)
             ---@type Vector
             local target = c.pos + lift
             for _, e in ipairs(nearestFirst(enemies, c.pos)) do
-                if stats.traces - stats.probed >= lib.Budget.maxTraces then return true end
-                stats.traces = stats.traces + 1
+                if los >= lib.Budget.maxTraces then return true end
+                los, stats.traces = los + 1, stats.traces + 1
                 local tr = util.TraceLine({ start = e.eye or (e.pos + lift), endpos = target, mask = MASK_VISIBLE })
                 if not tr.Hit then return true end
             end
@@ -113,6 +140,7 @@ end
 ---@param opts PW.SpawnPickOpts
 ---@return PW.SpawnCandidate[]
 ---@return PW.SpawnContext
+---@return PW.SpawnCandidate[]
 local function prepare(ply, opts)
     local store = PW._Spawns
     local n = teamCount()
@@ -123,25 +151,72 @@ local function prepare(ply, opts)
     local teamBonus = opts.teamBonus
     if teamBonus == nil then teamBonus = n > 0 end
     local firstTeam = first and n > 0 and not all and ply:Team() or nil
-    local pool = lib._Pool(opts.spawns or assert(PW.Map).GetSpawns(firstTeam), ply:Team(), all)
-    local cands = lib._Sample(pool, opts.sample or lib.Budget.sample, math.random)
+    local team = ply:Team()
+    local spawns = opts.spawns or assert(PW.Map).GetSpawns(firstTeam)
+    if opts.sideOnly then spawns, all = { [team] = spawns[team] }, false end
+    local pool = lib._Pool(spawns, team, all)
+    local sample = opts.sample or lib.Budget.sample
+    if opts.safe then sample = math.Clamp(sample, 0, lib.Budget.sample) end
+    local cands = lib._Sample(pool, sample, math.random)
     for _, c in ipairs(cands) do c.jitter = math.random() * lib.Weights.jitter end
     local enemies, mates = opts.enemies, opts.mates
     if enemies == nil or mates == nil then
         local e, m = gather(ply)
         enemies, mates = enemies or e, mates or m
     end
-    return cands, { enemies = enemies, mates = mates, teamBonus = teamBonus, now = CurTime(), used = store.used }
+    return cands, { enemies = enemies, mates = mates, teamBonus = teamBonus, now = CurTime(), used = store.used },
+        pool
+end
+
+---@param ply Player
+---@param cands PW.SpawnCandidate[]
+---@param pool PW.SpawnCandidate[]
+---@param ctx PW.SpawnContext
+---@param stats PW.SpawnStats
+---@return PW.SpawnCandidate?
+local function pickSafe(ply, cands, pool, ctx, stats)
+    local occupied = occupiedByOthers(ply)
+    ---@type table<string, true>
+    local checked = {}
+    ---@type table<string, Vector>
+    local snapped = {}
+    local probe = makeProbe(ply, ctx.enemies, stats)
+    probe.clear = function(candidate)
+        if checked[candidate.key] or stats.probed >= lib.Budget.maxSafety then return false end
+        checked[candidate.key] = true
+        stats.probed = stats.probed + 1
+        local pos = lib._SafePoint(candidate.pos, ply, occupied)
+        if pos == nil then return false end
+        snapped[candidate.key] = pos
+        return true
+    end
+    ---@type PW.SpawnCandidate?
+    local result = lib._Choose(cands, ctx, probe)
+    -- Exhaustion pass: avoid repeating the scored sample or spending LOS traces on recovery.
+    for _, c in ipairs(pool) do
+        if result ~= nil or stats.probed >= lib.Budget.maxSafety then break end
+        if probe.clear(c) then result = c; break end
+    end
+    if result == nil then return nil end
+    ---@cast result PW.SpawnCandidate
+    return { pos = snapped[result.key], yaw = result.yaw, key = result.key }
 end
 
 function lib.Pick(ply, opts)
     local map = PW.Map
     if map == nil or map.GetSpawns == nil then return nil end
     local started = SysTime()
-    local cands, ctx = prepare(ply, opts or {})
+    opts = opts or {}
+    local cands, ctx, pool = prepare(ply, opts)
     ---@type PW.SpawnStats
     local stats = { candidates = #cands, probed = 0, traces = 0, ms = 0 }
-    local best = lib._Choose(cands, ctx, makeProbe(ply, ctx.enemies, stats))
+    ---@type PW.SpawnCandidate?
+    local best
+    if opts.safe then
+        best = pickSafe(ply, cands, pool, ctx, stats)
+    else
+        best = lib._Choose(cands, ctx, makeProbe(ply, ctx.enemies, stats))
+    end
     stats.ms = (SysTime() - started) * 1000
     PW._Spawns.stats = stats
     if best == nil then return nil end
@@ -150,14 +225,14 @@ function lib.Pick(ply, opts)
 end
 
 ---@param ply any
----@return PW.SpawnPoint?
+---@return PW.SpawnPoint|false|nil
 function MODULE:PW_SelectSpawn(ply)
     if not isentity(ply) or not IsValid(ply) or not (ply --[[@as Entity]]):IsPlayer() or not live() then
         return nil
     end
     local mode = PW.ActiveMode
     if mode ~= nil and isfunction(mode.PW_SelectSpawn) then return PW.Call(mode, "PW_SelectSpawn", ply) end
-    return lib.Pick(ply --[[@as Player]])
+    return lib.Pick(ply --[[@as Player]], { safe = true }) or false
 end
 
 ---@param phase PW.PhaseName
