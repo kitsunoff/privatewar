@@ -125,6 +125,7 @@ deck-lua-selftest: lua-eval-selftest run-game-with-lua-selftest deck-controls-se
 	@luajit tests/gates/runtime-sample.lua
 	@bash scripts/deck/runtime-schema-selftest.sh
 	@bash scripts/deck/runtime-query-selftest.sh
+	@bash scripts/deck/runtime-anomalies-selftest.sh
 
 lua-eval-selftest:
 	@bash scripts/deck/lua-eval-selftest.sh

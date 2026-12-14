@@ -14,8 +14,7 @@ duplicate boundaries is an error. `complete` requires begin, end, 30 uniquely nu
 `complete_with_drops` requires unique in-range frame ordinals and no more missing frames than reported dropped rows;
 otherwise `incomplete` applies. A `runtime-failed` line marks the input incomplete; the boolean is conservative and
 requires single-run artifacts. The consumer cannot prove that the input files contain every emitted event; check the
-separate run metadata and console
-for timeout, truncation, overlapping tests and execution context.
+separate run metadata and console for timeout, truncation, overlapping tests and execution context.
 
 Groups are keyed by run, match ordinal, round ordinal, phase and player UserID. Ordinal zero means a boundary was
 already in progress or not observed. UserIDs are scoped to a run; entity indices are reported separately. Movement
@@ -42,8 +41,8 @@ nix develop --command bash scripts/deck/runtime-query.sh --anomalies anomaly-con
 nix develop --command bash scripts/deck/runtime-anomalies-selftest.sh
 ```
 
-The sampler schema in the integrated collector is `scripts/deck/runtime-sample.schema.json`; older schema-1 logs are
-also accepted. The configuration overrides any subset of these **illustrative, uncalibrated** defaults:
+The [sampler schema](runtime-sample.schema.json) documents the JSON row format. Older schema-1 logs are also accepted.
+The configuration overrides any subset of these **illustrative, uncalibrated** defaults:
 
 ```json
 {
