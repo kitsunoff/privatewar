@@ -122,6 +122,7 @@ run-game-with-lua:
 		bash scripts/deck/run-game-with-lua.sh "$${PW_MAKE_LUA}" "$${PW_MAKE_REALM}"
 
 deck-lua-selftest: lua-eval-selftest run-game-with-lua-selftest deck-controls-selftest deck-artifact-selftest
+	@luajit tests/gates/runtime-sample.lua
 
 lua-eval-selftest:
 	@bash scripts/deck/lua-eval-selftest.sh
