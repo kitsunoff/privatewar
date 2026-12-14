@@ -188,7 +188,7 @@ local function nearestAnchor(pos, anchors, side)
     local bank
     for _, anchor in ipairs(anchors) do
         local d = anchor.pos:DistToSqr(pos)
-        if d < distance then best, distance, bank = anchor.pos, d, anchor.team
+        if d < distance or (d == distance and best == nil) then best, distance, bank = anchor.pos, d, anchor.team
         elseif d == distance and bank ~= anchor.team then bank = nil end
     end
     if side == nil or bank == side then return best end

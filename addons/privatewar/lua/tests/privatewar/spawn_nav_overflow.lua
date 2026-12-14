@@ -67,6 +67,24 @@ return {
             end
         },
         {
+            name = "A unique bank anchor is eligible at exactly 256 HU; a cross-bank tie is not",
+            func = function()
+                local spawns, map = must(PW.Spawns), must(PW.Map)
+                local west, east = bank(1, 0), bank(1, 512)
+                local tie, outside, endpoint = Vector(256, 0, 1), Vector(0, 257, 1), Vector(0, 256, 1)
+                local area = { IsValid = function() return true end, GetClosestPointOnArea = function(_, pos)
+                    return pos
+                end }
+                stub(map, "GetSpawns").returns({ [1] = west, [2] = east })
+                stub(map, "GetNavSamples").returns({ { pos = tie, yaw = 0 }, { pos = outside, yaw = 0 },
+                    { pos = endpoint, yaw = 0 } })
+                stub(navmesh, "GetNearestNavArea").returns(area)
+                stub(spawns, "_SafePoint").with(function(pos) if pos ~= west[1].pos then return pos end end)
+                local result = must(spawns.Pick)(actor(1), { safe = true, enemies = {}, mates = {} })
+                expect(must(result).pos).to.equal(endpoint)
+            end
+        },
+        {
             name = "An explicit S&D side pool never loads nav overflow; the ordinary no-nav pool fails safely",
             func = function()
                 local spawns, map = must(PW.Spawns), must(PW.Map)
