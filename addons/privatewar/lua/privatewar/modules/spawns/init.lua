@@ -10,9 +10,12 @@
 -- The engine hooks go through PW.HookFor, so they run only while the module is enabled (01-extensibility.md d.16).
 
 local lib = PW.Spawns --[[@as PW.SpawnsLib]]
+PW._Spawns.overflow = {} -- Rebuild static geometry after pw_reload.
 
 local hullMins, hullMaxs = Vector(-16, -16, 0), Vector(16, 16, 72)
 local hullLift = Vector(0, 0, 8)
+-- The CS:S map audit (§6.1) allows a short vertical landing from elevated native entities.
+local floorDrop = Vector(0, 0, 128)
 
 function lib._HullClear(pos, filter)
     local start = pos + hullLift
@@ -22,16 +25,18 @@ function lib._HullClear(pos, filter)
 end
 
 ---Strict placement for live spawns: snap the feet to supported ground before checking the full hull.
-function lib._SafePoint(pos, ply, occupied)
+function lib._SafePoint(pos, ply, occupied, stats)
     if not util.IsInWorld(pos) then return nil end
-    local floor = util.TraceLine({ start = pos + hullLift, endpos = pos - Vector(0, 0, 32),
-        mask = MASK_PLAYERSOLID_BRUSHONLY })
+    if stats ~= nil then stats.traces = stats.traces + 1 end
+    local start = pos + hullLift
+    local floor = util.TraceLine({ start = start, endpos = pos - floorDrop, mask = MASK_PLAYERSOLID_BRUSHONLY })
     if not floor.Hit or floor.StartSolid or floor.AllSolid or floor.HitNormal.z < 0.7 then return nil end
     local feet = floor.HitPos + Vector(0, 0, 1)
     if lib._Occupied(feet, occupied) then return nil end
-    local hull = util.TraceHull({ start = feet, endpos = feet, mins = hullMins, maxs = hullMaxs,
+    if stats ~= nil then stats.traces = stats.traces + 1 end
+    local hull = util.TraceHull({ start = start, endpos = feet, mins = hullMins, maxs = hullMaxs,
         mask = MASK_PLAYERSOLID, filter = ply })
-    if not hull.StartSolid and not hull.AllSolid then return feet end
+    if not hull.Hit and not hull.StartSolid and not hull.AllSolid then return feet end
 end
 
 ---@param ply Player
@@ -141,6 +146,8 @@ end
 ---@return PW.SpawnCandidate[]
 ---@return PW.SpawnContext
 ---@return PW.SpawnCandidate[]
+---@return PW.MapSpawns
+---@return integer?
 local function prepare(ply, opts)
     local store = PW._Spawns
     local n = teamCount()
@@ -154,6 +161,7 @@ local function prepare(ply, opts)
     local team = ply:Team()
     local spawns = opts.spawns or assert(PW.Map).GetSpawns(firstTeam)
     if opts.sideOnly then spawns, all = { [team] = spawns[team] }, false end
+    if #(spawns[team] or {}) == 0 then firstTeam = nil end
     local pool = lib._Pool(spawns, team, all)
     local sample = opts.sample or lib.Budget.sample
     if opts.safe then sample = math.Clamp(sample, 0, lib.Budget.sample) end
@@ -165,7 +173,76 @@ local function prepare(ply, opts)
         enemies, mates = enemies or e, mates or m
     end
     return cands, { enemies = enemies, mates = mates, teamBonus = teamBonus, now = CurTime(), used = store.used },
-        pool
+        pool, spawns, firstTeam
+end
+
+---@param pos Vector
+---@param anchors { team: integer, pos: Vector }[]
+---@param side integer?
+---@return Vector?
+local function nearestAnchor(pos, anchors, side)
+    local distance = 256 ^ 2
+    ---@type Vector?
+    local best
+    ---@type integer?
+    local bank
+    for _, anchor in ipairs(anchors) do
+        local d = anchor.pos:DistToSqr(pos)
+        if d < distance then best, distance, bank = anchor.pos, d, anchor.team
+        elseif d == distance and bank ~= anchor.team then bank = nil end
+    end
+    if side == nil or bank == side then return best end
+end
+
+---@param pos Vector
+---@return CNavArea?
+local function project(pos)
+    local area = navmesh.GetNearestNavArea(pos, false, 64, true, true)
+    if IsValid(area) and pos:DistToSqr(area:GetClosestPointOnArea(pos)) <= 64 ^ 2 then return area end
+end
+
+---@param spawns PW.MapSpawns
+---@param side integer?
+---@return PW.SpawnCandidate[]
+local function overflow(spawns, side)
+    local key, cache = side or 0, PW._Spawns.overflow
+    if cache[key] ~= nil then return cache[key] end
+    ---@type PW.SpawnCandidate[]
+    local out = {}
+    cache[key] = out
+    local load = assert(PW.Map).GetNavSamples
+    if load == nil then return out end
+    local samples = load()
+    ---@type { team: integer, pos: Vector }[]
+    local anchors = {}
+    for team, bank in pairs(spawns) do
+        for _, spawn in ipairs(bank) do
+            if #anchors >= lib.Budget.maxSafety then return out end
+            anchors[#anchors + 1] = { team = team, pos = spawn.pos }
+        end
+    end
+    -- Only the same area or a reciprocal edge; never infer a reverse route or cross a first-spawn bank.
+    for i = 1, math.min(200, #samples) do
+        local point = samples[i]
+        local anchor = nearestAnchor(point.pos, anchors, side)
+        if anchor == nil then continue end
+        local a, b = project(anchor), project(point.pos)
+        if a ~= nil and b ~= nil and (a == b or (a:IsConnected(b) and b:IsConnected(a))) then
+            out[#out + 1] = { pos = point.pos, yaw = point.yaw, key = lib._Key(point.pos) }
+        end
+    end
+    return out
+end
+
+---@param pool PW.SpawnCandidate[]
+---@param probe PW.SpawnProbe
+---@param stats PW.SpawnStats
+---@return PW.SpawnCandidate?
+local function firstClear(pool, probe, stats)
+    for _, candidate in ipairs(pool) do
+        if stats.probed >= lib.Budget.maxSafety then return nil end
+        if probe.clear(candidate) then return candidate end
+    end
 end
 
 ---@param ply Player
@@ -173,8 +250,9 @@ end
 ---@param pool PW.SpawnCandidate[]
 ---@param ctx PW.SpawnContext
 ---@param stats PW.SpawnStats
+---@param extra? fun(): PW.SpawnCandidate[]
 ---@return PW.SpawnCandidate?
-local function pickSafe(ply, cands, pool, ctx, stats)
+local function pickSafe(ply, cands, pool, ctx, stats, extra)
     local occupied = occupiedByOthers(ply)
     ---@type table<string, true>
     local checked = {}
@@ -185,17 +263,15 @@ local function pickSafe(ply, cands, pool, ctx, stats)
         if checked[candidate.key] or stats.probed >= lib.Budget.maxSafety then return false end
         checked[candidate.key] = true
         stats.probed = stats.probed + 1
-        local pos = lib._SafePoint(candidate.pos, ply, occupied)
+        local pos = lib._SafePoint(candidate.pos, ply, occupied, stats)
         if pos == nil then return false end
         snapped[candidate.key] = pos
         return true
     end
-    ---@type PW.SpawnCandidate?
-    local result = lib._Choose(cands, ctx, probe)
-    -- Exhaustion pass: avoid repeating the scored sample or spending LOS traces on recovery.
-    for _, c in ipairs(pool) do
-        if result ~= nil or stats.probed >= lib.Budget.maxSafety then break end
-        if probe.clear(c) then result = c; break end
+    -- Exhaustion passes: reuse the original pool before considering nearby nav samples, without LOS probes.
+    local result = lib._Choose(cands, ctx, probe) or firstClear(pool, probe, stats)
+    if result == nil and extra ~= nil and stats.probed < lib.Budget.maxSafety then
+        result = firstClear(extra(), probe, stats)
     end
     if result == nil then return nil end
     ---@cast result PW.SpawnCandidate
@@ -207,13 +283,15 @@ function lib.Pick(ply, opts)
     if map == nil or map.GetSpawns == nil then return nil end
     local started = SysTime()
     opts = opts or {}
-    local cands, ctx, pool = prepare(ply, opts)
+    local cands, ctx, pool, spawns, side = prepare(ply, opts)
     ---@type PW.SpawnStats
     local stats = { candidates = #cands, probed = 0, traces = 0, ms = 0 }
     ---@type PW.SpawnCandidate?
     local best
     if opts.safe then
-        best = pickSafe(ply, cands, pool, ctx, stats)
+        local extra = not opts.sideOnly and opts.spawns == nil
+            and function() return overflow(spawns, side) end or nil
+        best = pickSafe(ply, cands, pool, ctx, stats, extra)
     else
         best = lib._Choose(cands, ctx, makeProbe(ply, ctx.enemies, stats))
     end

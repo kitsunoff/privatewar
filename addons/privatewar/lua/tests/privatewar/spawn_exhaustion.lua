@@ -101,15 +101,45 @@ return {
                     return { Hit = grounded, HitPos = Vector(0, 0, 0), HitNormal = Vector(0, 0, 1) }
                 end)
                 stub(util, "TraceHull").with(function(data)
-                    expect(data.start).to.equal(pos)
+                    expect(data.endpos).to.equal(pos)
                     return { StartSolid = blocked }
                 end)
                 local safe = must(spawns._SafePoint)
-                expect(safe(pos, fakePlayer(false), {})).to.beNil()
+                local stats = { candidates = 1, probed = 1, traces = 0, ms = 0 }
+                expect(safe(pos, fakePlayer(false), {}, stats)).to.beNil()
+                expect(stats.traces).to.equal(1)
                 grounded, blocked = true, true
-                expect(safe(pos, fakePlayer(false), {})).to.beNil()
+                expect(safe(pos, fakePlayer(false), {}, stats)).to.beNil()
+                expect(stats.traces).to.equal(3)
                 blocked = false
-                expect(safe(pos, fakePlayer(false), {})).to.equal(pos)
+                expect(safe(pos, fakePlayer(false), {}, stats)).to.equal(pos)
+                expect(stats.traces).to.equal(5)
+            end
+        },
+        {
+            name = "Grounding: accept a measured 47-HU native start only along a clear vertical landing path",
+            func = function()
+                local safe = must(must(PW.Spawns)._SafePoint)
+                local source = Vector(0, 0, 47)
+                local floor, blocked = vector_origin, false
+                local ply = fakePlayer(false)
+                stub(util, "IsInWorld").returns(true)
+                stub(util, "TraceLine").with(function(data)
+                    expect(data.endpos.z).to.equal(source.z - 128)
+                    return { Hit = data.endpos.z <= floor.z, HitPos = floor, HitNormal = Vector(0, 0, 1) }
+                end)
+                local hull = stub(util, "TraceHull").with(function(data)
+                    expect(data.start.z > source.z).to.beTrue()
+                    expect(data.start.x).to.equal(data.endpos.x)
+                    expect(data.start.y).to.equal(data.endpos.y)
+                    return { Hit = blocked, StartSolid = false, AllSolid = false }
+                end)
+                expect(safe(source, ply, {})).to.equal(Vector(0, 0, 1))
+                blocked = true
+                expect(safe(source, ply, {})).to.beNil()
+                floor, blocked = Vector(0, 0, source.z - 129), false
+                expect(safe(source, ply, {})).to.beNil()
+                expect(hull.callCount).to.equal(2)
             end
         },
         {
@@ -145,6 +175,64 @@ return {
                 expect(must(rules.SpawnAll)({ fakePlayer(false), fakePlayer(false) })).to.beFalse()
                 expect(called).to.equal(1)
                 expect(isstring(reason)).to.beTrue()
+            end
+        },
+        {
+            name = "A queued startup abort does not park participants or spawn anyone",
+            func = function()
+                local rules, match = must(PW.MatchRules), must(PW.Match)
+                stub(match, "GetPhase").returns("LIVE")
+                stub(match, "GetAbortReason").returns("startup already aborted")
+                local ply = fakePlayer(true)
+                local park, spawn = stub(ply, "Spectate"), stub(rules, "Spawn")
+                expect(must(rules.SpawnAll)({ ply })).to.beFalse()
+                expect(park.callCount).to.equal(0)
+                expect(spawn.callCount).to.equal(0)
+            end
+        },
+        {
+            name = "Round boundary: quota departures and disconnected players take no slot before RoundStart",
+            func = function()
+                local manager, match = must(PW.BotsManager), must(PW.Match)
+                local base = must(PW.Modes.GetStored("round_base")) --[[@as PW.RoundBase]]
+                local leaving, disconnected, admitted = fakePlayer(false), fakePlayer(false), fakePlayer(false)
+                local stillConnected = stub(disconnected, "IsValid").returns(false)
+                stub(leaving, "UserID").returns(1)
+                stub(disconnected, "UserID").returns(2)
+                stub(admitted, "UserID").returns(3)
+                stub(admitted, "Alive").returnsSequence({ false, true })
+                stub(player, "GetAll").returns({ leaving, disconnected, admitted })
+                stub(manager, "IsLeaving").with(function(ply) return ply == leaving end)
+                stub(match, "GetPhase").returns("LIVE")
+                stub(match, "GetAbortReason").returns(nil)
+                local abort = stub(match, "Abort").returns(true)
+                local spawned = stub(admitted, "Spawn")
+                local rounds = 0
+                stub(PW, "Notify").with(function(name) if name == "PW_RoundStart" then rounds = rounds + 1 end end)
+                stub(PW, "Ask").with(function(name, ply)
+                    if name == "PW_SelectSpawn" and ply ~= admitted then return false end
+                end)
+                local mode = setmetatable({ _Prepare = function() return true end }, { __index = base })
+                    --[[@as PW.RoundBase]]
+                mode:_Run({ { kind = "start", round = 2, swapped = false, respawn = true } })
+                expect(stillConnected.callCount > 0).to.beTrue()
+                expect(spawned.callCount).to.equal(1)
+                expect(rounds).to.equal(1)
+                expect(abort.callCount).to.equal(0)
+            end
+        },
+        {
+            name = "Leaving bot bypasses the unmanaged selector and is parked until its pending disconnect",
+            func = function()
+                local manager, match, jip = must(PW.BotsManager), must(PW.Match), must(PW.Jip)
+                local leaving, queried = fakePlayer(false), false
+                stub(manager, "IsLeaving").returns(true)
+                stub(match, "GetPhase").returns("LIVE")
+                local park = stub(jip, "_DeferBlockedSpawn").returns(true)
+                stub(PW, "Ask").with(function(name) if name == "PW_SelectSpawn" then queried = true end end)
+                expect(engineHook("PlayerSelectSpawn", leaving)).to.equal(game.GetWorld())
+                expect(park.callCount).to.equal(1)
+                expect(queried).to.beFalse()
             end
         },
         {

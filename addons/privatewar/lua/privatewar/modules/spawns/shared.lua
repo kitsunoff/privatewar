@@ -39,7 +39,7 @@ lib.Budget = {
 
 ---@return PW.SpawnsStore
 function lib._NewStore()
-    return { used = {}, spawned = {}, protect = {} }
+    return { used = {}, spawned = {}, protect = {}, overflow = {} }
 end
 
 PW._Spawns = PW._Spawns or lib._NewStore()

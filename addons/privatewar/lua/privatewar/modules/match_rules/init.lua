@@ -26,6 +26,13 @@ local function live()
     return match ~= nil and match.GetPhase() == "LIVE"
 end
 
+---@param ply Player
+---@return boolean
+local function leaving(ply)
+    local bots = PW.BotsManager
+    return bots ~= nil and bots.IsLeaving ~= nil and bots.IsLeaving(ply)
+end
+
 ---@param point PW.SpawnPoint
 ---@return Entity?
 local function placementMarker(point)
@@ -57,7 +64,7 @@ function lib.Spawn(ply)
         PW.Notify("PW_PlayerSpawned", ply)
         return true
     end
-    if not IsValid(ply) then return true end
+    if not IsValid(ply) or leaving(ply) then return true end
     local store, match = PW._MatchRules, assert(PW.Match)
     local reason = match.GetAbortReason()
     local answer = PW.Ask("PW_SelectSpawn", ply)
@@ -84,6 +91,8 @@ function lib.Spawn(ply)
 end
 
 function lib.SpawnAll(players)
+    local match = assert(PW.Match)
+    if not live() or match.GetAbortReason() ~= nil then return false end
     -- Previous-round bodies cannot block the side being reset. Do this before picking even the first slot.
     for _, ply in ipairs(players) do
         if IsValid(ply) and ply:Alive() and ply:GetObserverMode() == OBS_MODE_NONE then
@@ -91,10 +100,10 @@ function lib.SpawnAll(players)
         end
     end
     for _, ply in ipairs(players) do
-        if not live() or assert(PW.Match).GetAbortReason() ~= nil then return false end
-        if IsValid(ply) and not lib.Spawn(ply) then
-            if live() and assert(PW.Match).GetAbortReason() == nil then
-                assert(PW.Match).Abort("No safe spawn available for every participant")
+        if not live() or match.GetAbortReason() ~= nil then return false end
+        if IsValid(ply) and not leaving(ply) and not lib.Spawn(ply) then
+            if live() and match.GetAbortReason() == nil then
+                match.Abort("No safe spawn available for every participant")
             end
             return false
         end
@@ -266,6 +275,7 @@ end)
 ---The death think of one dead player in LIVE: sets the respawn time on the first call, respawns once it is due.
 ---@param ply Player
 local function deathThink(ply)
+    if leaving(ply) then return end
     local store = PW._MatchRules
     local now = CurTime()
     if store.respawnAt[ply] == nil then
@@ -312,8 +322,9 @@ PW.HookFor(MODULE, "PlayerSelectSpawn", function(_, ply, transition)
     end
     local jip = PW.Jip
     local parked = jip ~= nil and isentity(ply) and ply:GetNW2Bool(jip.NetBool)
-    if parked or PW.Ask("PW_CanJoinInProgress", ply) == false then return game.GetWorld() end
-    local answer = PW.Ask("PW_SelectSpawn", ply)
+    local withdrawing = leaving(ply)
+    if not withdrawing and (parked or PW.Ask("PW_CanJoinInProgress", ply) == false) then return game.GetWorld() end
+    local answer = not withdrawing and PW.Ask("PW_SelectSpawn", ply)
     local kind = lib._SpawnTarget(answer)
     if kind == "entity" then return answer end
     if kind == "point" then
