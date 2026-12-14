@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 128" width="512" height="128">
+  <title>Night Shift</title>
+  <defs>
+    <linearGradient id="field" x2="0.86" y2="1"><stop stop-color="#514866"/><stop offset="1" stop-color="#171b33"/></linearGradient>
+    <pattern id="scan" width="8" height="8" patternUnits="userSpaceOnUse">
+      <path d="M0 1h8" stroke="#fff" stroke-opacity=".06"/>
+    </pattern>
+    <linearGradient id="veil"><stop stop-color="#171b33"/><stop offset=".45" stop-color="#171b33" stop-opacity=".15"/>
+      <stop offset=".85" stop-color="#171b33" stop-opacity="0"/><stop offset="1" stop-color="#171b33" stop-opacity=".5"/></linearGradient>
+  </defs>
+  <rect width="512" height="128" fill="url(#field)"/>
+  <path d="M0 91L90 18h320l102 70M0 94h512M0 52h512" fill="none" stroke="#fff" opacity=".08"/>
+
+<circle cx="361" cy="42" r="22" fill="#a8a0b5"/>
+<path d="M0 100h38V68h56V55h44v22h33V49h40V29h40v50h42V57h46v23h27V63h55v14h32V62h38v66H0z" fill="#1c2132"/>
+<path d="M221 34h19m-19 10h19m-19 10h19m-53 4h11m-11 10h11m108 7h16m66 0h16M62 81h22" stroke="#ffca79" stroke-width="3"/>
+<path d="M247 56l126 42h-46L247 61z" fill="#e6b36b" opacity=".35"/>
+<path d="M7 103h498m-352-20h191m-74 0v20m-69-20v20m115-20v20" stroke="#706985" stroke-width="2"/>
+  <rect width="512" height="128" fill="url(#scan)"/>
+  <rect width="512" height="128" fill="url(#veil)"/>
+  <path d="M9 28V9h29m436 0h29v19m0 73v18h-29m-436 0H9v-18" fill="none" stroke="#ffca79" opacity=".8" stroke-width="2"/>
+  <rect x="19" y="17" width="5" height="5" fill="#ffca79"/>
+  <text x="30" y="23" fill="#ffca79" font-family="DejaVu Sans Mono, monospace" font-size="10" font-weight="bold" letter-spacing="1.25">SURVEILLANCE // 10</text>
+  <rect x="17" y="88" width="172" height="24" rx="2" fill="#171b33" opacity=".91"/>
+  <text x="22" y="105" fill="#f4eee4" font-family="DejaVu Sans, sans-serif" font-size="15" font-weight="bold" letter-spacing="1">NIGHT SHIFT</text>
+  <path d="M469 110h19m-15-4h15m-8-4h8" stroke="#ffca79" stroke-width="1.5"/>
+</svg>

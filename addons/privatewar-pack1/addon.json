@@ -1,0 +1,6 @@
+{
+    "title": "Private War: Crossfire",
+    "type": "servercontent",
+    "tags": ["fun"],
+    "ignore": [".*", "**/.*", "lua/tests/*", "art/*", "*.md", "*.sh", "*.nix"]
+}
