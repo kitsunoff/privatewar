@@ -60,7 +60,10 @@ cases[#cases + 1] = {
         expect(definition("ready_up").Stats).to.deepEqual({ sprint_to_fire = 0.6 })
         expect(definition("sleight_of_hand").Stats).to.deepEqual({ reload_time = 0.65 })
         expect(definition("flak_jacket").Group).to.equal(1)
-        expect(definition("adrenaline").Group).to.equal(3)
+        expect(definition("adrenaline").Group).to.equal(2)
+        expect(definition("adrenaline").HealPerTick).to.equal(5)
+        expect(definition("adrenaline").TickInterval).to.equal(0.25)
+        expect(definition("adrenaline").Ticks).to.equal(8)
         expect(isfunction(definition("flak_jacket").OnEquip)).to.beTrue()
         expect(isfunction(definition("adrenaline").OnKill)).to.beTrue()
     end

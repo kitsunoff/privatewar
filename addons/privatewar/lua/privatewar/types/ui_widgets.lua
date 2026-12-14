@@ -28,7 +28,9 @@
 ---Accept on the focused panel (default: DoClick).
 ---@field PWActivate? fun(self: Panel)
 ---Called when the panel gets the focus.
----@field PWOnFocus? fun(self: Panel)
+---@field PWOnFocus? fun(self: Panel, source?: string)
+---Optional initial focus for a root view; returns nil to defer until the view is ready.
+---@field PWInitialFocus? fun(self: Panel): Panel?
 ---PWRoot only: moves the focus to a panel ("mouse" when hovered).
 ---@field FocusPanel? fun(self: Panel, panel: Panel, source?: string)
 ---PWRoot only: shows a modal panel (focus stays inside it) and focuses first.

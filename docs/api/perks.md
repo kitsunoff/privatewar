@@ -84,6 +84,7 @@ resolves flash impairment before human packets/DSP and bot perception/aim.
 The only trigger is the notification `PW_LoadoutGiven(ply, loadout)`, fired at the end of `PW.Loadout.Give` (see
 `loadout.md`): the spawn in LIVE, or a mode giving a new loadout. A class edit therefore applies on the next spawn.
 A stat source whose answer changes later is not polled; call `PW.Perks.Refresh` or give the loadout again.
+Direct `Refresh` also keeps only the first occurrence of each id in effective slots that set `distinct`.
 
 ## Instance cleanup
 
@@ -98,7 +99,7 @@ empty weapon mods. Hooks and timers made through `self:Hook` and `self:Timer` en
 | `ready_up` | 1 | `Stats = { sprint_to_fire = 0.6 }` (fire 40% sooner after sprinting) |
 | `flak_jacket` | 1 | `OnEquip` hooks `EntityTakeDamage` through `self:Hook` and scales explosive damage to the owner by 0.5 |
 | `sleight_of_hand` | 2 | `Stats = { reload_time = 0.65 }` (reload 35% faster) |
-| `adrenaline` | 3 | `OnKill` starts a timer: 8 ticks of 0.25 s, 5 health each (40 over 2 s), capped at max health; stops when the owner dies |
+| `adrenaline` | 2 | `OnKill` starts a timer: 8 ticks of 0.25 s, 5 health each (40 over 2 s), capped at max health; stops when the owner dies |
 
 The twelve expansion perks (all `Cost = 1`, `Unlock = 1`):
 
@@ -117,14 +118,14 @@ The twelve expansion perks (all `Cost = 1`, `Unlock = 1`):
 | `quiet_steps` | 3 | `SilentFootsteps = true` |
 | `retaliation` | 3 | Reveals a direct attacker (see below) |
 
-Presets: Assault `flak_jacket`, `sleight_of_hand`, `adrenaline`; Close quarters and Run and gun `ready_up`,
-`sleight_of_hand`, `adrenaline` (see `loadout.md`).
+Presets: Assault `flak_jacket`, `sleight_of_hand`, `continuity`; Close quarters and Run and gun `ready_up`,
+`sleight_of_hand`, `continuity` (see `loadout.md`).
 
 ## Approved expansion contract
 
 `design/05-loadout.md` d.16 freezes all twelve additional perks, groups, costs, unlocks,
 strengths and information boundaries. All twelve are implemented; their focused tests precede
-runtime. Automated and manual acceptance are separate. The existing four remain unchanged.
+runtime. Automated and manual acceptance are separate. Adrenaline now belongs to group 2; its effect is unchanged.
 
 - New player stat consumers: `move_speed` through `PW.PlayerOverrides`, `fall_damage` once
   against the ordinary fall baseline, and `flash_strength` before flash duration/network/DSP

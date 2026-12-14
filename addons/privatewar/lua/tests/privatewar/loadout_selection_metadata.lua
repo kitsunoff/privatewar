@@ -24,20 +24,182 @@ local function legacy(class, id, option)
     return false
 end
 
+---@class PW.SelectionMetadataSample
+---@field class string
+---@field slot string
+---@field option string
+---@field cosmetic boolean
+
 ---@param entry PW.BotClassEntry
----@param selected table[]
+---@param selected PW.SelectionMetadataSample[]
 local function appendSelected(entry, selected)
     for slot, build in pairs(entry.loadout.builds --[[@as table<string, PW.Build>]]) do
         local class = entry.loadout[slot] --[[@as string]]
         for id, option in pairs(build) do
             if isstring(option) then
-                selected[#selected + 1] = { class, id, option, legacy(class, id, option --[[@as string]]) }
+                local name = option --[[@as string]]
+                selected[#selected + 1] = {
+                    class = class, slot = id, option = name, cosmetic = legacy(class, id, name)
+                }
             end
         end
     end
 end
 
+local sampleSize = 32
+
+---@param adapter PW.Adapter
+---@param class string
+---@param slot string
+---@param option string
+---@return boolean
+local function validatesExactly(adapter, class, slot, option)
+    local clean, rejected = PW.Adapters.Call(adapter, "Validate", class, { [slot] = option }) --[[@as any, any]]
+    return clean ~= nil and rejected ~= nil and next(rejected) == nil
+        and clean[slot] == option and next(clean) == slot and next(clean, slot) == nil
+end
+
+---@param adapter PW.Adapter
+---@param class string
+---@param slot PW.Slot
+---@param selected PW.SelectionMetadataSample[]
+---@param counts integer[]
+---@param classCounts integer[]
+local function sampleSlot(adapter, class, slot, selected, counts, classCounts)
+    local options = must(PW.Adapters.Call(adapter, "GetOptions", class, slot.id) --[[@as PW.Option[]?]])
+    table.sort(options, function(a, b) return a.id < b.id end)
+    local slotCounts = { 0, 0 }
+    local previous = nil
+    for _, option in ipairs(options) do
+        local cosmetic = slot.cosmetic == true or option.cosmetic == true
+        local arm = cosmetic and 1 or 2
+        -- Keep room for the other arm and distribute tuples across weapons and slots.
+        if option.id ~= previous and counts[arm] < sampleSize - 1 and classCounts[arm] < 4 and slotCounts[arm] < 2
+            and validatesExactly(adapter, class, slot.id, option.id) then
+            selected[#selected + 1] = { class = class, slot = slot.id, option = option.id, cosmetic = cosmetic }
+            counts[arm], classCounts[arm], slotCounts[arm] = counts[arm] + 1, classCounts[arm] + 1, slotCounts[arm] + 1
+            if #selected == sampleSize then return end
+        end
+        previous = option.id
+    end
+end
+
+---@param adapter PW.Adapter
+---@param class string
+---@param selected PW.SelectionMetadataSample[]
+---@param counts integer[]
+local function sampleWeapon(adapter, class, selected, counts)
+    local slots = must(PW.Adapters.Call(adapter, "GetSlots", class, nil) --[[@as PW.Slot[]?]])
+    table.sort(slots, function(a, b) return a.id < b.id end)
+    local classCounts, previous = { 0, 0 }, nil
+    for _, slot in ipairs(slots) do
+        if slot.id ~= previous then
+            sampleSlot(adapter, class, slot, selected, counts, classCounts)
+            if #selected == sampleSize then return end
+        end
+        previous = slot.id
+    end
+end
+
+---@param adapter PW.Adapter
+---@return PW.SelectionMetadataSample[]
+local function catalogueSelections(adapter)
+    local classes = must(PW.Adapters.Call(adapter, "ListWeapons") --[[@as PW.WeaponInfo[]?]])
+    table.sort(classes, function(a, b) return a.class < b.class end)
+    ---@type PW.SelectionMetadataSample[]
+    local selected = {}
+    local counts, previous = { 0, 0 }, nil
+    for _, weapon in ipairs(classes) do
+        if weapon.class ~= previous then
+            sampleWeapon(adapter, weapon.class, selected, counts)
+            if #selected == sampleSize then return selected end
+        end
+        previous = weapon.class
+    end
+    return selected
+end
+
+---@param selected PW.SelectionMetadataSample[]
+---@param stubFn fun(owner: table, key: any): GLuaTest_Stub
+---@return integer
+local function parityDiscoveryCalls(selected, stubFn)
+    local calls, call = 0, PW.Adapters.Call
+    stubFn(PW.Adapters, "Call").with(function(owner, method, ...)
+        if method == "GetSlots" or method == "GetOptions" or method == "ListWeapons" then calls = calls + 1 end
+        return call(owner, method, ...)
+    end)
+    local lib = must(PW.Loadout)
+    local check = must(lib._LiveContext(lib._RegistryLookup).isCosmetic)
+    for _, row in ipairs(selected) do
+        assert(check(row.class, row.slot, row.option) == row.cosmetic,
+            string.format("cosmetic metadata differs for %s/%s/%s", row.class, row.slot, row.option))
+    end
+    return calls
+end
+
 local cases = {
+    {
+        name = "Selection metadata fixture: sorts and deduplicates IDs, requiring exact validation",
+        func = function()
+            ---@param values string[]
+            ---@return table<string, string>[]
+            local function ids(values)
+                ---@type table<string, string>[]
+                local rows = {}
+                for _, id in ipairs(values) do rows[#rows + 1] = { id = id } end
+                return rows
+            end
+            ---@type PW.Adapter
+            local adapter = { ClassName = "fixture" } --[[@as any]]
+            stub(PW.Adapters, "Call").with(function(owner, method, _, value)
+                expect(owner).to.equal(adapter)
+                if method == "ListWeapons" then return { { class = "z" }, { class = "a" }, { class = "a" } } end
+                if method == "GetSlots" then return ids({ "2", "1", "1" }) end
+                if method == "GetOptions" then return ids({ "c", "b", "b", "a", "0" }) end
+                local id, option = next(value)
+                if option == "0" then return value, { [id] = "rejected" } end
+                if option == "a" then return { [id] = "changed" }, {} end
+                return value, {}
+            end)
+            local rows = catalogueSelections(adapter)
+            expect(rows).to.deepEqual({
+                { class = "a", slot = "1", option = "b", cosmetic = false },
+                { class = "a", slot = "1", option = "c", cosmetic = false },
+                { class = "a", slot = "2", option = "b", cosmetic = false },
+                { class = "a", slot = "2", option = "c", cosmetic = false },
+                { class = "z", slot = "1", option = "b", cosmetic = false },
+                { class = "z", slot = "1", option = "c", cosmetic = false },
+                { class = "z", slot = "2", option = "b", cosmetic = false },
+                { class = "z", slot = "2", option = "c", cosmetic = false }
+            })
+        end
+    },
+    {
+        name = "Selection metadata fixture: bounds the sample and leaves room for late cosmetics",
+        func = function()
+            ---@type PW.Adapter
+            local adapter = { ClassName = "fixture" } --[[@as any]]
+            stub(PW.Adapters, "Call").with(function(_, method, class, value)
+                if method == "ListWeapons" then
+                    ---@type table<string, string>[]
+                    local rows = {}
+                    for i = 12, 1, -1 do rows[#rows + 1] = { class = string.format("%02d", i) } end
+                    return rows
+                end
+                if method == "GetSlots" then
+                    return { { id = "1", cosmetic = class == "12" }, { id = "2" }, { id = "3" } }
+                end
+                if method == "GetOptions" then
+                    return { { id = "a" }, { id = "b", cosmetic = class == "11" }, { id = "c" } }
+                end
+                return value, {}
+            end)
+            local rows = catalogueSelections(adapter)
+            expect(#rows).to.equal(32)
+            expect(rows[31].cosmetic).to.beFalse()
+            expect(rows[32]).to.deepEqual({ class = "11", slot = "1", option = "b", cosmetic = true })
+        end
+    },
     {
         name = "Selection metadata: definitive false is used without enumerating lists; nil keeps legacy fallback",
         func = function()
@@ -79,21 +241,31 @@ local cases = {
         name = "Selection metadata: mounted ARC9 selected builds agree with legacy without discovery-list calls",
         skip = function() return PW.Arc9 == nil or ARC9 == nil end,
         func = function()
-            ---@type table[]
+            local adapter = must(PW.WeaponAdapters.Get("arc9")) --[[@as PW.Adapter]]
+            assert(adapter.Validate ~= nil, "expected the mounted ARC9 validator")
+            local selected = catalogueSelections(adapter)
+            assert(#selected > 30, "expected more than 30 distinct valid ARC9 selections, got " .. #selected)
+            local cosmetic = 0
+            for _, row in ipairs(selected) do
+                assert(PW.Adapters.For(row.class) == adapter, "ARC9 does not own " .. row.class)
+                row.cosmetic = legacy(row.class, row.slot, row.option)
+                if row.cosmetic then cosmetic = cosmetic + 1 end
+            end
+            assert(cosmetic > 0 and cosmetic < #selected, "expected cosmetic and non-cosmetic ARC9 selections")
+            expect(parityDiscoveryCalls(selected, stub)).to.equal(0)
+        end
+    },
+    {
+        name = "Selection metadata: actual generated ARC9 selections agree with legacy without discovery-list calls",
+        skip = function() return PW.Arc9 == nil or ARC9 == nil end,
+        func = function()
+            ---@type PW.SelectionMetadataSample[]
             local selected = {}
             for _, entry in ipairs(must(PW._Arc9BotLoadouts).entries) do
                 appendSelected(entry, selected)
             end
-            expect(#selected > 30).to.beTrue()
-            local calls, call = 0, PW.Adapters.Call
-            stub(PW.Adapters, "Call").with(function(owner, method, ...)
-                if method == "GetSlots" or method == "GetOptions" then calls = calls + 1 end
-                return call(owner, method, ...)
-            end)
-            local lib = must(PW.Loadout)
-            local check = must(lib._LiveContext(lib._RegistryLookup).isCosmetic)
-            for _, row in ipairs(selected) do expect(check(row[1], row[2], row[3])).to.equal(row[4]) end
-            expect(calls).to.equal(0)
+            assert(#selected > 0, "expected at least one actual generated ARC9 selection")
+            expect(parityDiscoveryCalls(selected, stub)).to.equal(0)
         end
     },
     {

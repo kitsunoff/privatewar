@@ -140,7 +140,10 @@ local function slotError(slot, value, lookup)
     local items = lib._Items(value)
     if items == nil then return "slot " .. slot.id .. " holds neither an id nor a list of ids" end
     if #items > (slot.count or 1) then return "slot " .. slot.id .. " holds at most " .. (slot.count or 1) end
+    local seen = slot.distinct and {} --[[@as table<string, boolean>]] or nil
     for _, item in ipairs(items) do
+        if seen ~= nil and seen[item] then return item .. " is picked twice in slot " .. slot.id end
+        if seen ~= nil then seen[item] = true end
         local entity = lookup(slot.kind, item)
         if entity == nil then return item .. " is not in the kind " .. slot.kind end
         if not lib._Matches(slot, entity) then return item .. " does not fit the filter of slot " .. slot.id end
@@ -201,7 +204,7 @@ end
 
 -- Default items of slots declared by other modules (a gameplay value).
 local moduleDefaults = { lethal = "frag", tactical = "flash", perk1 = "ready_up", perk2 = "sleight_of_hand",
-    perk3 = "adrenaline", streak1 = "uav", streak2 = "counter_uav", streak3 = "airstrike" }
+    perk3 = "continuity", streak1 = "uav", streak2 = "counter_uav", streak3 = "airstrike" }
 
 function lib.Default()
     local default = { primary = "weapon_smg1", secondary = "weapon_pistol", melee = "weapon_crowbar" }

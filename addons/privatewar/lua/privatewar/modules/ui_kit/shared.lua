@@ -67,7 +67,7 @@ end
 -- settings forms (T-7.2) build on BuildForm above.
 for _, name in ipairs({
     "layout", "focus", "input", "router", "models", "players", "operator", "match", "store", "progress", "forms",
-    "postmatch", "board", "scoreboard", "gamepad"
+    "postmatch", "board", "scoreboard", "gamepad", "pass_track"
 }) do
     local path = "privatewar/modules/ui_kit/sh_" .. name .. ".lua"
     if SERVER then AddCSLuaFile(path) end

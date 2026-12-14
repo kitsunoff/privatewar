@@ -304,7 +304,10 @@ local moduleCases = {
     {
         name = "Mandatory: the bot path PW.Equipment.Use works (directly and through PW.BotTactics.UseEquipment)",
         func = function()
+            -- Creating a real bot can fire PlayerSpawn synchronously; leave equipping to the first Use.
+            test.phase = "LOBBY"
             local bot = sharedBot()
+            test.phase = "LIVE"
             expect(lib().Count(bot, "lethal")).to.equal(0)
             expect(must(lib().Use)(bot, "lethal")).to.beTrue()
             expect(test.uses[1].self).to.equal(entryOf(bot, "lethal").instance)
