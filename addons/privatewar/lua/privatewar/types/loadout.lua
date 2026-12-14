@@ -7,6 +7,7 @@
 ---@field kind string the kind the items come from: "weapons", "perks", "equipment", "streaks", "wildcards", ...
 ---@field filter? string[] allowed Category or Kind values of the item (weapons in practice); nil allows any
 ---@field count? integer how many items the slot holds, default 1
+---@field distinct? boolean reject repeated item ids in this slot
 ---@field group? integer perk group (used by the perks module, not by the loadout module)
 ---@field label? string display name or "#" language key
 ---@field maxattachments? integer attachment cap of the slot (read by the gunsmith, not by the loadout module)
@@ -81,6 +82,9 @@
 ---skipped; the wildcard slot itself stays as declared. defaultCap fills maxattachments of weapon slots without one.
 ---@field _EffectiveSlots fun(slots: table<string, PW.LoadoutSlot>, loadout: PW.Loadout, lookup: PW.LoadoutLookup,
 ---defaultCap?: number): table<string, PW.LoadoutSlot>
+---Internal, pure: keep the first occurrence of each id in distinct effective slots without changing the source.
+---@field _DistinctLoadout fun(loadout: PW.Loadout, declared: table<string, PW.LoadoutSlot>,
+---lookup: PW.LoadoutLookup): PW.Loadout
 ---Internal, pure (T-4.3): a reason when the same wildcard is picked twice, else nil.
 ---@field _WildcardError fun(slots: table<string, PW.LoadoutSlot>, loadout: PW.Loadout): string?
 ---Internal, pure (T-4.3): the Stats tables of the wildcards among ids (unknown ids skipped).

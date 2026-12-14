@@ -3,5 +3,5 @@ CLASS.Name = "Assault"
 CLASS.Description = "Pulse rifle for every range, pistol as a backup."
 CLASS.Loadout = { primary = "weapon_ar2", secondary = "weapon_pistol", melee = "weapon_crowbar",
     lethal = "frag", tactical = "flash",
-    perk1 = "flak_jacket", perk2 = "sleight_of_hand", perk3 = "adrenaline",
+    perk1 = "flak_jacket", perk2 = "sleight_of_hand", perk3 = "continuity",
     streak1 = "uav", streak2 = "counter_uav", streak3 = "airstrike" }
