@@ -58,11 +58,24 @@ local function spawnInputBot(state, replace, schedule)
         if IsValid(bot) then unspawn(bot) end
     end
     spawnFixtureBot(bot)
-    local tick = engine.TickCount()
-    repeat resources.Yield(schedule) until engine.TickCount() > tick
-    assert(IsValid(bot) and bot:Alive() and bot:GetObserverMode() == OBS_MODE_NONE,
-        "S&D input smoke bot is not playable after spawn")
-    return bot
+    local tick, deadline = engine.TickCount(), CurTime() + 2
+    ---@type Vector?
+    local groundedPos
+    repeat
+        resources.Yield(schedule)
+        assert(IsValid(bot) and bot:Alive() and bot:GetObserverMode() == OBS_MODE_NONE,
+            "S&D input smoke bot is not playable after spawn")
+        local current = engine.TickCount()
+        if current > tick then
+            -- Spawn can leave the bot falling past the fixture zone's lower bound.
+            local pos = bot:GetPos()
+            local settled = bot:OnGround() and bot:GetVelocity():LengthSqr() <= 1
+            if settled and groundedPos ~= nil and groundedPos:DistToSqr(pos) <= 1 then return bot end
+            groundedPos, tick = settled and pos or nil, current
+        end
+    until CurTime() >= deadline
+    error(string.format("S&D input smoke bot did not settle within 2s (ground=%s pos=%s velocity=%s)",
+        tostring(bot:OnGround()), tostring(bot:GetPos()), tostring(bot:GetVelocity())))
 end
 
 ---@param state table<string, any>
@@ -124,6 +137,7 @@ return {
         { name = "SND input: real StartCommand holds E through an ordinary five-second plant", async = true,
             coroutine = true, timeout = 15, cleanup = cleanupInput, func = function(state)
                 local bot = spawnInputBot(state, stub, timer.Simple)
+                expect(bot:OnGround()).to.beTrue()
                 local ctx, behavior = context(bot, "plant")
                 local lib = must(PW.SND)
                 local pos, now = bot:GetPos(), CurTime()
@@ -154,6 +168,7 @@ return {
         { name = "SND input: sole real defender holds E through an ordinary seven-and-half-second defuse",
             async = true, coroutine = true, timeout = 18, cleanup = cleanupInput, func = function(state)
                 local bot = spawnInputBot(state, stub, timer.Simple)
+                expect(bot:OnGround()).to.beTrue()
                 local ctx, behavior = context(bot, "defuse")
                 local lib, pos, now = must(PW.SND), bot:GetPos(), CurTime()
                 -- A planted-round fixture; only actual bot usercmd input can perform the tested defuse.
