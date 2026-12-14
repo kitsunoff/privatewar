@@ -309,6 +309,11 @@ return {
                 local economy = assert(PW.Economy)
                 local tiers = { [4] = "arctic", [8] = "seb", [12] = "guerilla",
                     [16] = "swat", [20] = "leet", [24] = "phoenix" }
+                local paths = { arctic = arctic, seb = "models/css_seb_swat/css_seb.mdl",
+                    swat = "models/css_seb_swat/css_swat.mdl",
+                    guerilla = "models/sirgibs/ragdolls/css/terror_guerilla_player.mdl",
+                    leet = "models/sirgibs/ragdolls/css/terror_leet_player.mdl",
+                    phoenix = "models/sirgibs/ragdolls/css/terror_phoenix_player.mdl" }
                 expect(pass.total).to.equal(222000)
                 expect(#pass.tiers).to.equal(24)
                 for i, tier in ipairs(pass.tiers) do
@@ -323,11 +328,48 @@ return {
                         local env = { MODEL = { ClassName = id, Name = "", Model = "" } --[[@as PW.PlayerModel]] }
                         setfenv(loadModel, setmetatable(env, { __index = _G }))
                         loadModel()
+                        local path = assert(paths[suffix])
+                        expect(env.MODEL.Model).to.equal(path)
                         expect(env.MODEL.Price).to.beNil()
-                        expect(env.MODEL.Unlock).to.deepEqual({ level = false, reward = "pass",
-                            hint = "Earned at Crossfire Pass tier " .. i })
+                        local unlock = { level = false, reward = "pass", hint = "Earned at Crossfire Pass tier " .. i }
+                        expect(env.MODEL.Unlock).to.deepEqual(unlock)
+                        local registered = PW.Registries.models.Get(id) --[[@as PW.PlayerModel?]]
+                        if file.Exists(path, "GAME") and util.IsValidModel(path) then
+                            local entry = assert(registered)
+                            expect(entry.Model).to.equal(path)
+                            expect(entry.Price).to.beNil()
+                            expect(entry.Unlock).to.deepEqual(unlock)
+                        else
+                            expect(registered).to.beNil()
+                        end
                     end
                 end
+            end
+        },
+        {
+            name = "Operator enum reads do not emit lifecycle notifications or consult the active mode",
+            skip = absent,
+            func = function()
+                local ops = assert(PW.Operators)
+                stub(player_manager, "AllValidModels").with(function()
+                    return { CSS_Arctic_Enhanced = arctic, kleiner = ops.FallbackPath, unrelated = arctic .. ".other" }
+                end)
+                local notifications = 0
+                stub(PW, "Notify").with(function() notifications = notifications + 1 end)
+                local mode = { PW_ReserveOperatorPaths = function() error("the active mode is not a provider") end }
+                local current = PW.ActiveMode
+                PW.ActiveMode = mode --[[@as PW.Mode]]
+                local ok, options = pcall(function()
+                    local entity = assert(PW.Modules.Get("operators"))
+                    local schema = PW.Settings._Schema(entity, "modules", function() end)
+                    return PW.Settings._Options(assert(schema.model))
+                end)
+                PW.ActiveMode = current
+                if not ok then error(tostring(options)) end
+                expect(notifications).to.equal(0)
+                expect(table.HasValue(assert(options), "CSS_Arctic_Enhanced")).to.beFalse()
+                expect(table.HasValue(assert(options), "kleiner")).to.beTrue()
+                expect(table.HasValue(assert(options), "unrelated")).to.beTrue()
             end
         },
         {

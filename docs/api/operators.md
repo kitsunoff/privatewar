@@ -25,9 +25,10 @@ are dynamic (`core.md`, "Declaring": `options` may be a function):
    (integer, `false`, or `{ level?, hint?, reward? }`).
 2. Every stock model, sorted by name. A stock model whose path (lowercase, forward slashes) belongs to an enabled economy
    entry is dropped: the economy entry governs that model (the samples reuse stock paths, for example `swat.mdl`).
-   Before building the live list the shared `PW_ReserveOperatorPaths(paths)` notification lets content packs add
-   lowercase, forward-slash paths as `paths[path] = true`. Such stock aliases stay hidden even if a pack model
-   is absent or disabled. This does not register a model or affect Garry's Mod's own list.
+   The realm-local `PW_ReserveOperatorPaths(paths)` hook lets content packs add lowercase, forward-slash paths as
+   `paths[path] = true`; handlers must not return a value. The operator catalogue calls it without dispatching to
+   the active mode. Reserved aliases stay hidden even if a pack model is absent or disabled. This does not
+   register a model or affect Garry's Mod's own list.
 
 ## Resolution (`PW.Operators.Resolve`, pure)
 

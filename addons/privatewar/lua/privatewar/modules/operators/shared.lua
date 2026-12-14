@@ -57,7 +57,7 @@ local function stockModels()
     if not istable(all) then return {} end
     ---@type table<string, boolean>
     local reserved = {}
-    PW.Notify("PW_ReserveOperatorPaths", reserved)
+    hook.Call("PW_ReserveOperatorPaths", nil, reserved)
     if next(reserved) == nil then return all end
     ---@type table<string, string>
     local stock = {}

@@ -636,14 +636,15 @@ return {
             end
         },
         {
-            name = "Samples: 2 to 3 stock entries per kind; every sample bundle resolves; live rotation is stable",
+            name = "Stock samples keep their native paths; every sample bundle resolves; live rotation is stable",
             func = function()
                 local registries = must(PW.Registries)
-                expect(#registries.models.GetList() >= 2).to.beTrue()
                 expect(#registries.cards.GetList() >= 2).to.beTrue()
                 expect(#registries.bundles.GetList() >= 2).to.beTrue()
-                for _, entity in ipairs(registries.models.GetList()) do
-                    expect(string.StartsWith(entity.Model --[[@as string]], "models/player/")).to.beTrue()
+                local stock = { combine_elite = "combine_super_soldier", riot = "riot", swat = "swat", urban = "urban" }
+                for id, model in pairs(stock) do
+                    local entity = must(registries.models.Get(id)) --[[@as PW.PlayerModel]]
+                    expect(entity.Model).to.equal("models/player/" .. model .. ".mdl")
                 end
                 local live = eco()._LiveCatalogue()
                 local offers = eco()._Offers(live)
