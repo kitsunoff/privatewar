@@ -2,7 +2,7 @@
 -- maximum health. The heal runs on an instance timer, so it stops when the owner dies.
 PERK.Name = "Adrenaline"
 PERK.Description = "Each kill restores 40 health over 2 seconds."
-PERK.Group = 3
+PERK.Group = 2
 PERK.HealPerTick = 5
 PERK.TickInterval = 0.25
 PERK.Ticks = 8

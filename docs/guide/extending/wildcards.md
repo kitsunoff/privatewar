@@ -43,8 +43,9 @@ function WILDCARD:ModifySlots(slots)
 end
 ```
 
-The built-in `perk_greed` does the same for `perk1`. With it the class stores `perk2 = { "id_a", "id_b" }`; the perks
-module equips every perk of the list.
+With this example the class stores `perk2 = { "id_a", "id_b" }`; the perks module equips the list. The built-in
+`perk_greed` expands `perk1`. The built-in `perk2_greed` and `perk3_greed` expand their respective slots and also
+set `distinct = true` to prevent repeating an id within the slot.
 
 ## Example 2: a stronger, more expensive rule
 

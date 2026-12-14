@@ -73,7 +73,7 @@ return {
                         expect(entry.loadout.primary).to.beNil()
                         expect(entry.loadout.secondary).to.equal("w_pistol")
                         expect(entry.loadout.perk1).to.equal("flak_jacket")
-                        expect(entry.loadout.perk3).to.equal("adrenaline")
+                        expect(entry.loadout.perk3).to.equal("continuity")
                     end
                     local builds = (entry.loadout.builds or {}) --[[@as table<string, PW.Build>]]
                     for _, build in pairs(builds) do

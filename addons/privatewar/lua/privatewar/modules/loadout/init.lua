@@ -27,6 +27,7 @@ local function giveSlot(ply, items, given, entities)
 end
 
 function lib.Give(ply, loadout)
+    local applied = lib._DistinctLoadout(loadout, PW._Loadout.slots, lib._RegistryLookup)
     ply:StripWeapons()
     ply:RemoveAllAmmo()
     ---@type string[]
@@ -38,14 +39,15 @@ function lib.Give(ply, loadout)
     local store = PW._Loadout
     for _, id in ipairs(store.order) do
         local slot = store.slots[id]
-        local items = slot.kind == "weapons" and loadout[id] ~= nil and lib._Items(loadout[id]) or nil
+        local items = slot.kind == "weapons" and lib._Items(applied[id]) or nil
         if items ~= nil then firsts[id] = giveSlot(ply, items, given, entities) end
     end
+    -- The gunsmith identifies the selected class by the original loadout reference.
     lib._GunsmithOnGive(ply, loadout, firsts)
     lib._PrepareForBot(ply, entities)
     if given[1] ~= nil then ply:SelectWeapon(given[1]) end
     -- T-4.4: other slot kinds (perks) apply the new loadout here, on spawn and when a mode gives a new loadout.
-    PW.Notify("PW_LoadoutGiven", ply, loadout)
+    PW.Notify("PW_LoadoutGiven", ply, applied)
     return given
 end
 

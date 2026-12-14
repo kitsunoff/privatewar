@@ -7,9 +7,9 @@
 ---Ammo is owned by the core: a weapon given through Give has its default ammo suppressed and gets the configured
 ---number of magazines.
 ---@class PW.WeaponAmmoLib
----Gives the weapon class to the player (server). Default ammo is suppressed (adapter SuppressDefaultAmmo), the clip
----is filled and the reserve of GetAmmoType is set to magazines times the clip size. Returns the weapon, or nil when
----nothing was given (invalid player, unknown class, the player already holds it).
+---Gives a registered Lua SWEP or a stock HL2 class supported by the fallback adapter (server). Default ammo is
+---suppressed (adapter SuppressDefaultAmmo), the clip is filled and the reserve of GetAmmoType is set to magazines
+---times the clip size. Returns nil if the class is unsupported, the player already holds it, or nothing was given.
 ---@field Give fun(ply: Player, class: string, opts?: PW.WeaponGiveOptions): Weapon?
 ---Internal, pure: the reserve for a clip size and a number of magazines (rounded down, never negative). A weapon
 ---without a clip (capacity of 0 or less) gets one round per magazine.

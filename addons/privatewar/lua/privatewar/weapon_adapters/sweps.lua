@@ -13,51 +13,8 @@
 
 ADAPTER.Priority = -100
 
----Fixed data of the HL2 engine weapons: slot (1 primary, 2 secondary, 3 equipment), kind, category and base stats
----(gameplay values, to be confirmed by the user).
----@type table<string, { slot: integer, kind: PW.WeaponKind, category?: string, name: string, stats: PW.Stats }>
-local hl2 = {
-    weapon_crowbar = {
-        slot = 3, kind = "melee", name = "Crowbar", stats = { damageNear = 25, damageFar = 25, rpm = 120 }
-    },
-    weapon_stunstick = {
-        slot = 3, kind = "melee", name = "Stunstick", stats = { damageNear = 40, damageFar = 40, rpm = 90 }
-    },
-    weapon_pistol = {
-        slot = 2, kind = "gun", category = "pistol", name = "9MM Pistol",
-        stats = { damageNear = 8, damageFar = 8, rpm = 400, magazine = 18 }
-    },
-    weapon_357 = {
-        slot = 2, kind = "gun", category = "pistol", name = ".357 Magnum",
-        stats = { damageNear = 75, damageFar = 75, rpm = 70, magazine = 6 }
-    },
-    weapon_smg1 = {
-        slot = 1, kind = "gun", category = "smg", name = "SMG",
-        stats = { damageNear = 8, damageFar = 8, rpm = 800, magazine = 45 }
-    },
-    weapon_ar2 = {
-        slot = 1, kind = "gun", category = "ar", name = "Pulse Rifle",
-        stats = { damageNear = 12, damageFar = 12, rpm = 600, magazine = 30 }
-    },
-    weapon_shotgun = {
-        slot = 1, kind = "gun", category = "shotgun", name = "Shotgun",
-        stats = { damageNear = 8, damageFar = 8, rpm = 70, magazine = 6, pellets = 7 }
-    },
-    weapon_crossbow = {
-        slot = 1, kind = "gun", category = "special", name = "Crossbow",
-        stats = { damageNear = 100, damageFar = 100, rpm = 40, magazine = 1 }
-    },
-    weapon_rpg = {
-        slot = 1, kind = "launcher", category = "special", name = "RPG Launcher",
-        stats = { damageNear = 150, damageFar = 150, rpm = 30, magazine = 1 }
-    },
-    weapon_frag = {
-        slot = 3, kind = "throwable", name = "Frag Grenade", stats = { damageNear = 125, damageFar = 125 }
-    },
-    weapon_slam = {
-        slot = 3, kind = "throwable", name = "S.L.A.M.", stats = { damageNear = 150, damageFar = 150 }
-    }
-}
+if SERVER then AddCSLuaFile("privatewar/modules/weapons_core/sh_hl2.lua") end
+local hl2 = include("privatewar/modules/weapons_core/sh_hl2.lua") --[[@as PW.StockHL2Weapons]]
 
 ---@return boolean
 function ADAPTER:IsAvailable() return true end
