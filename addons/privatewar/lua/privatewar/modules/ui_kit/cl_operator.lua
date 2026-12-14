@@ -77,13 +77,16 @@ end
 
 ---Shows a player model (the local player's by default); an unusable path falls back to a stock model.
 ---@param path? string
-function operatorClass:SetOperatorModel(path)
-    local chosen = operatorLib.ChooseModel(path, util.IsValidModel)
-    if chosen == self._modelPath and IsValid(self.Entity) then return end
+---@param mountedPreview? boolean accept mounted models that the server has not precached
+---@return boolean usedFallback
+function operatorClass:SetOperatorModel(path, mountedPreview)
+    local validate = mountedPreview and function(model) return file.Exists(model, "GAME") end or util.IsValidModel
+    local chosen, usedFallback = operatorLib.ChooseModel(path, validate)
+    if chosen == self._modelPath and IsValid(self.Entity) then return usedFallback end
     self._modelPath = chosen
     self:SetModel(chosen)
     local ent = self.Entity
-    if ent == nil or not IsValid(ent) then return end
+    if ent == nil or not IsValid(ent) then return usedFallback end
     local sequence = operatorLib.ChooseSequence(function(name)
         local id = ent:LookupSequence(name)
         return id
@@ -93,6 +96,7 @@ function operatorClass:SetOperatorModel(path)
     applyAppearance(self)
     applyLights(self)
     applyFraming(self)
+    return usedFallback
 end
 
 ---Shows the local player's operator again (the lobby hub calls it on every refresh; an unchanged model is kept).

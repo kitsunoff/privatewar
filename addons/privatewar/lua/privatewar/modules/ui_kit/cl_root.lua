@@ -226,6 +226,10 @@ function rootClass:RefreshFocus()
     self.focusModel.last = last
     self.focusPanels = out.panels
     if self.focusId ~= nil and out.panels[self.focusId] ~= nil then return end
+    local view = self.view
+    if not IsValid(self.modal) and IsValid(view) and view.PWInitialFocus ~= nil then
+        return self:FocusPanel(view:PWInitialFocus(), "auto")
+    end
     -- First focus: the top-left node of the screen (the tab bar is reached with up or Q/E).
     ---@type PW.UIFocusNode?
     local best = nil
@@ -271,7 +275,7 @@ function rootClass:FocusPanel(panel, source)
     panel._pwFocused = true
     if self.focusModel ~= nil then focus.Set(self.focusModel, spec.id) end
     self.hintBar:SetReason(spec.locked and spec.reason or nil)
-    if panel.PWOnFocus ~= nil then panel:PWOnFocus() end
+    if panel.PWOnFocus ~= nil then panel:PWOnFocus(source) end
     if source == "key" then scrollTo(panel) end
 end
 
