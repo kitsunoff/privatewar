@@ -153,15 +153,109 @@ local function flushGrant(store, ply, balances)
     if params ~= nil and before ~= nil then progression._NotifyClaimXP(store, ply, balances.xp, before, params) end
 end
 
-function lib._Grant(store, ply, items, opts)
+function lib._AcceptPassReceiptsUpload(store, ply, rows)
+    if playerRefusal(ply) ~= nil or store.passReceipts[ply] ~= nil then return false end
+    local checked = lib._CheckPassReceipts(rows)
+    if checked == nil then return false end
+    store.passReceipts[ply] = checked
+    return true
+end
+
+---@param store PW.ProgressionStore
+---@param ply Player
+---@param grant string?
+---@param source string
+---@return string?
+local function claimRefusal(store, ply, grant, source)
+    if grant == nil then return nil end
+    if lib._HasClaim(progression._StateOf(store, ply).claims, grant) then return "claimed" end
+    if not lib._IsPassReceipt(grant) then return nil end
+    if source ~= "pass" then return "badsource" end
+    local receipts = store.passReceipts[ply]
+    if receipts == nil then return "notready" end
+    if receipts[grant] then return "claimed" end
+    if table.Count(receipts) >= lib.MaxPassReceipts then return "receiptfull" end
+    return nil
+end
+
+---@param state PW.ProgressionState
+---@param pending PW.ProgressionPending
+---@param claim string
+---@param at integer
+---@param claims table<string, integer>?
+local function stageClaim(state, pending, claim, at, claims)
+    local queued = pending.claims or {}
+    queued[claim], pending.claims = at, queued
+    if claims == nil then
+        local previous = state.claims or {}
+        previous[claim] = at
+        claims = lib._CheckClaims(previous)
+    end
+    state.claims = claims
+end
+
+---@param store PW.ProgressionStore
+---@param ply Player
+---@return string?
+local function separateReceiptDelta(store, ply)
+    progression._Flush(store, ply)
+    -- An injected send edge can reenter. Refuse rather than combining any newly staged fields.
+    if store.pending[ply] ~= nil then return "balancefull" end
+    return refusal(store, ply)
+end
+
+---@param grants table<string, PW.UnlockGrantMeta>
+---@param keys string[]
+---@return string[]
+local function newKeys(grants, keys)
+    ---@type string[]
+    local added = {}
+    for _, key in ipairs(keys) do if grants[key] == nil then added[#added + 1] = key end end
+    return added
+end
+
+---@param store PW.ProgressionStore
+---@param ply Player
+---@param source string
+---@param grant string?
+---@param tier boolean only ordinary claims go into the rolling ledger
+---@param rolling boolean
+---@param added string[]
+---@return string?
+local function stageGrant(store, ply, source, grant, tier, rolling, added)
+    local claim = not tier and grant or nil
+    if #added == 0 and claim == nil then return nil end
+    local state, at = progression._StateOf(store, ply), os.time()
+    local claims = rolling and claim ~= nil and retainedClaims(state.claims, claim, at) or nil
+    if rolling and claim ~= nil and not lib._HasClaim(claims, claim) then return "claimfull" end
+    local pending = progression._PendingOf(store, ply)
+    local grants, earned = state.grants or {}, pending.granted or {}
+    for _, key in ipairs(added) do
+        local meta = { source = source, at = at, grant = grant }
+        grants[key], earned[key] = meta, meta
+    end
+    state.grants, pending.granted = grants, earned
+    if claim ~= nil then stageClaim(state, pending, claim, at, claims) end
+    return nil
+end
+
+---@param store PW.ProgressionStore
+---@param ply Player
+---@param items (PW.UnlockItem|string)[]
+---@param opts PW.UnlockGrantOptions
+---@param acknowledged? boolean only the private ACK callback can set this flag
+---@param quote? PW.PassTierQuote refresh the authored reward against current state at ACK
+---@return integer, string?
+local function grantFor(store, ply, items, opts, acknowledged, quote)
     local why = refusal(store, ply)
     if why ~= nil then return 0, why end
     local source = istable(opts) and lib._CheckSource(opts.source) or nil
     if source == nil then return 0, "badsource" end
     local grant = lib._CheckGrantId(opts.grant)
     if opts.grant ~= nil and grant == nil then return 0, "badgrant" end
-    local state = progression._StateOf(store, ply)
-    if grant ~= nil and lib._HasClaim(state.claims, grant) then return 0, "claimed" end
+    local tier = grant ~= nil and lib._IsPassReceipt(grant)
+    why = not acknowledged and claimRefusal(store, ply, grant, source) or nil
+    if why ~= nil then return 0, why end
     local xp, currency = opts.xp, opts.currency
     local hasReward = xp ~= nil or currency ~= nil
     if hasReward and (grant == nil or not validAmount(xp) or not validAmount(currency)) then return 0, "badreward" end
@@ -173,45 +267,57 @@ function lib._Grant(store, ply, items, opts)
         -- Key resolution, settings and the economy edge can reenter before we stage anything.
         why = refusal(store, ply)
         if why ~= nil then return 0, why end
-        state = progression._StateOf(store, ply)
-        if grant ~= nil and lib._HasClaim(state.claims, grant) then return 0, "claimed" end
+        why = not acknowledged and claimRefusal(store, ply, grant, source) or nil
+        if why ~= nil then return 0, why end
     end
+    why = acknowledged and separateReceiptDelta(store, ply) or nil
+    if why ~= nil then return 0, why end
+    local state = progression._StateOf(store, ply)
     local grants = state.grants or {}
-    ---@type string[]
-    local added = {}
-    for _, key in ipairs(keys) do
-        if grants[key] == nil then added[#added + 1] = key end
-    end
+    local added = newKeys(grants, keys)
     if table.Count(grants) + #added > lib.MaxGrants then return 0, "full" end
+    if tier and grant ~= nil and not acknowledged then
+        if balances ~= nil and balances.xp > progression.MaxDeltaXP then return 0, "badreward" end
+        local accepted = { source = source, grant = grant, xp = xp, currency = currency }
+        local function pay()
+            if quote == nil then return grantFor(store, ply, keys, accepted, true) end
+            local current = quote()
+            if current.opts.grant ~= grant or current.opts.source ~= source then return 0, "badgrant" end
+            local count, reason = grantFor(store, ply, current.items, current.opts, true)
+            if reason ~= "full" and reason ~= "toomany" then return count, reason end
+            -- A concurrent ordinary grant can consume capacity before ACK. Neither refusal stages a payout.
+            current.opts.currency = current.fallback
+            return grantFor(store, ply, {}, current.opts, true)
+        end
+        return 0, lib._OfferPassTier(store, ply, grant, pay)
+    end
     why = balances ~= nil and rewardXPRefusal(store, ply, balances.xp) or nil
     if why ~= nil then return 0, why end
-    if #added > 0 or grant ~= nil then
-        local at = os.time()
-        local claims = hasReward and grant ~= nil and retainedClaims(state.claims, grant, at) or nil
-        if hasReward and grant ~= nil and not lib._HasClaim(claims, grant) then return 0, "claimfull" end
-        local pending = progression._PendingOf(store, ply)
-        pending.granted, pending.claims = pending.granted or {}, pending.claims or {}
-        for _, key in ipairs(added) do
-            local meta = { source = source, at = at, grant = grant }
-            grants[key], pending.granted[key] = meta, meta
-        end
-        state.grants = grants
-        if grant ~= nil then
-            pending.claims[grant] = at
-            if claims == nil then
-                local previous = state.claims or {}
-                previous[grant] = at
-                claims = lib._CheckClaims(previous)
-            end
-            state.claims = claims
-        end
-    end
+    why = stageGrant(store, ply, source, grant, tier, hasReward and grant ~= nil and not tier, added)
+    if why ~= nil then return 0, why end
     flushGrant(store, ply, balances)
     if #added > 0 then
         store.refresh(ply)
         store.notify("PW_UnlockGranted", ply, added, source, grant)
     end
     return #added
+end
+
+function lib._Grant(store, ply, items, opts)
+    return grantFor(store, ply, items, opts)
+end
+
+function lib._GrantPassTier(store, ply, quote)
+    local proposal = quote()
+    local opts = proposal.opts
+    if opts.source ~= "pass" or not lib._IsPassReceipt(opts.grant) then return 0, "badgrant" end
+    if not validAmount(proposal.fallback) then return 0, "badreward" end
+    local count, reason = grantFor(store, ply, proposal.items, opts, nil, quote)
+    if (reason == "full" or reason == "toomany") and #proposal.items > 0 then
+        opts.currency = proposal.fallback
+        return grantFor(store, ply, {}, opts, nil, quote)
+    end
+    return count, reason
 end
 
 function lib._Revoke(store, ply, items, opts)
@@ -250,7 +356,9 @@ end
 function lib.HasClaim(ply, grant)
     local store = PW._Progression
     if store == nil or not lib._IsReady(store, ply) then return false end
-    return lib._HasClaim(progression._StateOf(store, ply).claims, grant)
+    local receipts = store.passReceipts[ply]
+    return (receipts ~= nil and receipts[grant] == true)
+        or lib._HasClaim(progression._StateOf(store, ply).claims, grant)
 end
 
 function lib.Grant(ply, items, opts)

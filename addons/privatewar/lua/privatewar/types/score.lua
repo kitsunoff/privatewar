@@ -47,6 +47,9 @@
 ---@field _Add fun(store: PW.ScoreStore, ply: Player, team: integer?, points: number): integer, integer?
 ---Internal: Award over an explicit store and score_events registry (tests inject their own).
 ---@field _Award PW.ScoreAwardFn
+---@field _DispatchScoreEvent fun(ply: Player, id: string, points: number, xp: number, weapon?: Weapon,
+---    context?: table<string, any>)
+---@field _AfterScoreEvent fun(fn: fun()): boolean internal pass XP only; runs immediately outside Score.Award
 ---Internal: zeroes the store and the published NW2 values of every score in it.
 ---@field _Reset fun(store: PW.ScoreStore)
 ---Internal: a fresh store (tests swap PW._Score); log defaults to print("[PW] " .. message).

@@ -92,6 +92,7 @@ function module:PW_RegistriesLoaded()
         return
     end
     server.deps = deps
+    lib._RestoreChallengeTracks(server)
     lib._ScheduleServer(server)
 end
 
@@ -142,7 +143,7 @@ function lib.GetProgress(ply, id)
     local server = PW._ChallengeServer
     if server == nil or not module:IsValid() or not lib._ChallengeHuman(server, ply) then return nil end
     local connection = lib._ChallengeConnection(server, ply)
-    return lib._ReadProgress(server.plan, connection.progress, id)
+    return lib._ReadProgress(server.tracks.weekly.plan, connection.progress, id)
 end
 
 assert(PW.Net).Receive(uploadName, { who = "any", rate = 0.5, maxLen = lib.UploadMaxBytes, owner = module },

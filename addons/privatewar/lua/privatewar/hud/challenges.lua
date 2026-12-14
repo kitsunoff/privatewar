@@ -57,7 +57,39 @@ local function advance()
     end
 end
 
+---@param id string
+---@param heading string
+---@param body string
+local function passToast(id, heading, body)
+    if #queue >= 3 then table.remove(queue, 1) end
+    queue[#queue + 1] = { id = id, kind = "complete", title = heading, detail = body, duration = 4 }
+end
+
+---@param _ PW.Entity
+---@param id string
+---@param state PW.PassState
+---@param before? PW.PassState
+local function onPass(_, id, state, before)
+    if not activePhase() then return end
+    local passes = PW.Passes
+    local pass = passes ~= nil and passes.GetDefinition(id) or nil
+    if pass == nil then return end
+    local tier = state.completed or 0
+    if tier > 0 then passToast(id, "PASS TIER EARNED", string.format("%s · TIER %d", pass.name, tier)) end
+    local old, track = before ~= nil and before.track or nil, state.track
+    if old == nil or track == nil or old.week.label ~= track.week.label then return end
+    local definitions = PW.Registries.challenges
+    for _, item in ipairs(track.week.items) do
+        local progress, last = track.items[item.id], old.items[item.id]
+        if last == nil or last.done or progress == nil or not progress.done then continue end
+        local template = definitions ~= nil and definitions.Get(item.template) or nil
+        local name = template ~= nil and template.Name or item.template
+        passToast(item.id, "PASS CHALLENGE COMPLETE", tostring(name))
+    end
+end
+
 if CLIENT then
+    PW.HookFor(HUDELEMENT, "PW_PassChanged", onPass)
     PW.HookFor(HUDELEMENT, "PW_ChallengesChanged", update)
     PW.HookFor(HUDELEMENT, "Think", advance)
 end

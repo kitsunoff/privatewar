@@ -56,6 +56,33 @@ local function publish(ply, score, team, teamScore)
     if team ~= nil then SetGlobal2Int(lib._TeamKey .. team, teamScore or 0) end
 end
 
+-- Pass XP earned by a challenge during an award settles after the award's match XP, independently of hook order.
+-- The maximum is 16 tracks × 12 challenges; weekly and account reward work never enters this queue.
+---@type (fun())[]?
+local afterScore
+
+function lib._AfterScoreEvent(fn)
+    local queue = afterScore
+    if queue == nil then
+        fn()
+        return true
+    end
+    if #queue >= 192 then return false end
+    queue[#queue + 1] = fn
+    return true
+end
+
+function lib._DispatchScoreEvent(ply, id, points, xp, weapon, context)
+    local parent = afterScore
+    ---@type (fun())[]
+    local queue = {}
+    afterScore = queue
+    local ok, err = pcall(PW.Notify, "PW_ScoreEvent", ply, id, points, xp, weapon, context)
+    afterScore = parent
+    if not ok then error(err, 0) end
+    for _, apply in ipairs(queue) do apply() end
+end
+
 ---@type PW.ScoreAwardFn
 function lib._Award(store, registry, ply, eventId, opts)
     local event = isstring(eventId) and registry ~= nil and registry.Get(eventId) or nil
@@ -74,7 +101,7 @@ function lib._Award(store, registry, ply, eventId, opts)
     local score, teamScore = lib._Add(store, ply, team, points)
     publish(ply, score, team, teamScore)
     lib._NotifyOwner(store, ply, eventId, points)
-    PW.Notify("PW_ScoreEvent", ply, eventId, points, xp, weapon, opts ~= nil and opts.context or nil)
+    lib._DispatchScoreEvent(ply, eventId, points, xp, weapon, opts ~= nil and opts.context or nil)
     PW.Notify("PW_ScoreChanged", ply, score, points, team, teamScore)
     return true, points, xp
 end

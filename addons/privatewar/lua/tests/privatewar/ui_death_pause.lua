@@ -249,17 +249,28 @@ return {
         {
             name = "Router tab sets: the in-match tabs build their own roots; the hub ignores them",
             func = function()
+                local passesHome = must(PW.Registries.screens.Get("passes_home")) --[[@as PW.Screen]]
                 ---@type PW.Screen[]
                 local screens = {
                     { ClassName = "hub", Tab = "play", Root = true, Build = function() return 1 end },
                     { ClassName = "pause", Tab = "match", Root = true, Build = function() return 2 end },
-                    { ClassName = "pick", Tab = "class", Root = true, Build = function() return 3 end }
+                    { ClassName = "pick", Tab = "class", Root = true, Build = function() return 3 end },
+                    passesHome
                 }
+                local hasPasses = #must(PW.Passes).Definitions() > 0
                 local hub = router().New(screens)
-                expect(#hub.tabs).to.equal(4)
+                expect(#hub.tabs).to.equal(hasPasses and 5 or 4)
                 expect(hub.tabById.match).to.beNil()
+                expect(hub.tabById.class).to.beNil()
+                if hasPasses then
+                    expect(hub.tabs[4].id).to.equal("passes")
+                    expect(hub.tabs[4].root).to.equal(passesHome)
+                else
+                    expect(hub.tabById.passes).to.beNil()
+                end
                 local pause = router().New(screens, { "match", "loadout" })
                 expect(#pause.tabs).to.equal(2)
+                expect(pause.tabById.passes).to.beNil()
                 expect(pause.active).to.equal("match")
                 expect(must(router().Top(pause)).ClassName).to.equal("pause")
                 expect(pause.tabById.match.label).to.equal("MATCH")
@@ -267,6 +278,8 @@ return {
                 expect(router().Back(pause, "LIVE")).to.equal("pop")
                 expect(router().Back(pause, "LIVE")).to.equal("close")
                 local picker = router().New(screens, { "class" })
+                expect(#picker.tabs).to.equal(1)
+                expect(picker.tabById.passes).to.beNil()
                 expect(must(router().Top(picker)).ClassName).to.equal("pick")
             end
         },

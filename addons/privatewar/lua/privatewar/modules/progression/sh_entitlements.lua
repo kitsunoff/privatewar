@@ -139,6 +139,7 @@ function lib._ApplyDelta(current, delta)
     local added = lib._CheckGrants(delta.granted, lib.MaxDeltaGrants)
     local removed = checkedRevokes(delta.revoked)
     local claims = lib._CheckClaims(delta.claims, lib.MaxDeltaClaims)
+    for id in pairs(claims) do if lib._IsPassReceipt(id) then claims[id] = nil end end
     if next(added) == nil and next(removed) == nil and next(claims) == nil then return current, false end
     local grants = lib._CheckGrants(current.grants)
     ---@type table<string, string>, table<string, PW.UnlockGrantMeta>
@@ -198,6 +199,8 @@ local function notifyChanges(ply, changes, notify)
 end
 
 function lib._ClientDelta(state, delta, ply, io)
+    -- A live tier payout requires the separate offer/ACK. Do not apply pre-handshake tier deltas.
+    for id in pairs(delta.claims or {}) do if lib._IsPassReceipt(id) then return false end end
     local unlocks, applied, changes = lib._ApplyDelta(state.unlocks or lib._FileFromJson(nil), delta)
     local progress, earned = progression._ApplyDelta(state.file or progression._FileFromJson(nil), delta)
     if applied then

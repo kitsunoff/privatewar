@@ -115,6 +115,34 @@
 ---@field MaxDeltaGrants integer
 ---@field MaxDeltaRevokes integer
 ---@field MaxDeltaClaims integer
+---@field MaxPassReceipts integer
+---@field MaxPassReceiptPart integer
+---@field MaxPassReceiptParts integer
+---@field PassReceiptFilePath string
+---@field PassReceiptUploadMaxBytes integer
+---@field PassReceiptPartMaxBytes integer
+---@field _AcceptPassReceiptPart fun(store: PW.ProgressionStore, ply: Player, index: integer, total: integer,
+---    rows: table<string, boolean>?, now: number?): boolean
+---@field _IsPassReceipt fun(id: any): boolean
+---@field _CheckPassReceipts fun(raw: any): table<string, boolean>?
+---@field _PassReceiptsFromFile fun(raw: any): table<string, boolean>?
+---@field _PassReceiptsToFile fun(receipts: table<string, boolean>): table<string, any>
+---@field _ReadPassReceipts fun(bits: integer, read: PW.ChallengeWireReader): table<string, boolean>?
+---@field _WritePassReceipts fun(receipts: table<string, boolean>, write: PW.ChallengeWireWriter): boolean
+---@field PassOfferMessage string
+---@field PassAckMessage string
+---@field PassOfferMaxBytes integer
+---@field _ReadPassOffer fun(bits: integer, uint: PW.ChallengeWireReader, text: fun(): string): integer?, string?
+---@field _PersistPassOffer fun(state: PW.ProgressionLocal, claim: string, write: PW.PassReceiptWrite): boolean
+---@field _OfferPassTier fun(store: PW.ProgressionStore, ply: Player, claim: string, pay: PW.PassTierPay,
+---    now?: number): string
+---@field _AckPassTier fun(store: PW.ProgressionStore, ply: Player, nonce: integer, claim: string,
+---    now?: number): boolean
+---@field _ForgetPassReceiptOffer fun(store: PW.ProgressionStore, ply: Player)
+---@field _SendPassReceipt fun(ply: Player, nonce: integer, claim: string) live network edge
+---@field _AcceptPassReceiptsUpload fun(store: PW.ProgressionStore, ply: Player, rows: table<string, boolean>?): boolean
+---@field _LocalPassReceipts fun(): table<string, boolean>?
+---@field _WritePassReceiptsFile fun(receipts: table<string, boolean>): boolean
 ---@field _CheckGrantId fun(value: any): string?
 ---@field _EntitlementKey fun(value: any): string?
 ---@field _CheckTime fun(value: any): integer?
@@ -132,6 +160,7 @@
 ---@field _DecodeDeltaPart fun(reader: PW.ProgressionReader): PW.UnlockDeltaPart
 ---@field _Grant fun(store: PW.ProgressionStore, ply: Player, items: (PW.UnlockItem|string)[],
 ---opts: PW.UnlockGrantOptions): integer, string?
+---@field _GrantPassTier fun(store: PW.ProgressionStore, ply: Player, quote: PW.PassTierQuote): integer, string?
 ---@field _Revoke fun(store: PW.ProgressionStore, ply: Player, items: (PW.UnlockItem|string)[],
 ---opts: PW.UnlockGrantOptions): integer, string?
 ---@field _OnUpload fun(store: PW.ProgressionStore, ply: Player, raw: PW.UnlockUpload?): boolean
@@ -149,3 +178,34 @@
 
 ---@class PW
 ---@field Unlocks? PW.UnlocksLib the progression unlock authority
+
+---@alias PW.PassReceiptWrite fun(receipts: table<string, boolean>): boolean
+---@alias PW.PassTierPay fun(): integer, string?
+---@alias PW.PassTierQuote fun(): PW.PassTierRewardQuote
+
+---@class PW.PassTierRewardQuote
+---@field items (PW.UnlockItem|string)[]
+---@field opts PW.UnlockGrantOptions
+---@field fallback integer total CR if ungrantable items must be converted
+
+---@class PW.PassReceiptOffer
+---@field nonce integer
+---@field claim string
+---@field deadline number
+---@field pay PW.PassTierPay private validated payout callback
+
+---@class PW.ProgressionStoreOpts
+---@field sendPassReceipt? fun(ply: Player, nonce: integer, claim: string)
+---@field canPayPassTier? fun(ply: Player, claim: string): boolean
+
+---@class PW.ProgressionStore
+---@field passReceipts table<Player, table<string, boolean>> weak keys, present only after upload
+---@field passReceiptOffers table<Player, PW.PassReceiptOffer> at most one outstanding offer per connection
+---@field expiredReceiptOffers table<Player, table<string, boolean>> same-connection tombstones; bounded by receipt cap
+---@field lastReceiptNonce integer monotonically increasing within this host session
+---@field sendPassReceipt fun(ply: Player, nonce: integer, claim: string)
+---@field canPayPassTier fun(ply: Player, claim: string): boolean
+
+---@class PW.ProgressionLocal
+---@field passReceipts? table<string, boolean>
+---@field passReceiptsBlocked? boolean

@@ -21,6 +21,7 @@ Menus: main menu, lobby screen, loadout, gunsmith, end of match; screen router a
    │                   └── GUNSMITH  weapon + attachment slots + stats + camo
    ├── STORE           Featured | Weekly | Catalogue → bundle details
    ├── PROGRESS        player level, weapon levels, unlocks → WEEKLY CHALLENGES
+   ├── PASSES          pass list → pass track (tiers, weekly pass challenges, buy, set active)
    └── SETTINGS        client settings (HUD scale, keys, audio) | host settings [host]
 
    IN MATCH
@@ -39,7 +40,7 @@ Menus: main menu, lobby screen, loadout, gunsmith, end of match; screen router a
    ```
 
    - Modules add screens through the `screens/` kind (`08-lobby.md` decision 3).
-   - Wording changed by d.8 (2026-11-07): the hub tabs are PLAY / LOADOUT / PROGRESS / STORE; CLASSES is called LOADOUT, and SETTINGS is a hint-bar action (F2 / Start), not a tab.
+   - Wording changed by d.8 (2026-11-07): the hub tabs are PLAY / LOADOUT / PROGRESS / PASSES / STORE; CLASSES is called LOADOUT, and SETTINGS is a hint-bar action (F2 / Start), not a tab.
 
 2. **Visual style: dark, clean, one green accent.**
    - Semi-transparent near-black panels with background blur over a blurred game scene; large uppercase condensed headings, plain sans body; flat buttons; monochrome line icons; no heavy gradients.
@@ -90,7 +91,11 @@ Menus: main menu, lobby screen, loadout, gunsmith, end of match; screen router a
    - Button hints (`PWHintBar`) follow the last used device; a client setting `pw_ui_hints auto|keyboard|gamepad` overrides it. Hint glyphs are our own (key caps, round letter badges).
    - Esc means Back while our menu is open (`GM:OnPauseMenuShow` returns `false`).
    - Native gamepad is checked at the UI checkpoint, not promised.
-8. **Hub tabs: PLAY / LOADOUT / PROGRESS / STORE** (decided with the user on 2026-11-07). This changes the wording of d.1: CLASSES is renamed LOADOUT, and SETTINGS leaves the tab bar and becomes a hint-bar action (F2 / Start). The rest of the screen map in d.1 stands. Tabs whose screens are not shipped yet are shown locked.
+8. **Hub tabs: PLAY / LOADOUT / PROGRESS / PASSES / STORE** (decided with the user on 2026-11-07; PASSES added
+   2026-12-10). This changes the wording of d.1: CLASSES is
+   renamed LOADOUT, and SETTINGS leaves the tab bar and becomes a hint-bar action (F2 / Start). The rest of the
+   screen map in d.1 stands. Tabs whose screens are not shipped yet are shown locked. PASSES is shown only when at
+   least one pass is installed.
 9. **Party card v1** (decided with the user on 2026-11-07): the ready flag and the player level are deferred to P4 (progression). Version 1 shows the name and a host marker only. Bots are collapsed to a "+N bots" row.
 10. **Mode icons: own monogram badges** (decided with the user on 2026-11-07). The text comes from an optional `MODE.Short` field (for example "TDM", "DOM", "KC", `../docs/api/modes.md`); the fallback is the initials of `Name`. No icon artwork is taken from elsewhere.
 11. **Checkpoint CP-UI1** (decided with the user on 2026-11-07): after kit v1 (`U-1`..`U-4` in `../TASKS.md`) and before the screens are rewritten, the user looks at the kit on the Deck and at 1920×1080.
