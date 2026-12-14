@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run one Lua file in a fresh Garry's Mod session on a confirmed-free Deck with the dev bridge already deployed.
 # Usage: nix develop --command bash scripts/deck/run-game-with-lua.sh SOURCE [server|client]
-# PW_GAME_LUA_READY_TIMEOUT: deadline after the Steam launch request, 1..3600 seconds (default 120).
+# PW_MAP: target map after warming up on gm_construct (default gm_construct).
+# PW_GAME_LUA_READY_TIMEOUT: shared readiness budget after launch, 1..3600 seconds (default 120).
 # PW_GAME_LUA_SECONDS: post-eval timer or marker deadline, integer 0..3600 seconds (default 5).
 # PW_GAME_LUA_MARKER: optional nonempty literal substring of a fresh console line (not a bridge echo).
 # PW_GAME_LUA_OUTPUT: optional new local file. The default is a unique, private temporary file.
@@ -19,7 +20,8 @@ usage_error() { notice "$*"; exit 2; }
 source_file="$1"
 realm="${2-server}"
 [[ "$realm" == server || "$realm" == client ]] || usage_error 'realm must be server or client'
-map="${PW_MAP:-gm_construct}"
+warmup_map=gm_construct
+map="${PW_MAP:-$warmup_map}"
 mode="${PW_GAMEMODE:-privatewar}"
 [[ "$map" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ && "$mode" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]] || usage_error 'invalid PW_MAP or PW_GAMEMODE name'
 [[ -f "$source_file" && -r "$source_file" ]] || usage_error "not a readable Lua file: $source_file"
@@ -225,7 +227,7 @@ printf -v remote_log '%q' "${detected#* }/console.log"
 
 launch_attempted=1
 outcome=launch-error
-PW_MAP="$map" PW_GAMEMODE="$mode" PW_EXTRA_ARGS="${PW_EXTRA_ARGS:+$PW_EXTRA_ARGS }$launch_tag" \
+PW_MAP="$warmup_map" PW_GAMEMODE="$mode" PW_EXTRA_ARGS="${PW_EXTRA_ARGS:+$PW_EXTRA_ARGS }$launch_tag" \
     timeout --kill-after=2 45 bash "$here/run.sh" >&2 || status=$?
 check_signal
 if ((status != 0)); then notice 'Steam launch request failed'; exit "$status"; fi
@@ -268,8 +270,26 @@ await_ready() {
     fi
     # ready.sh owns the temporary idempotent bridge probes for both realms. It never sees the
     # caller's Lua file. Waiting on the child lets this wrapper forward cancellation on either side.
-    bash "$here/ready.sh" --map "$map" --mode "$mode" --timeout "$budget" >&2 &
-    wait_worker "$!"
+    bash "$here/ready.sh" --map "$warmup_map" --mode "$mode" --timeout "$budget" >&2 &
+    wait_worker "$!" || return "$?"
+    [[ "$map" != "$warmup_map" ]] || return 0
+
+    # Do not send a map command into a replacement session if the warm-up game exited.
+    owned_command find "$owned" 5 >/dev/null || {
+        notice 'the launched game exited or could not be identified after warm-up'
+        return 1
+    }
+    check_signal
+    budget=$((deadline - SECONDS))
+    ((budget > 0)) || return 124
+    notice "switching from $warmup_map to $map"
+    # Bound the entire map operation, including the initial probe and command submission.
+    timeout --kill-after=8 "$budget" bash "$here/map.sh" "$map" "$mode" --timeout "$budget" >&2 &
+    wait_worker "$!" || {
+        rc=$?
+        if ((rc == 137)); then return 124; fi
+        return "$rc"
+    }
 }
 outcome=ready-error
 status=0

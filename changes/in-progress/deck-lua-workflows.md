@@ -33,7 +33,12 @@ running with a bare `PATH`. The wrapper now includes Bash in its Nix runtime inp
 installation.
 
 The fixtures use fake SSH plus LuaJIT stand-ins for engine APIs; they do not verify shared native/Proton DATA
-visibility, real client `ConCommand` dispatch or fresh-run process management. No live device access was used;
-`make test`, the real-device smoke and the merge gate remain pending a confirmed-free device.
+visibility, real client `ConCommand` dispatch or fresh-run process management.
+
+Follow-up: fresh runs now warm up on `gm_construct` before switching to the target map. The offline fixture covers
+switching before evaluation, skipping the switch for `gm_construct`, and suppressing evaluation after target readiness
+times out. A Steam Deck smoke listed 30 mounted maps from `gm_construct`, then confirmed both realms on
+`dm_deconstruct` after the switch and captured `hello` from server Lua. The first run timed out at the default startup
+budget; the successful map-switch run used 300 seconds. Broader live smoke coverage and `make test` remain pending.
 
 Operational reference: [Make targets for Deck development](../../TASKS.md#make-targets-for-deck-development).

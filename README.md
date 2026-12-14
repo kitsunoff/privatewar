@@ -75,6 +75,8 @@ nix develop --command make package        # stage the Workshop addons into dist/
 Tests use [GLuaTest](https://github.com/CFC-Servers/GLuaTest) and run inside a real Garry's Mod server.
 `make test` runs the suite on a Steam Deck over SSH (see `TASKS.md`, "Dev loop on the Steam Deck"); the connection
 comes from the environment (`DECK_HOST`, `DECK_USER`) or a git-ignored `.deck.env`.
+See [Debug a live match on Steam Deck](docs/guide/deck-debugging.md) to load a map, start a match, run Lua probes,
+and save bot snapshots without restarting between probes.
 Agents require explicit permission and confirmation that the Deck is free before accessing it; game tests reload
 the map. See [agent workflow](docs/agent-workflow.md) for TDD, static guidance checks and incomplete-gate reporting.
 

@@ -40,6 +40,7 @@ cat >"$scratch/run.sh" <<'SH'
 source "$MOCK_DIR/common.sh"
 deck_lock
 [[ "$#" == 0 ]]
+[[ "$PW_MAP" == gm_construct && "$PW_GAMEMODE" == privatewar ]]
 [[ "${PW_EXTRA_ARGS:-}" == '-existing '"-pw_game_lua_"* ]]
 printf '%s\n' launch >>"$MOCK_DIR/calls"
 log="$MOCK_DIR/game dir/console.log"
@@ -64,6 +65,15 @@ deck_lock
 [[ "$1 $2 $3 $4 $5" == '--map gm_construct --mode privatewar --timeout' && "$6" -gt 0 ]]
 printf '%s\n' ready >>"$MOCK_DIR/calls"
 if [[ "$MOCK_CASE" == probe-failure ]]; then printf 'bridge unready\n' >&2; exit 124; fi
+SH
+cat >"$scratch/map.sh" <<'SH'
+source "$MOCK_DIR/common.sh"
+deck_lock
+[[ "$#" == 4 && "$1 $2 $3" == 'gm_workshop_test privatewar --timeout' && "$4" -gt 0 ]]
+[[ "$(<"$MOCK_DIR/calls")" == $'launch\nready' ]]
+printf '%s\n' 'map:gm_workshop_test' >>"$MOCK_DIR/calls"
+if [[ "$MOCK_CASE" == target-timeout ]]; then exit 124; fi
+printf '%s\n' 'ready:gm_workshop_test' >>"$MOCK_DIR/calls"
 SH
 cat >"$scratch/lua-eval.sh" <<'SH'
 source "$MOCK_DIR/common.sh"
@@ -146,6 +156,21 @@ console="$(transcript)"
 ! grep --quiet --fixed-strings 'devbridge:' "$console" || fail 'bridge echo escaped into transcript'
 [[ "$(<"$scratch/calls")" == $'launch\nready\neval:client' ]] || fail 'wrong call sequence'
 assert_outcome completed 0
+
+reset_case workshop-map
+PW_MAP=gm_workshop_test PW_GAME_LUA_SECONDS=0 run server 0
+assert_stdout
+assert_stopped
+[[ "$(<"$scratch/calls")" == $'launch\nready\nmap:gm_workshop_test\nready:gm_workshop_test\neval:server' ]] \
+    || fail 'evaluated Lua without warming up and confirming the requested map'
+grep --quiet --line-regexp $'map\tgm_workshop_test' "$PW_GAME_LUA_OUTPUT.meta" || fail 'reported the warm-up map'
+
+reset_case target-timeout
+PW_MAP=gm_workshop_test PW_GAME_LUA_SECONDS=0 run client 124
+assert_stopped
+[[ "$(<"$scratch/calls")" == $'launch\nready\nmap:gm_workshop_test' && ! -s "$scratch/out" ]] \
+    || fail 'submitted user Lua before the target map was ready'
+assert_outcome ready-timeout 124
 
 reset_case marker-absent
 export PW_GAME_LUA_SECONDS=1 PW_GAME_LUA_MARKER='-[X]*\n'
