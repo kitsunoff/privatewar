@@ -28,7 +28,10 @@ end
 local function guarded(fn)
     return function(...)
         local ok, diagnostic = pcall(fn, ...)
-        if not ok then cleanup() error(diagnostic) end
+        if not ok then
+            cleanup()
+            print('[PW] runtime-failed ' .. run .. ' ' .. tostring(diagnostic))
+        end
     end
 end
 ---@param event string

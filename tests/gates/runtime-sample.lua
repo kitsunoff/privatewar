@@ -50,7 +50,9 @@ assert(ticks == timerData.reps, 'one frame per sample interval even without any 
 probe()
 local _, secondTimer = next(scheduled)
 failSample = true
-local survived, diagnostic = pcall(secondTimer.fn)
-assert(not survived and tostring(diagnostic):match('simulated sampling failure'), 'report sampling failure')
+local nextListener = false
+secondTimer.fn()
+nextListener = true
+assert(nextListener and rows[#rows]:match('runtime%-failed'), 'game listener continues after diagnostic error')
 assert(next(scheduled) == nil and next(callbacks) == nil, 'failed capture releases its observers')
 print('runtime sampler lifecycle fixture passed')
