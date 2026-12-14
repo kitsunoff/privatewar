@@ -134,6 +134,8 @@ scripts/deck/
 ### Make targets for Deck development
 
 Run the live targets through `nix develop --command` only with explicit permission and a confirmed-free Deck.
+For a walkthrough from a fresh launch to live Lua probes and bot snapshots, see the
+[Deck debugging guide](docs/guide/deck-debugging.md).
 These are development commands over the existing SSH controls and the dev-only bridge. They do not install or
 expose another listener. Deploy the dev addon separately if it is not already mounted, and leave `pw_dev` enabled.
 
@@ -171,17 +173,20 @@ Lua; don't retry non-idempotent scripts blindly. When called directly, `lua-eval
 ### Fresh session with Lua
 
 ```sh
-nix develop --command make run-game-with-lua LUA='./scratch/check match.lua' REALM=server \
-  OUT='./match stdout.txt'
+nix develop --command env PW_MAP=de_dust2 make run-game-with-lua \
+  LUA='./scratch/check match.lua' REALM=server OUT='./match stdout.txt'
 nix develop --command env PW_GAME_LUA_SECONDS=30 make run-game-with-lua \
   LUA='./scratch/check camera.lua' REALM=client OUT='./camera stdout.txt' MARKER='CHECK_CAMERA_DONE_1'
 nix develop --command make deck-run-report RUN='./camera stdout.txt'
 nix develop --command make deck-logs RUN='./camera stdout.txt' LOG_KIND=console
 ```
 
-`run-game-with-lua` requires GMod to be stopped. Under one Deck lock it launches a fresh game, waits for readiness,
-runs the file once, then closes only the process it can positively identify as its own. Startup/readiness is bounded
-by `PW_GAME_LUA_READY_TIMEOUT` (default 120 s after the launch request). Without `MARKER`, `PW_GAME_LUA_SECONDS`
+`run-game-with-lua` requires GMod to be stopped. Under one Deck lock it launches the requested engine gamemode on
+`gm_construct` first, so startup does not depend on a Workshop map being mounted. After the server and listen-host
+client are ready, it switches to `PW_MAP` (default `gm_construct`, with no second load) and waits for both on that
+map before running the Lua file. This does not verify that every Workshop addon has mounted. The warm-up and target
+map share `PW_GAME_LUA_READY_TIMEOUT` (default 120 s after the launch request). If readiness fails, the file is not
+run. The wrapper closes only the process it can positively identify as its own. Without `MARKER`, `PW_GAME_LUA_SECONDS`
 (default 5 s) is a successful post-eval timer. With `MARKER`, it is the deadline for a matching literal line fragment
 in the fresh console: a missing marker fails, rather than being mistaken for normal timed completion. For async
 probes, have the callback print a unique marker to the game console; for a synchronous console marker, use `MsgN`
