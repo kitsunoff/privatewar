@@ -12,6 +12,8 @@ function lib._HumanClassEntries(entries, customOnly, lookup)
         local source, key = lib._ParseRef(entry.ref)
         if source == "custom" then
             customs[#customs + 1] = entry
+        elseif source == "playlist" and not customOnly then
+            presets[#presets + 1] = entry
         elseif source == "preset" and not customOnly then
             local preset = lookup(key --[[@as string]])
             if preset == nil or preset.Hidden ~= true then presets[#presets + 1] = entry end

@@ -42,6 +42,13 @@ Inherited from `01-extensibility.md`:
 
    - A "preset" is just a playlist with one mode (for example Hardcore TDM = `Modes = { tdm = 1 }`, `Settings = { ["health.hardcore"] = true }`). No separate preset concept.
    - In "rotation with vote" (core decision 2) the vote offers several map + mode pairs sampled from the active playlist by weight.
+   - Optional `PLAYLIST.Weapons` admits weapons from the enabled catalogue by adapter ids (`bases`), exact
+     `classes`, literal `prefixes`, or a predicate `(class, weapon) -> boolean`. Pack identity must be verified
+     independently; a title or prefix is not proof of which package provided a SWEP.
+   - A weapon playlist offers five match-only presets instead of the usual defaults. Optional `PLAYLIST.Classes`
+     names preset ids or defines a resolver; absent means deterministic generation from the same pool. A pool or
+     preset set that cannot be validated makes the playlist unavailable. `PLAYLIST:IsAvailable()` can also refuse
+     an unavailable composition. See [Playlists API](../docs/api/modes.md#playlists).
 
 3. **Lua-only playlists (user-approved replacement, 2026-11-11).** Remove playlist JSON reading, writing,
    conversion APIs and the proposed "Save as…" JSON flow. No migration or backward compatibility; do not delete,

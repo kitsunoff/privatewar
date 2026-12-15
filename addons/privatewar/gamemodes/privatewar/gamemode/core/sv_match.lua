@@ -283,6 +283,14 @@ local function beginMatch(store, mode, duration, map)
         return beginMatch(store, resolved, duration, map)
     end)
     if readiness ~= "ready" then return readiness == "pending" end
+    local target = map or (PW.MapChange ~= nil and PW._MapChange.map() or game.GetMap())
+    ---@type PW.PlaylistWeaponScope?
+    local weaponsScope
+    if PW.Playlist ~= nil then
+        local ok, reason, scope = PW.Playlist._CheckWeaponStart(resolved.ClassName, target)
+        if not ok then return match._RefuseStart(reason or "Weapon playlist start refused") end
+        weaponsScope = scope
+    end
     local changer = PW.MapChange
     if changer ~= nil then
         local step = changer._Decide(PW._MapChange.map(), map, changer.IsChanging())
@@ -292,14 +300,14 @@ local function beginMatch(store, mode, duration, map)
         elseif step == "changelevel" then
             local accepted = changeLevel(store, changer, resolved --[[@as table]], map --[[@as string]])
             if accepted and PW.Playlist ~= nil then
-                PW.Playlist._AcceptStart(resolved.ClassName, map --[[@as string]])
+                PW.Playlist._AcceptStart(resolved.ClassName, target, weaponsScope)
             end
             return accepted
         end
     end
     if not match._PinStartMap(resolved, layout) then return false end
     store.mode = resolved
-    if PW.Playlist ~= nil then PW.Playlist._AcceptStart(resolved.ClassName, map or game.GetMap()) end
+    if PW.Playlist ~= nil then PW.Playlist._AcceptStart(resolved.ClassName, target, weaponsScope) end
     local begun = match._SetPhase("PREMATCH", duration)
     if not begun then match._ReleaseStartMap() end
     return begun

@@ -12,7 +12,7 @@
 ---@field Hidden? boolean human picker/id permission only; nil/false is visible, not bot eligibility or Abstract
 
 ---Where a class comes from: the classes kind or the player's own list.
----@alias PW.LoadoutClassSource "preset"|"custom"
+---@alias PW.LoadoutClassSource "preset"|"custom"|"playlist"
 
 ---A player's custom class: as stored in classes.json and as uploaded.
 ---@class PW.LoadoutClass
@@ -48,15 +48,23 @@
 ---@field selected string the ref of the class in use, "" for none (the default loadout)
 ---@field entries PW.LoadoutClassEntry[] custom classes first, then visible presets; stable within each category
 
+---@alias PW.LoadoutClassDrops table<any, table<string, table<string, table<string, boolean>>>>
+---@alias PW.BorrowedClass { ply: Player, scope: PW.PlaylistWeaponScope, ref: string }
+
 ---Internal: server state and injectable engine calls of the classes part.
 ---@class PW.LoadoutClassStore
 ---@field uploads table<any, PW.LoadoutClass[]> weak-keyed: the last upload of a player, kept as sent (repaired on use)
----@field picks table<any, string> weak-keyed: the ref a player picked
+---@field picks table<any, string> weak-keyed: the ref a player picked outside restricted playlists
+---@field scope? PW.PlaylistWeaponScope identity of the accepted match
+---@field scopedPicks? table<any, string> weak-keyed and discarded when the scoped match changes
+---@field scopedApplied? table<any, { ref: string, loadout: PW.Loadout }> attached to the exact Resolve result
+---@field scopedNotInstalled? PW.LoadoutClassDrops per-match adapter repair exclusions
 ---@field read fun(): PW.LoadoutClass[] reads an upload (net on the real path)
 ---@field readPick fun(): string reads a pick (net on the real path)
 ---@field send fun(ply: Player, state: PW.LoadoutClassState) sends the state (net on the real path)
 ---@field context fun(): PW.LoadoutContext the Pick X context of the match (live settings on the real path)
----@field notInstalled table<any, table<string, table<string, table<string, boolean>>>> weak-keyed (T-4.8): per player,
+---@field borrowed table<PW.Loadout, PW.BorrowedClass> weak-keyed
+---@field notInstalled PW.LoadoutClassDrops weak-keyed (T-4.8): per player,
 ---class ref -> loadout slot -> options that did not stick on the live weapon; dropped from that class ("not installed")
 
 ---@class PW.LoadoutClassStoreOptions
@@ -110,6 +118,13 @@
 ---{ [1]: string, [2]: string }[]
 ---Server: a fresh class store; every engine call can be replaced.
 ---@field _NewClassStore fun(opts?: PW.LoadoutClassStoreOptions): PW.LoadoutClassStore
+---@field _RepairTarget fun(ply: Player, loadout: PW.Loadout): string?, PW.LoadoutClassDrops?
+---@field _BorrowedPreset fun(ply: Player, scope: PW.PlaylistWeaponScope,
+---preset: PW.PlaylistPreset): PW.LoadoutClassStatus
+---@field _ScopedRawAvailable fun(ply: Player, loadout: PW.Loadout): boolean
+---@field _AuthorizeScopedGive fun(ply: Player, loadout: PW.Loadout): boolean, PW.PlaylistWeaponScope?
+---@field _GivingScopedWeapon fun(ply: Player, class: string): PW.PlaylistWeaponScope?
+---@field _SelectBotPreset fun(ply: Player, scope: PW.PlaylistWeaponScope?, ref: string?)
 ---Server: registers pw_loadout_classes and pw_loadout_pick through PW.Net.Receive (owner: the module).
 ---@field _RegisterClassNet fun(owner?: table)
 ---Server: stores an upload, re-applies the pick and sends the state. Returns the state.

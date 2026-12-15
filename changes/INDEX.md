@@ -59,6 +59,8 @@ None.
 - [Progression rebalance: pacing, attachment spread and long tail](done/progression-rebalance.md): steps 1, 2, 3a
   and 3b in `main` (PR #17), accepted as it stands; further tuning is future work; the T-4.9 and T-11.7
   rewordings were not approved, so the old wording stays in `TASKS.md`.
+- [Weapon-base playlists](done/weapon-base-playlists.md): ARC9 Only, TFA Only and MW Base Only; pack-specific and
+  Realism variants are separate work.
 - [Deck performance: frame drops while shooting with bots](done/deck-perf-frame-drops.md): bot-death stall fix
   merged into `main` (PR #19) and accepted after the 2026-11-29 playtest; the remaining ARC9 cost stays in the
   undecided bot-only simplified weapons idea.

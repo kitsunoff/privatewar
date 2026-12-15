@@ -71,6 +71,8 @@
 ---items), then asks the question PW_ValidateLoadout(ply, loadout): false rejects, a string rejects with that reason.
 ---Returns true, or false and the reason. lookup defaults to the registries (PW.Registries[kind]).
 ---@field Validate fun(ply: Player, loadout: PW.Loadout, lookup?: PW.LoadoutLookup): boolean, string?
+---@field _PlaylistRestriction fun(loadout: PW.Loadout): string?
+---@field _ResolvePlaylistClass? fun(ply: Player): PW.Loadout?
 ---Stores the player's class (the loadout used when the mode gives none). It is not validated here: T-4.7 repairs
 ---classes on upload. nil clears it.
 ---@field SetClass fun(ply: Player, loadout: PW.Loadout?)

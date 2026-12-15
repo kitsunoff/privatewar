@@ -42,7 +42,10 @@ local function defaultSource()
     local id = playlists.GetActive()
     local entry = id ~= "" and playlists.Get(id) or nil
     if entry == nil then return nil end
-    return { modes = entry.Modes, maps = entry.Maps }
+    local modes, maps = playlists._EligibleModes(entry)
+    if entry.Weapons == nil then return { modes = modes, maps = maps } end
+    return { modes = modes, maps = maps,
+        fits = function(mode, map) return playlists._WeaponTarget(entry, mode, map) ~= nil end }
 end
 
 ---The active playlist id for automatic rotation; an unavailable schedule behaves like Custom.
@@ -181,7 +184,7 @@ function lib.Open()
     local source = st.source()
     if source == nil then source = { modes = current ~= nil and { [current.mode] = 1 } or {} } end
     local options = lib.Candidates({
-        modes = source.modes, maps = source.maps or st.pool(), fits = st.fits, recent = st.getRecent(),
+        modes = source.modes, maps = source.maps or st.pool(), fits = source.fits or st.fits, recent = st.getRecent(),
         current = current, allowRepeat = st.allowRepeat(), count = st.count(), rng = st.rng
     })
     if #options == 0 then
@@ -233,15 +236,17 @@ function lib._Pick(ply, modeId, map)
     local session = st.session
     if session == nil then return false, "closed" end
     if session.ended then return false, "ended" end
-    if not isstring(modeId) or not isstring(map) or st.resolveMode(modeId) == nil or not st.fits(modeId, map) then
+    local mode = isstring(modeId) and st.resolveMode(modeId) or nil
+    if not isstring(map) or mode == nil or not st.fits(modeId, map) then
         st.log(string.format("vote pick from %s refused: %s on %s does not fit", nick(ply), tostring(modeId),
             tostring(map)))
-        local mode = isstring(modeId) and st.resolveMode(modeId) or nil
         if mode ~= nil and mode.MapReadiness == true then
             assert(PW.Match)._RefuseStart("S&D vote selection is not compatible with this map")
         end
         return false, "fits"
     end
+    local source = st.source()
+    if source ~= nil and source.fits ~= nil and not source.fits(modeId, map) then return false, "playlist target" end
     session.picked = { mode = modeId, map = map }
     finish(st, session, string.format("%s picked %s on %s", nick(ply), modeId, map))
     return true

@@ -730,6 +730,36 @@ The host picks one mode and one map and edits Game Setup by hand (`02-modes.md` 
 list and the generated Game Setup form (`ui.md`). A mode with `MapData = true` is offered on a map only if the map data
 is valid (`map.md`, `PW.Map.ModeFits`).
 
+### Weapon pools and scoped presets
+
+`PLAYLIST.Weapons` is optional. Specify exactly one list (`{ bases = { "tfa" } }`, `{ classes = { ... } }`
+with exact SWEP ids, or `{ prefixes = { ... } }` with literal prefixes), or a predicate `(class, weapon)` returning
+exactly `true` or `false`. The predicate gets a copy of the server's facts (`class`, `adapter`, `category`,
+`primary`, `secondary`, `level`), not a mutable registry record. Admission intersects the selector with enabled,
+registered weapons and their winning available adapter ids. Prefixes are selectors, not package identity. A
+pack-specific author must verify provenance and may add `PLAYLIST:IsAvailable() -> boolean, string?` to refuse an
+unsupported installation. An empty pool, invalid result or unavailable composition is refused, not treated as Custom.
+
+On a weapon playlist, `PLAYLIST.Classes` optionally names five enabled, visible `classes` ids or is a resolver
+`(catalog, members) -> presets`, where each result holds `Name` and `Loadout`. The resolver receives copies of the
+admitted facts and the membership set. Omit `Classes` for five distinct, deterministic loadouts from the same
+pool. Presets cannot contain attachment builds. Ordinary restricted presets use the entry-level unlock policy.
+Only the official ARC9, TFA and MW Base Only generators can admit higher-level weapons as loans; the loan cannot
+satisfy purchase or reward requirements. This is not an authoring option for other playlists. All presets must pass
+slot rules, host bans and the host's budget. `Weapons` cannot be combined with nonempty `Settings`.
+
+Selecting a row does not activate a restriction. Availability, sampling and voting use the same eligible mode/map
+pairs. A restricted start is refused while pending weapon or adapter toggles differ from the applied registry.
+The server freezes the accepted composition for PREMATCH selection and LIVE play. A loan applies only while the server
+is giving the exact resolved preset to its actor in an accepted LIVE match. Custom copies, raw grants and ordinary
+pickups receive no loan. Across a map change, the destination rebuilds the composition and matches its fingerprint,
+including whether it permits loans. A legacy record without a fingerprint cannot restore a restricted playlist.
+Exiting the match clears the restriction; neither a refused start nor an idle selected id grants a scoped preset.
+Class state uses the existing message and gives `Not allowed in <playlist>` for a class with out-of-pool weapons.
+Direct server grants and bot candidates are also checked; there is no cross-pool fallback or global unlock change.
+For the loan policy, the ammo API checks the same playlist decision before calling the engine, independently of its
+pickup hook. The LIVE-only loan permission does not change ordinary entitled grants or frozen-actor rules.
+
 ### `PW.Playlist` (module `playlists`)
 
 Types: `lua/privatewar/types/playlists.lua`.
@@ -742,7 +772,7 @@ Types: `lua/privatewar/types/playlists.lua`.
 | `Sample(data, opts) -> PW.PlaylistPick?, string?` | shared | Pure. `opts = { rng, maps?, fits? }`: the pool is `data.Maps`, else `opts.maps`, filtered by `fits(mode, map)`. A mode with no fitting map is dropped; the mode is picked by weight, then the map uniformly. `nil` and `no mode of the playlist is offered on any map` when nothing is left. Returns `{ mode, map }` |
 | `GetList() -> PW.PlaylistEntry[]` | server | The enabled Lua playlists, each resolved once per session (an invalid one is skipped with a log line; more than 128 are rejected); `{}` before the module's boot is ready. Sorted by `Name`, then id. An entry is `{ id, source = "lua", Name, Description, Modes, Maps, Settings }` |
 | `Get(id) -> PW.PlaylistEntry?` | server | One entry of `GetList` |
-| `Pick(id) -> PW.PlaylistPick?, string?` | server | `Sample` over the playlist with the real pool (`PW.MapList.GetList()`) and the real fits test |
+| `Pick(id) -> PW.PlaylistPick?, string?` | server | `Sample` using current map compatibility for ordinary playlists or the last eligibility snapshot for restricted playlists |
 | `RefreshAvailability(nowUTC?) -> boolean` | server | Evaluates `IsActive` of every listed playlist outside a match (`LOBBY`, `VOTE`) and publishes a changed list; `false` during a match. The module polls it every 60 s from `Think`; in `VOTE` an expired selection aborts the match (`playlist expired during vote`) |
 | `GetAvailability(id) -> { active, valid, nextChange? }?` | server | A copy of the last evaluation |
 | `GetActive() -> string` | server | The ConVar `pw_playlist_active` (below); `""` is Custom |

@@ -23,6 +23,46 @@ local function configure(state, countdown, stub)
     end)
 end
 
+---@param stub fun(tbl: table, key: string): GLuaTest_Stub
+local function borrowedPistol(stub)
+    local playlist, loadout = assert(PW.Playlist), PW.Loadout
+    local unlocks = assert(PW.Unlocks)
+    local class = "weapon_pistol"
+    local lookup, requirement, unlocked = loadout._RegistryLookup, unlocks.Requirement, unlocks.IsUnlocked
+    ---@type PW.LoadoutLookup
+    local function fixtureWeapon(kind, id)
+        local def = lookup(kind, id)
+        if def == nil or kind ~= "weapons" or id ~= class then return def end
+        local copy = table.Copy(def) --[[@as table<string, any>]]
+        copy.Unlock = 99
+        return copy
+    end
+    stub(loadout, "_RegistryLookup").with(fixtureWeapon)
+    stub(unlocks, "Requirement").with(function(ply, kind, id)
+        if kind == "weapons" and id == class then return { unlocked = false, reason = "level", level = 99 } end
+        return requirement(ply, kind, id)
+    end)
+    stub(unlocks, "IsUnlocked").with(function(ply, kind, id)
+        if kind == "weapons" and id == class then return false, "level" end
+        return unlocked(ply, kind, id)
+    end)
+    ---@type PW.PlaylistWeaponScope
+    local scope = { reason = "Native test fixture", members = { [class] = true }, presetLevels = true,
+        current = function(id) return id == class end,
+        presets = { { ClassName = "playlist_1", Name = "Pistol", Loadout = { secondary = class } } } }
+    -- Substitute preflight facts only. AcceptStart, phase publication, PlayerLoadout and engine pickup are real.
+    stub(playlist, "_CheckWeaponStart").with(function() return true, nil, scope end)
+    local accept = playlist._AcceptStart
+    stub(playlist, "_AcceptStart").with(function(mode, map, prepared)
+        local store = PW._Playlist
+        local old = store.attempt
+        store.attempt = { id = "pwt_intro_preset", mode = mode, map = map }
+        accept(mode, map, prepared)
+        store.attempt = old
+    end)
+    return class
+end
+
 ---@class PW.IntroNativeSamples
 ---@field frozen integer
 ---@field leaked boolean
@@ -371,6 +411,73 @@ return {
                         timer.Remove(timerId)
                         done()
                     end
+                end)
+            end
+        },
+        {
+            name = "A borrowed preset arms the real staged TDM actor once in LIVE but blocks ordinary pickup",
+            async = true,
+            timeout = 10,
+            func = function(state)
+                local match, intro, loadout = assert(PW.Match), assert(PW.MatchIntro), PW.Loadout
+                configure(state, "3", stub)
+                local class = borrowedPistol(stub)
+                local bot = assert(player.CreateNextBot("PW intro preset actor"))
+                assert(IsValid(bot), "preset release needs one free player slot")
+                state.bot = bot
+                local spawns, unarmed, given = 0, false, 0
+                hook.Add("PlayerSpawn", timerId, function(ply)
+                    if ply == bot and ply:Team() >= 1 and ply:Team() <= 2 then spawns = spawns + 1 end
+                end)
+                hook.Add("PW_LoadoutGiven", timerId, function(ply)
+                    if ply == bot and match.GetPhase() == "LIVE" and bot:HasWeapon(class) then
+                        given = given + 1
+                    end
+                end)
+                local mode = assert(PW.Modes.Get("tdm"))
+                state.ownsMatch = match.Start(mode)
+                assert(state.ownsMatch, "fixture TDM did not start")
+                local limit = CurTime() + 7
+                timer.Create(timerId, 0.03, 0, function()
+                    if CurTime() >= limit then fail("borrowed-preset actor did not reach LIVE") return end
+                    local prepared = spawns == 1 and bot:Alive() and bot:GetObserverMode() == OBS_MODE_NONE
+                    if not unarmed and prepared and intro.Freezes(bot) then
+                        local resolved = loadout.Resolve(bot)
+                        expect(resolved.secondary).to.equal(class)
+                        expect(loadout.Give(bot, resolved)).to.deepEqual({})
+                        expect(#bot:GetWeapons()).to.equal(0)
+                        unarmed = true
+                    end
+                    if match.GetPhase() ~= "LIVE" then return end
+                    expect(unarmed).to.beTrue()
+                    expect({ spawns, given }).to.deepEqual({ 1, 1 })
+                    expect(bot:HasWeapon(class)).to.beTrue()
+                    local playlist = assert(PW.Playlist)
+                    local active = assert(playlist._WeaponScope(), "native fixture lost its accepted scope")
+                    expect(active.presetLevels == true and active.members[class] == true).to.beTrue()
+                    local unlocked = assert(PW.Unlocks).IsUnlocked(bot, "weapons", class)
+                    expect(unlocked).to.beFalse()
+                    expect(loadout._GivingScopedWeapon(bot, class)).to.beNil()
+                    local owner = assert(PW.Modules.Get("playlists"))
+                    local handlers = hook.GetTable() --[[@as table<string, table<any, function>>]]
+                    expect(handlers.PlayerCanPickupWeapon[owner] ~= nil).to.beTrue()
+                    local decide = playlist._CanPickupWeapon
+                    expect(decide(class, bot)).to.beFalse()
+                    bot:StripWeapon(class)
+                    expect(bot:HasWeapon(class)).to.beFalse()
+                    local calls, decision = 0, nil --[[@as false?]]
+                    rawset(playlist, "_CanPickupWeapon", function(...)
+                        calls, decision = calls + 1, decide(...)
+                        return decision
+                    end)
+                    local ok, result = pcall(PW.WeaponAmmo.Give, bot, class)
+                    rawset(playlist, "_CanPickupWeapon", decide)
+                    assert(ok, tostring(result))
+                    local held = bot:HasWeapon(class)
+                    assert(result == nil and not held, string.format("Give returned %s; held=%s; calls=%d result=%s",
+                        tostring(result), tostring(held), calls, tostring(decision)))
+                    timer.Remove(timerId)
+                    done()
                 end)
             end
         },

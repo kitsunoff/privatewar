@@ -84,11 +84,10 @@ end
 ---@param loadout PW.Loadout
 ---@param failures PW.GunsmithFailure[]
 local function repairPick(ply, loadout, failures)
-    local store = PW._LoadoutClasses
-    local ref = store.picks[ply]
-    if ref == nil or lib.GetClass(ply) ~= loadout then return end
-    local perPlayer = store.notInstalled[ply] or {}
-    store.notInstalled[ply] = perPlayer
+    local ref, playerDrops = lib._RepairTarget(ply, loadout)
+    if ref == nil or playerDrops == nil then return end
+    local perPlayer = playerDrops[ply] or {}
+    playerDrops[ply] = perPlayer
     local drops = perPlayer[ref] or {}
     perPlayer[ref] = drops
     for _, failure in ipairs(failures) do

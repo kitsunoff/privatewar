@@ -657,7 +657,7 @@ Source: `gamemodes/privatewar/gamemode/core/sv_mapchange.lua` (server), `cl_read
 
 | Field | Type | Value today |
 | --- | --- | --- |
-| `v` | integer | `1` (format version) |
+| `v` | integer | `1` for ordinary continuations, `2` for restricted weapon playlists |
 | `map` | string | Target map |
 | `mode` | string | Mode id (`ClassName`) in the `modes` registry |
 | `settings` | object | The would-be match settings snapshot for the target mode (see "Settings") |
@@ -665,14 +665,15 @@ Source: `gamemodes/privatewar/gamemode/core/sv_mapchange.lua` (server), `cl_read
 | `teams` | object | Team by SteamID64 string: the answer to the question hook `PW_PendingTeams(mode)` if it is a table, else `{}` |
 | `createdAt` | integer | `os.time()` when written |
 | `mapChangeCount` | integer | `game.GetMapChangeCount()` on the map that wrote the file |
-| `playlist` | string? | Playlist id of an accepted playlist start (`PW.Playlist._PendingStart`), bound to this record's mode and map |
+| `playlist` | string? | Playlist id of an accepted playlist start (`PW.Playlist._PendingStart`), bound to this record's mode and map; required in v2 |
+| `playlistWeapons` | string? | Canonical SHA-256 of the admitted weapon classes, adapter identities and ordered presets, as 64 lowercase hexadecimal characters; required in v2, forbidden in v1 |
 
 On the new map, one tick after server `InitPostEntity` (`timer.Simple(0)`: `game.GetMapChangeCount()` grows only
 from the first tick), the core reads the file and deletes it, then accepts it only if, checked in this order:
 
 1. it decodes to a JSON object with a numeric `v` (else `corrupt`);
-2. `v` is `1` (else `version`);
-3. every field above has its type (else `corrupt`);
+2. `v` is `1` or `2` (else `version`);
+3. the fields have the types and version-specific presence above (else `corrupt`);
 4. `map == game.GetMap()` (else `map`);
 5. `game.GetMapChangeCount() == mapChangeCount + 1` (else `count`);
 6. the age `os.time() - createdAt` is `>= 0` and `< 120` s (else `age`);
@@ -688,6 +689,15 @@ starts; `teams` is handed to modules through `PW_PendingMatchApplied` (the teams
 by the bots manager from the same hook: it pins the bot target for `PREMATCH` (capped by the free slots) and brings
 the bots to it.
 
+A v2 restore revalidates the target and the current restricted composition before entering `PREMATCH`; a different
+fingerprint or a playlist that is no longer restricted is refused. A v1 record does not authorize a restricted start.
+While a v2 restore waits for map readiness, ordinary pending settings remain available; the saved settings take
+effect on acceptance, not while waiting.
+
+When deploying changes to the weapon playlist code and map-change core, reload the map or restart the game before
+starting a restricted playlist. A module-only `pw_reload` does not update the pending-record writer or reader; it
+is not a supported deployment of this core change.
+
 Failed `changelevel`: if the server is still on the old map 10 s (`CurTime()`) after the command, the core clears
 the guard, deletes the file, clears the announcement and calls `PW.Match.Abort("map change to <map> failed: still on <current> after 10 s")`.
 From `LOBBY` the phase is already `LOBBY`, so this only stores the abort reason for the host and logs it; from a
@@ -702,7 +712,7 @@ Client ready handshake:
   `pw_client_ready_ack` to human players, for every message received.
 - Bots never send it; `PREMATCH` ignores bots when it checks readiness.
 
-Internal: every `PW.MapChange._*` name (`_Version`, `_MaxAge`, `_FailAfter`, `_Decide`, `_Validate`, `_Encode`,
+Internal: every `PW.MapChange._*` name (`_Version`, `_WeaponVersion`, `_MaxAge`, `_FailAfter`, `_Decide`, `_Validate`, `_Encode`,
 `_Decode`, `_Begin`, `_Tick`, `_Apply`, `_OnClientReady`, `_NewStore`), the state `PW._MapChange` and
 `PW.Match._SetLoaded`.
 

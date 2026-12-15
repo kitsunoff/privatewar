@@ -2,6 +2,7 @@
 ---@class PW.PlaylistsServer : PW.Module
 local module = MODULE --[[@as PW.PlaylistsServer]]
 local lib = assert(PW.Playlist)
+include("privatewar/modules/playlists/sv_weapon_scope.lua")
 PW.Privilege(lib.Privilege, "superadmin")
 util.AddNetworkString("pw_playlist_list")
 util.AddNetworkString("pw_playlist_error")
@@ -82,7 +83,9 @@ function lib._NewStore(opts)
         getActive = opts.getActive or function() return GetConVar(activeVar):GetString() end,
         setActive = opts.setActive or function(id) GetConVar(activeVar):SetString(id) end,
         availability = {}, serial = 0, sampledAt = 0, retained = false, selectedActive = false, spent = false,
-        bootReady = opts.phase ~= nil
+        bootReady = opts.phase ~= nil,
+        injectedWeaponScope = opts.weaponScope,
+        weaponProblems = {}, weaponTargets = {}
     }
 end
 
@@ -105,7 +108,8 @@ local function initialize()
         end
         if data ~= nil then
             local entry = { id = id, source = "lua", Name = data.Name, Description = data.Description,
-                Modes = data.Modes, Maps = data.Maps, Settings = data.Settings }
+                Modes = data.Modes, Maps = data.Maps, Settings = data.Settings, Weapons = data.Weapons,
+                Classes = data.Classes, _BorrowPresetLevels = definition._BorrowPresetLevels == true }
             st.entries[#st.entries + 1], st.definitions[id] = entry, definition
         else
             st.log("playlist " .. tostring(id) .. " rejected: " .. tostring(reason))
@@ -167,6 +171,10 @@ local function refresh(now)
     local different = false
     for _, entry in ipairs(lib.GetList()) do
         local result, reason = lib._Evaluate(st.definitions[entry.id], now)
+        if entry.Weapons ~= nil then
+            if not result.valid and st.weaponTargets ~= nil then st.weaponTargets[entry.id] = nil end
+            if result.valid and not lib._WeaponsAvailable(entry) then result = { active = false, valid = false } end
+        end
         current[entry.id] = result
         if reason ~= nil then st.log("playlist " .. entry.id .. ": " .. reason) end
         local old = before[entry.id]
@@ -246,7 +254,11 @@ function lib.Pick(id)
     local entry = lib.Get(id)
     if entry == nil then return nil, "unknown playlist " .. tostring(id) end
     local st = store()
-    return lib.Sample(entry, { rng = st.rng, maps = st.pool(), fits = st.fits })
+    if entry.Weapons == nil then return lib.Sample(entry, { rng = st.rng, maps = st.pool(), fits = st.fits }) end
+    if (st.weaponTargets or {})[id] == nil then lib.RefreshAvailability() end
+    local _, maps = lib._EligibleModes(entry)
+    return lib.Sample(entry, { rng = st.rng, maps = maps or {},
+        fits = function(mode, map) return lib._WeaponTarget(entry, mode, map) ~= nil end })
 end
 
 ---@param id string
@@ -264,13 +276,15 @@ local function start(id, fixed)
     local available = st.availability[id]
     local retained = id == st.getActive() and lib.GetSelection().canStart
     if available == nil or not available.valid or not (available.active or retained) then
-        return false, "playlist is inactive"
+        return false, (st.weaponProblems or {})[id] or "playlist is inactive"
     end
     local pick, reason = fixed, nil
     if pick == nil then pick, reason = lib.Pick(id) end
     if pick == nil then return false, reason end
-    if fixed ~= nil and (entry.Modes[pick.mode] == nil or not st.fits(pick.mode, pick.map)) then
-        return false, "Chosen playlist mode or map is no longer available"
+    if fixed ~= nil then
+        local fits = entry.Weapons == nil and entry.Modes[pick.mode] ~= nil and st.fits(pick.mode, pick.map)
+            or lib._WeaponTarget(entry, pick.mode, pick.map) ~= nil
+        if not fits then return false, "Chosen playlist mode or map is no longer available" end
     end
     for setting, value in pairs(entry.Settings) do
         local ok, why = st.setSetting(setting, value)
@@ -314,29 +328,42 @@ function lib._QueueStart(mode, map)
     end
 end
 
-function lib._AcceptStart(mode, map)
+function lib._AcceptStart(mode, map, weaponsScope)
     local st = store()
-    st.restoring = nil
-    local attempt = st.attempt
+    local attempt = st.attempt or st.restoreAttempt
+    st.restoring, st.restoreAttempt = nil, nil
     if attempt == nil and st.phase() == "VOTE" and lib.GetActive() ~= "" then
         attempt = { id = lib.GetActive(), mode = mode, map = map }
     end
+    st.activeWeapons, st.pendingAttempt = nil, nil
     if attempt == nil or attempt.mode ~= mode or attempt.map ~= map then return end
     attempt.accepted = true
     st.pendingAttempt = table.Copy(attempt)
+    st.pendingAttempt.weapons = weaponsScope ~= nil and weaponsScope.presetLevels
+        and table.Copy(weaponsScope) or weaponsScope
 end
 
 function lib._PendingStart(mode, map)
     local attempt = store().pendingAttempt
-    if attempt ~= nil and attempt.mode == mode and attempt.map == map then return attempt.id end
+    if attempt ~= nil and attempt.mode == mode and attempt.map == map then
+        -- A pre-fingerprint acceptance retained by hot reload must use the restricted schema and be refused.
+        return attempt.id, attempt.weapons ~= nil and (attempt.weapons.digest or "") or nil
+    end
 end
 
-function lib._RestoreStart(id, mode, map)
+function lib._RestoreStart(id, mode, map, digest)
     if not isstring(id) or #id > 64 then return false end
     local entry = lib.Get(id)
     if entry == nil or (mode ~= nil and entry.Modes[mode] == nil) then return false end
     if map ~= nil and entry.Maps ~= nil and not table.HasValue(entry.Maps, map) then return false end
     local st = store()
+    if entry.Weapons ~= nil then
+        if digest == nil or mode == nil or map == nil or not st.fits(mode, map) then return false end
+        st.restoreAttempt = { id = id, mode = mode, map = map, restoreDigest = digest }
+    else
+        if digest ~= nil then return false end -- a restricted attempt may not turn into an unrestricted match
+        st.restoreAttempt = nil
+    end
     st.setActive(id)
     st.selectedId, st.selectedActive, st.retained = nil, false, false
     st.pendingAttempt = nil
@@ -434,7 +461,8 @@ function lib._BootReady()
     store().bootReady = true
     lib._Poll()
 end
-function module:PW_PhaseChange(phase)
+function module:PW_PhaseChange(phase, previous)
+    lib._WeaponPhase(phase, previous)
     if phase == "PREMATCH" or phase == "LOBBY" then
         local st = store()
         st.selectedActive, st.retained, st.pendingAttempt = false, false, nil
@@ -443,13 +471,17 @@ function module:PW_PhaseChange(phase)
     end
 end
 function lib._StartFailed(reason)
-    store().restoring = nil
-    if lib.GetActive() == "" then return end
     local st = store()
+    st.restoring, st.restoreAttempt = nil, nil
+    if lib.GetActive() == "" then return end
     st.selectedActive, st.retained, st.pendingAttempt, st.spent = false, false, nil, true
     net.Start("pw_playlist_error")
     net.WriteString(string.sub("Returned to lobby: " .. string.gsub(reason, "%c", " "), 1, 256))
     net.Broadcast()
 end
 PW.HookFor(module, "Think", function() lib._Poll() end)
+PW.HookFor(module, "PlayerCanPickupWeapon", function(_, ply, weapon)
+    local grenade = (weapon --[[@as table]]).PWGrenade == true
+    return lib._CanPickupWeapon(weapon:GetClass(), ply, grenade)
+end)
 lib._RegisterNet()

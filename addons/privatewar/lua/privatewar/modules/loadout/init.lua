@@ -7,17 +7,40 @@ local lib = PW.Loadout --[[@as PW.LoadoutLib]]
 include("privatewar/modules/loadout/sv_gunsmith.lua")
 include("privatewar/modules/loadout/sv_classes.lua")
 
+---@type { ply: Player, class: string, scope: PW.PlaylistWeaponScope }?
+local granting
+
+function lib._GivingScopedWeapon(ply, class)
+    if granting ~= nil and granting.ply == ply and granting.class == class then return granting.scope end
+end
+
+---@param ply Player
+---@param class string
+---@param scope PW.PlaylistWeaponScope?
+---@return Weapon?
+local function giveWeapon(ply, class, scope)
+    if scope == nil then return PW.WeaponAmmo._GiveDeferred(ply, class) end
+    if not assert(PW.Playlist)._BorrowScopeLive(scope) then return nil end
+    local previous = granting
+    granting = { ply = ply, class = class, scope = scope }
+    local ok, result = pcall(PW.WeaponAmmo._GiveDeferred, ply, class)
+    granting = previous
+    if not ok then error(result) end
+    return result
+end
+
 ---Gives the items of one weapons slot; the first weapon given carries the slot's build (T-4.8).
 ---@param ply Player
 ---@param items string[]
 ---@param given string[]
 ---@param entities Weapon[]
+---@param scope PW.PlaylistWeaponScope?
 ---@return Weapon?
-local function giveSlot(ply, items, given, entities)
+local function giveSlot(ply, items, given, entities, scope)
     ---@type Weapon?
     local first
     for index, class in ipairs(items) do
-        local wep = PW.WeaponAmmo._GiveDeferred(ply, class)
+        local wep = giveWeapon(ply, class, scope)
         if wep ~= nil then
             given[#given + 1], entities[#entities + 1] = class, wep
             if index == 1 then first = wep end
@@ -27,6 +50,16 @@ local function giveSlot(ply, items, given, entities)
 end
 
 function lib.Give(ply, loadout)
+    local allowed, scope = lib._AuthorizeScopedGive(ply, loadout)
+    if not allowed then return {} end
+    -- Some server callers bypass Resolve (including mode-authored grants). Never pass a foreign weapon to Give.
+    if scope ~= nil then
+        if not assert(PW.Playlist)._BorrowScopeLive(scope) then return {} end
+        loadout = table.Copy(loadout) -- do not expose the authorized table to engine callbacks during the transaction
+    elseif lib._PlaylistRestriction(loadout) ~= nil then
+        loadout = lib._ResolvePlaylistClass(ply) or {}
+        if lib._PlaylistRestriction(loadout) ~= nil then loadout = {} end
+    end
     local applied = lib._DistinctLoadout(loadout, PW._Loadout.slots, lib._RegistryLookup)
     ply:StripWeapons()
     ply:RemoveAllAmmo()
@@ -40,9 +73,10 @@ function lib.Give(ply, loadout)
     for _, id in ipairs(store.order) do
         local slot = store.slots[id]
         local items = slot.kind == "weapons" and lib._Items(applied[id]) or nil
-        if items ~= nil then firsts[id] = giveSlot(ply, items, given, entities) end
+        if items ~= nil then firsts[id] = giveSlot(ply, items, given, entities, scope) end
     end
-    -- The gunsmith identifies the selected class by the original loadout reference.
+    if scope ~= nil and not assert(PW.Playlist)._BorrowScopeLive(scope) then return {} end
+    -- The gunsmith identifies a normal selected class by the original loadout reference.
     lib._GunsmithOnGive(ply, loadout, firsts)
     ---@type Weapon[]
     local owned = {}
@@ -52,10 +86,13 @@ function lib.Give(ply, loadout)
         end
     end
     lib._PrepareForBot(ply, owned)
-    for _, wep in ipairs(owned) do PW.WeaponAmmo._Provision(ply, wep) end
+    for _, wep in ipairs(owned) do
+        if scope ~= nil and not assert(PW.Playlist)._BorrowScopeLive(scope) then return {} end
+        PW.WeaponAmmo._Provision(ply, wep)
+    end
     if given[1] ~= nil then ply:SelectWeapon(given[1]) end
     -- T-4.4: other slot kinds (perks) apply the new loadout here, on spawn and when a mode gives a new loadout.
-    PW.Notify("PW_LoadoutGiven", ply, applied)
+    if scope == nil or assert(PW.Playlist)._BorrowScopeLive(scope) then PW.Notify("PW_LoadoutGiven", ply, applied) end
     return given
 end
 

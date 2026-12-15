@@ -389,6 +389,38 @@ local gameCases = {
                 end)
             end)
         end
+    },
+    {
+        name = "Weapon playlist: native Give refuses foreign SWEPs but allows equipped grenade delivery",
+        func = function()
+            local bot, playlist = sharedBot(), must(PW.Playlist)
+            local equipment = lib()
+            local previous = must(PW._Equipment)
+            local store = must(equipment._NewStore)({
+                resolve = function() return { lethal = "frag" } end, publish = function() end
+            })
+            rawset(PW, "_Equipment", store)
+            stub(playlist, "_WeaponScope").with(function()
+                return { reason = "Test pool", members = { weapon_ar2 = true }, presets = {},
+                    current = function() return true end }
+            end)
+            local ok, result = pcall(function()
+                if not bot:Alive() then bot:Spawn() end
+                bot:StripWeapon("weapon_smg1")
+                bot:StripWeapon(frag)
+                bot:Give("weapon_smg1", true)
+                bot:Give(frag, true)
+                local ordinary, directGrenade = bot:HasWeapon("weapon_smg1"), bot:HasWeapon(frag)
+                must(equipment._Equip)(bot)
+                must(equipment._GiveWeapons)(bot)
+                return { ordinary, directGrenade, bot:HasWeapon(frag) }
+            end)
+            if equipment._Clear ~= nil then equipment._Clear(bot) end
+            bot:StripWeapon(frag)
+            rawset(PW, "_Equipment", previous)
+            expect(ok).to.beTrue()
+            expect(result).to.deepEqual({ false, false, true })
+        end
     }
 }
 

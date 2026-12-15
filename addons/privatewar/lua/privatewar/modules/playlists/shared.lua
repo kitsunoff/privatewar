@@ -14,6 +14,7 @@ PW.Playlist = lib
 
 if SERVER then AddCSLuaFile("privatewar/modules/playlists/sh_content.lua") end
 include("privatewar/modules/playlists/sh_content.lua")
+if SERVER then include("privatewar/modules/playlists/sh_pool.lua") end
 
 lib.Privilege = "pw.match.start"
 lib._MaxEntries = 128
@@ -145,8 +146,13 @@ function lib.Normalize(raw, facts)
     if mapsErr ~= nil then return nil, mapsErr end
     local settings, settingsErr = checkSettings(fields.Settings, facts)
     if settings == nil then return nil, settingsErr end
+    local weaponsSpec, classesSpec = fields.Weapons, fields.Classes
+    if weaponsSpec == nil and classesSpec ~= nil then return nil, "Classes requires Weapons" end
+    if weaponsSpec ~= nil and next(settings) ~= nil then
+        return nil, "Weapon playlists cannot override host match settings"
+    end
     return { Name = fields.Name --[[@as string]], Description = description,
-        Modes = modes, Maps = maps, Settings = settings }
+        Modes = modes, Maps = maps, Settings = settings, Weapons = weaponsSpec, Classes = classesSpec }
 end
 
 function lib.Resolve(definition, facts)
@@ -159,6 +165,10 @@ function lib.Resolve(definition, facts)
             if not ok then return nil, field .. " resolver failed: " .. tostring(result) end
             value = result
         end
+        resolved[field] = istable(value) and table.Copy(value) or value
+    end
+    for _, field in ipairs({ "Weapons", "Classes" }) do
+        local value = definition[field]
         resolved[field] = istable(value) and table.Copy(value) or value
     end
     return lib.Normalize(resolved, facts)

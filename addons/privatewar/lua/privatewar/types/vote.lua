@@ -23,6 +23,7 @@
 ---@class PW.VoteSource
 ---@field modes table<string, number>
 ---@field maps? string[] nil: the curated map list
+---@field fits? fun(mode: string, map: string): boolean restricted playlist eligibility
 
 ---One open vote.
 ---@class PW.VoteSession

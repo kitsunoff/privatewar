@@ -182,11 +182,24 @@ function lib._RegistryLookup(kind, id)
     return entity
 end
 
+function lib._PlaylistRestriction(loadout)
+    local playlist = PW.Playlist
+    if playlist == nil or playlist._WeaponScope == nil then return nil end
+    local scope = playlist._WeaponScope()
+    if scope == nil then return nil end
+    return playlist._WeaponRestriction(scope, PW._Loadout.slots, loadout, scope.current)
+end
+
 function lib.Validate(ply, loadout, lookup)
+    local reason = lib._PlaylistRestriction(loadout)
+    if reason ~= nil then return false, reason end
     local find = lookup or lib._RegistryLookup
     local ok, err = lib._Validate(PW._Loadout.slots, loadout, find, lib._LiveContext(find))
     if not ok then return false, err end
-    return lib._AskValidate(ply, loadout)
+    local accepted, why = lib._AskValidate(ply, loadout)
+    if not accepted then return false, why end
+    reason = lib._PlaylistRestriction(loadout)
+    return reason == nil, reason
 end
 
 function lib._AskValidate(ply, loadout)
@@ -220,7 +233,13 @@ end
 
 function lib.Resolve(ply)
     local fromMode = PW.Ask("PW_PlayerLoadout", ply)
-    if istable(fromMode) then return fromMode --[[@as PW.Loadout]], "mode" end
+    if istable(fromMode) and lib._PlaylistRestriction(fromMode --[[@as PW.Loadout]]) == nil then
+        return fromMode --[[@as PW.Loadout]], "mode"
+    end
+    if lib._ResolvePlaylistClass ~= nil then
+        local scoped = lib._ResolvePlaylistClass(ply)
+        if scoped ~= nil then return scoped, "class" end
+    end
     local class = lib.GetClass(ply)
     if class ~= nil then return class, "class" end
     return lib.Default(), "default"
