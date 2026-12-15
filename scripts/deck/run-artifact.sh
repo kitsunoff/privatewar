@@ -28,7 +28,7 @@ if [[ ! -f "$meta" || ! -r "$meta" ]]; then
 fi
 # Keep the output order equal to the manifest order and expose only named fields.
 if ! LC_ALL=C awk -F '\t' '
-    $1 ~ /^(schema|realm|map|mode|completion|outcome|exit_status|started_utc|finished_utc)$/ {
+    $1 ~ /^(schema|realm|map|mode|completion|readiness_stage|outcome|exit_status|started_utc|finished_utc)$/ {
         if (NF != 2 || seen[$1]++ || $2 !~ /^[ -~]+$/) bad=1
         field[$1]=$2
         if ($1 != "schema") ordered[++n]=$1
