@@ -31,6 +31,11 @@ In-match HUD: element registry, hitmarkers, killfeed, score popups, scoreboard, 
        effects; the equipment line continues to show the slot hint and remaining charges.
        User-approved revision 2026-11-30: this element ships with the optional `privatewar-stims` addon
        (`05-loadout.md` decision 11) and is absent without it; its placement and content are unchanged.
+     - user-approved 2026-12-09: on every spawn during `LIVE`, a perk column directly above the right-edge
+       killstreak HUD, with a small gap. Without a visible killstreak column, use its standard on-screen position.
+       Show one row per perk (icon or monogram badge and name) and per wildcard, grouped by perk group. Use an
+       overflow row when space runs out. Stagger entry and fade out after 3 s (setting `hud.perkcards`, default on,
+       duration 3 s).
      - weekly challenge toasts: top-right progress milestones and completions during `LIVE` and `POSTMATCH`.
      - kill card banner: bottom centre, above the XP bar, `LIVE` only. Show the victim's calling card and name
        to the human killer only, excluding team kills (`06-progression.md` d.6); a new kill replaces the banner.

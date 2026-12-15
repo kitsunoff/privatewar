@@ -92,6 +92,10 @@ function lib._StreakAnchor(index, size, gap)
     return (index - 1) * (size + gap) + size / 2
 end
 
+function lib._StreakSquareTop(bottom, size, gap, count)
+    return bottom - (count - 1) * (size + gap) - size
+end
+
 function lib._StreakFill(squares, count, progress, cfg)
     if count < 1 or progress <= 0 then return 0 end
     local length = lib._StreakAnchor(count, cfg.size, cfg.gap)

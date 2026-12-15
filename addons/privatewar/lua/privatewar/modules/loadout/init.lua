@@ -114,11 +114,28 @@ function MODULE:PW_MatchEnd()
     PW._Wildcards = setmetatable({}, { __mode = "k" })
 end
 
+util.AddNetworkString(lib._SpawnPerksChannel)
+
+function lib._SendSpawnPerks(owner)
+    if owner:IsBot() then return end
+    local perks = PW.Perks
+    -- Omit IDs outside the HUD wire limits instead of losing the whole snapshot (including empty resets).
+    local data = lib._EncodeSpawnPerks(perks ~= nil and perks.Get(owner) or {}, PW._Wildcards[owner] or {}, true)
+    if data == nil then return end
+    net.Start(lib._SpawnPerksChannel)
+    net.WriteFloat(CurTime())
+    net.WriteUInt(PW.Phase._GetSeq(), 32)
+    net.WriteData(data, #data)
+    net.Send(owner)
+end
+
 function lib._OnPlayerLoadout(ply)
     local match = PW.Match
     if match == nil or match.GetPhase() ~= "LIVE" then return nil end
     local loadout = lib.Resolve(ply)
     lib.Give(ply, loadout)
+    -- Give synchronously equips perks and wildcards; do not preview the selection for the next life here.
+    lib._SendSpawnPerks(ply)
     return true
 end
 

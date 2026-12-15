@@ -11,6 +11,16 @@ HUDELEMENT.Phases = { "LIVE" }
 
 local hud = PW.HUD --[[@as PW.HudLib]]
 local cfg = hud.Streaks
+local element = HUDELEMENT
+---@type integer?, number?
+local paintedFrame, paintedTop
+
+if CLIENT then
+    function hud._GetStreakColumn()
+        if IsValid(element) then return paintedFrame, paintedTop end
+        return nil, nil
+    end
+end
 
 -- Fill speed of the bar (fraction of the gap per second, eased).
 local fillRate = 8
@@ -192,6 +202,7 @@ local function drawSquare(i, x, y, size, hintX)
 end
 
 function HUDELEMENT:Draw()
+    paintedFrame, paintedTop = nil, nil
     if not refresh() then return end
     fonts.label = fonts.label or (hud.Font --[[@as fun(id: string, size: number, weight?: number): string]])(
         "streak_label", 22, 700)
@@ -205,12 +216,15 @@ function HUDELEMENT:Draw()
     local barX = x - math.floor(hud.S(cfg.barGap)) - math.max(2, math.floor(hud.S(cfg.bar)))
     if cache.count > 0 then drawBar(barX, bottom, size, gap) end
     for i = 1, cache.count do
-        drawSquare(i, x, bottom - (i - 1) * (size + gap) - size, size, barX - hud.S(10))
+        drawSquare(i, x, hud._StreakSquareTop(bottom, size, gap, i), size, barX - hud.S(10))
     end
+    local top = cache.count > 0 and hud._StreakSquareTop(bottom, size, gap, cache.count) or nil
     local y = bottom - cache.count * (size + gap)
     for i = 1, #cache.lines do
-        draw.SimpleText(cache.lines[i], fonts.small, right, y, colour(i == 1 and "accent" or "text"),
+        local _, height = draw.SimpleText(cache.lines[i], fonts.small, right, y, colour(i == 1 and "accent" or "text"),
             TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
+        top = math.min(top or y, y - height)
         y = y - hud.S(20)
     end
+    paintedFrame, paintedTop = FrameNumber(), top
 end

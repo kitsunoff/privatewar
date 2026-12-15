@@ -14,6 +14,7 @@
 ---@field Group number
 ---Short text for the class screen.
 ---@field Description? string
+---@field Icon? string material path for the spawn HUD; falls back to a monogram
 ---Pick X cost (05-loadout.md d.2); default 1.
 ---@field Cost? number
 ---@field Unlock? PW.UnlockField player level or entitlement condition
