@@ -89,6 +89,15 @@ net.Receive("pw_challenges_state", function(bits)
     PW.Notify("PW_ChallengesChanged", view.week)
 end)
 
+net.Receive("pw_challenges_postmatch", function(bits)
+    if not module:IsValid() or bits <= 32 or bits > 32 + lib._MaxStateBits then return end
+    local seq = net.ReadUInt(32)
+    local phase, base = PW.Phase.GetPhase(), PW.Phase._GetSeq()
+    if seq == 0 or not (phase == "POSTMATCH" and seq == base or phase == "LIVE" and seq == base + 1) then return end
+    local packet = lib._ReadWire("state", bits - 32, net.ReadUInt) --[[@as PW.ChallengeWireState?]]
+    if packet ~= nil then PW.Notify("PW_WeeklyPostmatch", seq, packet) end
+end)
+
 net.Receive("pw_challenges_progress", function(bits)
     local view = activeView()
     if view == nil then return end

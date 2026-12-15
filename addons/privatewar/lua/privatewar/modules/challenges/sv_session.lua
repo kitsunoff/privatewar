@@ -104,12 +104,12 @@ local function viewItems(server, ply, keys)
     return out
 end
 
-function lib._SendChallengeState(server, ply)
+function lib._SendChallengeState(server, ply, seq)
     if not lib._ChallengeHuman(server, ply) then return end
     local connection = lib._ChallengeConnection(server, ply)
     server.deps.sendState(ply, {
         week = server.week, items = viewItems(server, ply), bonus = connection.progress.bonus
-    })
+    }, seq)
 end
 
 function lib._FlushChallengeProgress(server, ply, force)

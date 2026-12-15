@@ -22,6 +22,11 @@ local module = MODULE --[[@as PW.ProgressionModuleStorage]]
 
 local lib = PW.Progression --[[@as PW.ProgressionLib]]
 
+AddCSLuaFile("privatewar/modules/progression/sh_postmatch_wire.lua")
+AddCSLuaFile("privatewar/modules/progression/cl_postmatch_unlocks.lua")
+include("privatewar/modules/progression/sh_postmatch_wire.lua")
+include("privatewar/modules/progression/sv_postmatch_progress.lua")
+
 ---@param store PW.ProgressionStore
 ---@param ply Player
 ---@param levelBefore? integer already resolved for a claim-bound gain
@@ -49,6 +54,7 @@ end
 function lib._Track(store, ply, xp, weaponClass, levelBefore)
     local pending = lib._PendingOf(store, ply)
     local record = matchOf(store, ply, levelBefore)
+    lib._TrackPostmatchXP(store, ply, record, xp, weaponClass)
     pending.xp = pending.xp + xp
     record.xp = record.xp + xp
     if weaponClass == nil then return end
@@ -199,6 +205,7 @@ function lib._Summary(store, ply)
         summary.medals[#summary.medals + 1] = { id = id, count = medals[id] }
     end
     if record == nil then return summary end
+    summary.postmatch = lib._PostmatchProgress(store, ply, record)
     summary.xp, summary.levelBefore = record.xp, record.levelBefore
     summary.rested, summary.sources = record.rested or 0, sourceList(record.sources or {})
     for _, class in ipairs(sortedKeys(record.weapons)) do
@@ -248,11 +255,25 @@ local function refreshClasses(ply)
     if IsValid(ply) then loadout.RefreshClasses(ply) end
 end
 
+---@param summary PW.ProgressionSummary
+---@param writer PW.ProgressionWriter
+local function encodePostmatch(summary, writer)
+    lib._EncodeSummary(summary, writer)
+    local tail = summary.postmatch or { seq = 0, weapons = {} }
+    tail.seq = PW.Phase._GetSeq()
+    local account = tail.account
+    if account ~= nil
+        and (account.start.level ~= summary.levelBefore or account.finish.level ~= summary.levelAfter) then
+        tail.account = nil
+    end
+    lib._EncodePostmatchTail(writer, tail)
+end
+
 function lib._LiveEdges()
     return {
         sendDelta = sender(netDelta, lib._EncodeDelta),
         sendLevels = sender(netLevels, lib._EncodeLevels),
-        sendSummary = sender(netSummary, lib._EncodeSummary),
+        sendSummary = sender(netSummary, encodePostmatch),
         sendPassReceipt = assert(PW.Unlocks)._SendPassReceipt,
         canPayPassTier = function(ply, claim)
             local passes = PW.Passes

@@ -271,16 +271,20 @@ local function lookup(api, kind, id)
     return registry ~= nil and registry.Get(id) or nil
 end
 
-function lib._OwnerChallengeView(api, owner, now)
+function lib._OwnerChallengeView(api, owner, now, snapshot)
     local challenges = api.Challenges
     if challenges == nil then return nil end
     local getWeek, getProgress = challenges.GetWeek, challenges.GetProgress
     if getWeek == nil or getProgress == nil then return nil end
-    local week = getWeek()
+    local week = snapshot ~= nil and snapshot.week or getWeek()
     if week == nil then return nil end
     local unlocks = api.Unlocks
     return lib._BuildChallengeView(week, now, {
-        getProgress = function(id) return getProgress(owner, id) end,
+        getProgress = function(id)
+            if snapshot == nil then return getProgress(owner, id) end
+            local item = snapshot.items[id]
+            return item ~= nil and { values = item.p, targets = {}, done = item.done == true } or nil
+        end,
         getTemplate = function(id) return lookup(api, "challenges", id) --[[@as PW.Challenge?]] end,
         describe = function(item) return unlocks and unlocks.Describe(item).name or item.id end,
         getName = function(kind, id)

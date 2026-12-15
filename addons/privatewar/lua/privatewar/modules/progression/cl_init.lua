@@ -21,6 +21,8 @@ local localState = rawget(lib, "_Local") or {}
 rawset(lib, "_Local", localState)
 include("privatewar/modules/progression/cl_entitlements.lua")
 include("privatewar/modules/progression/cl_pacing.lua")
+include("privatewar/modules/progression/sh_postmatch_wire.lua")
+include("privatewar/modules/progression/cl_postmatch_unlocks.lua")
 
 ---@return PW.ProgressionFile
 local function loadFile()
@@ -118,15 +120,18 @@ local function printSummary(summary)
         #summary.weapons, #summary.medals, #(summary.unlocks or {})))
 end
 
-net.Receive("pw_progression_summary", function()
+net.Receive("pw_progression_summary", function(bits)
     if not IsValid(module) then return end
-    local summary = lib._DecodeSummary(lib._NetReader())
+    local summary = lib._DecodePostmatchSummary(lib._NetReader(), bits)
+    local tail = summary.postmatch
+    if tail ~= nil and tail.seq < PW.Phase._GetSeq() then return end
     local open = lib._OpenUnlocks
     if open ~= nil then
         local after = open()
         summary.unlocks = lib._PacingDiff(localState.unlocksBefore or after, after)
         localState.unlocksBefore = after
     end
+    lib._PostmatchUnlockFacts(summary)
     localState.summary = summary
     printSummary(summary)
     PW.Notify("PW_ProgressionSummary", summary)

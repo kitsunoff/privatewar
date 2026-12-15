@@ -13,6 +13,7 @@ local lib = PW.UI --[[@as PW.UILib]]
 local pm = lib.Postmatch --[[@as PW.UIPostmatchLib]]
 
 local hookName, timerName = "PW_UI_Postmatch", "PW_UI_Postmatch"
+local weeklyGrace = 0.55
 
 ---@class PW.UIPostmatchClient
 ---@field dismissed boolean the player closed the summary in this POSTMATCH
@@ -21,6 +22,12 @@ local hookName, timerName = "PW_UI_Postmatch", "PW_UI_Postmatch"
 ---@field currency? number the wallet when the match went LIVE
 ---@field summary? PW.ProgressionSummary the summary of this match (nil until it arrives)
 ---@field lastPhase? string
+---@field waiting? PW.ProgressionSummary a tagged summary which preceded phase replication
+---@field sequenceUsed? integer the phase sequence whose presentation has already started
+---@field sequence? PW.UIPostmatchSequence
+---@field sequenceSources? PW.UIPostmatchLine[]
+---@field weeklyFinal? { seq: integer, lines: PW.UIPostmatchLine[], progress: boolean }
+---@field weeklyPending? { seq: integer, untilTime: number, deadline: number }
 local state = rawget(pm, "_Client") or { dismissed = false, keep = false, deaths = {} }
 rawset(pm, "_Client", state)
 
@@ -222,6 +229,83 @@ function pm.EarnedNow()
     return pm.Earned(state.currency, now)
 end
 
+---@param summary PW.ProgressionSummary
+---@return PW.UIPostmatchUnlock[]
+local function sequenceCards(summary)
+    local unlocks = rawget(PW, "Unlocks") --[[@as PW.UnlocksLib?]]
+    local store = lib.Store
+    if unlocks == nil or store == nil then return {} end
+    local nameOf = unlockNamer(store.LiveCatalogue())
+    ---@type PW.UIPostmatchUnlock[]
+    local cards = {}
+    for _, fact in ipairs(summary.sequenceUnlocks or {}) do
+        local line = pm.UnlockLines({ fact.key }, nameOf)[1]
+        if line ~= nil then
+            local name = line.name
+            if string.StartsWith(fact.key, "camos:") then name = unlocks.Describe(fact.key).name end
+            cards[#cards + 1] = { name = name, text = line.text, level = fact.level, class = fact.class }
+        end
+    end
+    return cards
+end
+
+---@param packet PW.ChallengeWireState
+---@return PW.UIPostmatchLine[], boolean
+local function weeklyRows(packet)
+    local challenges = PW.Challenges --[[@as PW.ChallengesViewLib?]]
+    local view = challenges ~= nil and challenges._OwnerChallengeView(PW, LocalPlayer(), packet.week.startsAt, packet)
+    ---@type PW.UIPostmatchLine[]
+    local lines = {}
+    local progress = false
+    for index, row in ipairs(view and view.rows or {}) do
+        progress = progress or row.done or row.fraction > 0
+        lines[index] = { name = row.name, text = row.progressText }
+    end
+    return lines, progress
+end
+
+function pm._SequenceView()
+    return state.sequence, state.sequenceSources, weaponName
+end
+
+---@param root PWRoot
+---@return boolean
+local function startSequence(root)
+    local summary = state.summary
+    local prog = progression()
+    if summary == nil or prog == nil then return false end
+    local seq, phase = PW.Phase._GetSeq(), PW.Phase.GetPhase()
+    local remaining = PW.Phase.Remaining() or 0
+    local budget = remaining - math.min(1, remaining * 0.25)
+    if not pm._CanStartSequence(phase, seq, state.sequenceUsed, true, state.dismissed, budget) then return false end
+    local tail = summary.postmatch
+    if tail ~= nil and tail.seq ~= seq then return false end
+    local span = summary.levelAfter - summary.levelBefore
+    local fallback = tail == nil and span >= 0 and span < 1000 and levelSteps(prog, summary) or {}
+    local final, now = state.weeklyFinal, RealTime()
+    if final ~= nil and final.seq ~= seq then final = nil end
+    local stages = pm._BuildSequence({ summary = summary, fallback = fallback, cards = sequenceCards(summary),
+        weekly = final ~= nil and final.lines or {}, weeklyProgress = final ~= nil and final.progress })
+    local pending = state.weeklyPending
+    if #stages == 0 then
+        if pending == nil or pending.seq ~= seq then
+            local wait = final == nil and moduleValid("challenges") and math.min(weeklyGrace, budget) or 0
+            state.weeklyPending = { seq = seq, untilTime = now + wait, deadline = now + budget }
+        end
+        return false
+    end
+    if #stages == 1 and stages[1].kind == "weekly" and pending ~= nil and pending.seq == seq then
+        if now >= pending.untilTime then return false end
+        budget = math.min(budget, pending.deadline - now)
+    end
+    if not lib.Router.Push(root.model, "postmatch_sequence") then return false end
+    state.sequenceUsed = seq
+    state.sequence = pm._NewSequence(stages, now, budget)
+    state.sequenceSources = pm.XpLines(summary, medalName)
+    root:Rebuild()
+    return true
+end
+
 -- Opening and closing -----------------------------------------------------------------------------------------------
 
 function lib.OpenPostmatch()
@@ -233,7 +317,10 @@ function lib.OpenPostmatch()
             state.keep = false
         end
     }) --[[@as PWRoot]]
-    if root.view ~= nil then return true end
+    if root.view ~= nil then
+        startSequence(root)
+        return true
+    end
     root:Remove() -- a dismissal: the watcher does not try again every tick
     return false
 end
@@ -263,7 +350,8 @@ local function apply(event)
     elseif action == "close" then
         closeOwn()
     elseif action == "refresh" then
-        (lib.CurrentRoot() --[[@as PWRoot]]):Rebuild()
+        local root = lib.CurrentRoot() --[[@as PWRoot]]
+        if not startSequence(root) then root:Rebuild() end
     end
 end
 
@@ -274,18 +362,72 @@ local function startMatch()
     state.currency = wallet()
 end
 
+local function takeWaiting()
+    local waiting = state.waiting
+    local tail = waiting ~= nil and waiting.postmatch or nil
+    if tail == nil then return end
+    local disposition = pm._SummaryDisposition(PW.Phase.GetPhase(), PW.Phase._GetSeq(), tail.seq)
+    if disposition == "hold" then return end
+    state.waiting = nil
+    if disposition == "use" then
+        state.summary = waiting
+        apply("summary")
+    end
+end
+
 hook.Add("PW_PhaseChanged", hookName, function(phase)
-    if phase == state.lastPhase then return apply("tick") end
+    if phase == state.lastPhase then
+        takeWaiting()
+        return apply("tick")
+    end
     state.lastPhase = phase
+    if phase ~= "POSTMATCH" then
+        state.sequence, state.sequenceSources, state.weeklyPending = nil, nil, nil
+        local final = state.weeklyFinal
+        -- Receivers can read LIVE's NW2 values before this deferred notification runs.
+        if phase ~= "LIVE" or final == nil or final.seq ~= PW.Phase._GetSeq() + 1 then state.weeklyFinal = nil end
+    end
     if phase == "LIVE" then startMatch() end
     state.dismissed = false
     apply("phase")
+    takeWaiting()
 end)
 
-hook.Add("PW_ProgressionSummary", hookName, function(summary)
+---@param summary PW.ProgressionSummary
+local function receiveSummary(summary)
+    local tail = summary.postmatch
+    if tail ~= nil then
+        local pending = state.waiting ~= nil and state.waiting.postmatch or nil
+        if pending == nil or tail.seq >= pending.seq then state.waiting = summary end
+        takeWaiting()
+        return
+    end
     state.summary = summary
     apply("summary")
-end)
+end
+
+hook.Add("PW_ProgressionSummary", hookName, receiveSummary)
+
+---@param seq integer
+---@param packet PW.ChallengeWireState
+local function receiveWeekly(seq, packet)
+    if state.weeklyFinal ~= nil and state.weeklyFinal.seq == seq then return end
+    local lines, progress = weeklyRows(packet)
+    state.weeklyFinal = { seq = seq, lines = lines, progress = progress }
+    if PW.Phase.GetPhase() ~= "POSTMATCH" or state.dismissed or not kitValid() or openId() ~= pm.RootId then return end
+    local sequence = state.sequence
+    if sequence ~= nil and state.sequenceUsed == seq then
+        pm._UpdateSequenceWeekly(sequence, lines, RealTime())
+        return
+    end
+    local pending = state.weeklyPending
+    local root = lib.CurrentRoot() --[[@as PWRoot?]]
+    if pending ~= nil and pending.seq == seq and RealTime() < pending.untilTime and progress and root ~= nil then
+        startSequence(root)
+    end
+end
+
+hook.Add("PW_WeeklyPostmatch", hookName, receiveWeekly)
 
 -- Authoritative extension data may arrive after the root was built. Never reopen a dismissed/other root.
 hook.Add("PW_PostmatchDataChanged", hookName, function()
@@ -295,7 +437,10 @@ hook.Add("PW_PostmatchDataChanged", hookName, function()
 end)
 
 -- A missed event, a reload and the return from the pause menu are caught here.
-timer.Create(timerName, 0.25, 0, function() apply("tick") end)
+timer.Create(timerName, 0.25, 0, function()
+    takeWaiting()
+    apply("tick")
+end)
 
 concommand.Add("pw_ui_postmatch", function()
     if openId() == pm.RootId then return closeOwn() end

@@ -40,7 +40,7 @@ local function fixture()
             SetSize = noop, SetPos = noop, MakePopup = noop, SetKeyboardInputEnabled = noop,
             SetMouseInputEnabled = noop, InvalidateLayout = noop,
             SetCard = function(self, card) self.card = card end,
-            SetText = noop, SetVariant = noop,
+            SetText = noop, SetVariant = noop, SetName = noop, Dock = noop,
             GetSize = function(self) return self.width, self.height end,
             CursorPos = function() return mouse.x, mouse.y end,
             IsVisible = function(self) return self.visible end,
@@ -171,6 +171,54 @@ return {
                 root.focusModel = focus.New({ node })
                 click(f.bar, MOUSE_LEFT)
                 expect(f.calls).to.deepEqual({ "accepted" })
+            end
+        },
+        {
+            name = "Postmatch Enter and controller A advance the stage through the focused SUMMARY tab",
+            func = function()
+                local f = fixture()
+                local env, root = f.env, f.root
+                local ui = assert(PW.UI)
+                local pm = assert(ui.Postmatch)
+                local focus = assert(ui.Focus)
+                local run = pm._NewSequence({
+                    { kind = "player", bars = {}, cues = {}, lines = {}, duration = 1 },
+                    { kind = "weapons", bars = {}, cues = {}, lines = {}, duration = 1 }
+                }, 10, 4)
+                local now = 10
+                env.RealTime = function() return now end
+                env.SCREEN = {}
+                env.PW.Phase.GetPhase = function() return "POSTMATCH" end
+                env.PW.UI.Font = function() end
+                env.PW.UI.Postmatch = setmetatable({ _SequenceView = function()
+                    return run, {}, function(class) return class end
+                end }, { __index = pm })
+                local source = assert(CompileFile("privatewar/screens/postmatch_sequence.lua"))
+                setfenv(source, env)()
+                local tab = { id = "tab:summary", group = "tabs", rect = { x = 0, y = 0, w = 10, h = 10 } }
+                rawset(root, "ActFocus", nil)
+                root.focusModel, root.focusId = focus.New({ tab }), tab.id
+                root.focusPanels = { [tab.id] = {} }
+                root.rootId = pm.RootId
+                root.model = { stacks = { summary = { {}, {} } }, active = "summary" }
+                local activated, rebuilt = 0, 0
+                env.PW.UI.Activate = function() activated = activated + 1 end
+                root.Rebuild = function() rebuilt = rebuilt + 1 end
+                local screen = env.SCREEN --[[@as PW.Screen]]
+                root.view = screen:Build({ root = root, router = root.model })
+                root:OnKeyCodePressed(KEY_ENTER)
+                expect(assert(pm._StepAt(run, 10)).done).to.beTrue()
+                expect(run.index).to.equal(1)
+                root:OnKeyCodePressed(KEY_XBUTTON_A)
+                expect(run.index).to.equal(2)
+                expect(activated).to.equal(0)
+                expect(rebuilt).to.equal(0)
+                expect(root.focusId).to.equal(tab.id)
+                now = 14
+                root.view:Think()
+                expect(#root.model.stacks.summary).to.equal(1)
+                expect(rebuilt).to.equal(1)
+                expect(env.PW.Phase.GetPhase()).to.equal("POSTMATCH")
             end
         },
         {

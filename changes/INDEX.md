@@ -51,6 +51,8 @@ None.
 
 ## Done
 
+- [Postmatch progression sequence](done/postmatch-progression-sequence.md): account, weapons and Weekly progression;
+  a distinct pass stage remains outside this delivery.
 - [Objective modes and spawns on Counter-Strike: Source maps](done/css-map-objectives.md): authored data for
   18 CS:S maps in `main` (PR #17), spawns and TDM accepted after the 2026-11-29 playtest; the generated-layout
   proposal (R1 to R7) was not approved and is not part of the closed scope.

@@ -30,8 +30,8 @@ Menus: main menu, lobby screen, loadout, gunsmith, end of match; screen router a
    └── scoreboard                (custom result-style table, hold Tab; revision 2026-11-10)
 
    POSTMATCH
-   ├── result + scoreboard
-   ├── XP / unlocks summary
+   ├── progression sequence   level + unlock cards → weapon bars + unlock cards → weekly (auto, skippable)
+   ├── result + scoreboard + XP / unlocks summary (final overview)
    └── VOTE                      (map + mode cards)
 
    SPECIAL

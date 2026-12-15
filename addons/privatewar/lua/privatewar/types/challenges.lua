@@ -291,7 +291,7 @@
 ---@field matchContext fun(): PW.ChallengeMatchContext
 ---@field schedule fun(name: string, interval: number, times: integer, run: fun())
 ---@field log fun(message: string)
----@field sendState fun(owner: Player, state: PW.ChallengeWireState)
+---@field sendState fun(owner: Player, state: PW.ChallengeWireState, seq?: integer)
 ---@field sendProgress fun(owner: Player, items: PW.ChallengeFileItems)
 ---@field sendDelta fun(owner: Player, delta: PW.ChallengeDelta)
 
@@ -459,7 +459,7 @@
 ---@field _ChallengeParticipant fun(server: PW.ChallengeServer, ply: Player): boolean
 ---@field _OpenMatch fun(server: PW.ChallengeServer)
 ---@field _AcceptUpload fun(server: PW.ChallengeServer, ply: Player, rows: PW.ChallengeFileWeeks)
----@field _SendChallengeState fun(server: PW.ChallengeServer, ply: Player)
+---@field _SendChallengeState fun(server: PW.ChallengeServer, ply: Player, seq?: integer)
 ---@field _FlushChallengeProgress fun(server: PW.ChallengeServer, ply: Player, force?: boolean)
 ---@field _FlushChallengeDelta fun(server: PW.ChallengeServer, ply: Player)
 ---@field _FlushChallenges fun(server: PW.ChallengeServer, view: boolean, file: boolean, force?: boolean)

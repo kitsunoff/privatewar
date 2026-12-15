@@ -83,6 +83,8 @@ function module:PW_PhaseChanged(phase)
     local localState = rawget(lib, "_Local") --[[@as PW.ProgressionLocal?]]
     if phase == "PREMATCH" and localState ~= nil then localState.unlocksBefore = openUnlocks() end
     lib._PacingPhase(recorder, { phase = phase, map = game.GetMap(), level = levelNow(), unlocked = openUnlocks })
+    -- The sequence gets its own baseline without replacing this module's phase subscription.
+    if phase == "PREMATCH" then lib._BeginPostmatchUnlocks() end
 end
 
 ---@param summary PW.ProgressionSummary
