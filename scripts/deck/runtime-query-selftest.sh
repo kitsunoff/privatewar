@@ -136,4 +136,23 @@ jq --exit-status '.status == "incomplete" and .coverage.observer_failed == true'
 cp -- "$tmp/complete.jsonl" "$tmp/with=equals.jsonl"
 (cd -- "$tmp" && bash "$here/runtime-query.sh" 'with=equals.jsonl') >"$tmp/equals.out"
 jq --exit-status '.status == "complete"' "$tmp/equals.out" >/dev/null
+# Scheduler rollups are per phase/round with known denominators; malformed and duplicate frames cannot inflate them.
+cat >"$tmp/scheduler.jsonl" <<'EOF'
+{"schema":1,"kind":"frame","run":"sched","match":1,"round":1,"phase":"LIVE","time":3,"tick":3,"frame":3,"scheduler":{"lastTickMs":3,"deferred":1,"overBudgetTicks":7,"errors":0}}
+{"schema":1,"kind":"frame","run":"sched","match":1,"round":1,"phase":"LIVE","time":1,"tick":1,"frame":1,"scheduler":{"lastTickMs":1,"deferred":0,"overBudgetTicks":4,"errors":0}}
+{"schema":1,"kind":"frame","run":"sched","match":1,"round":1,"phase":"LIVE","time":2,"tick":2,"frame":2,"scheduler":{"lastTickMs":-1,"deferred":"0"}}
+{"schema":1,"kind":"frame","run":"sched","match":1,"round":1,"phase":"LIVE","time":4,"tick":4,"frame":4,"scheduler":{"lastTickMs":100}}
+{"schema":1,"kind":"frame","run":"sched","match":1,"round":1,"phase":"LIVE","time":4,"tick":4,"frame":4,"scheduler":{"lastTickMs":100}}
+{"schema":1,"kind":"frame","run":"sched","match":1,"round":1,"phase":"POSTMATCH","time":5,"tick":5,"frame":5,"scheduler":false}
+EOF
+bash "$here/runtime-query.sh" "$tmp/scheduler.jsonl" >"$tmp/scheduler.out"
+jq --exit-status '
+    .status == "incomplete" and
+    ([.scheduler[] | select(.phase == "LIVE")] | length == 1 and .[0] == {
+      match:1, round:1, phase:"LIVE", frames:3, last_tick_ms:{known:2,median:2,max:3},
+      deferred:{known:2,positive:1}, over_budget_ticks:{known:2,first:4,last:7}, errors:{known:2,first:0,last:0}
+    }) and
+    ([.scheduler[] | select(.phase == "POSTMATCH") | .last_tick_ms] == [{known:0,median:null,max:null}])
+' "$tmp/scheduler.out" >/dev/null
+jq --exit-status '.scheduler == []' "$tmp/events.out" >/dev/null
 printf '[runtime-query] offline fixtures passed\n'

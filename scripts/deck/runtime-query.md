@@ -31,6 +31,14 @@ seconds are temporal associations, not a causal diagnosis. `--timeline` adds the
 inspection; without it the report is compact. Report `dropped`, incomplete windows, event loss, sampling interval and
 all comparison denominators alongside any interpretation. These results do not replace a controlled game test.
 
+## Scheduler observations
+
+`scheduler` groups unique, valid frame ordinals by match, round and phase. It reports the known denominators, median and
+maximum sampled last-tick time, positive deferred-work samples and first/last observed cumulative counters. Invalid or
+missing scheduler fields do not become zero. The median describes these one-second snapshots, not all scheduler ticks.
+The endpoints are not a rate or reset-aware delta. This data is not total engine frame time or client FPS. Check capture
+coverage and use the same map, mode, bot count and observer settings before comparing runs.
+
 ## Optional anomaly observations
 
 With the additive schema-1 sampler, an opt-in configuration enables an additional sampled-observation report:

@@ -13,6 +13,23 @@ def numeric($key): [ .[] | .[$key] | select(type == "number") ];
 def bools($key): [ .[] | .[$key] | select(type == "boolean") ];
 def counttrue: if length == 0 then null else map(select(. == true)) | length end;
 def countpositive: if length == 0 then null else map(select(. > 0)) | length end;
+def scheduler_values($key):
+  [.[] | .scheduler | objects | .[$key] | numbers | select(. >= 0 and (isinfinite or isnan | not))];
+def endpoints($key):
+  scheduler_values($key) | map(select(. == floor)) | {known:length, first:.[0], last:.[-1]};
+def schedulerreport:
+  [.[] | select(.frame | numbers | . >= 1 and . <= 30 and . == floor)] |
+  group_by(.frame) | map(select(length == 1) | .[0]) |
+  group_by([.match, .round, .phase]) |
+  map(sort_by(.frame) | .[0] as $key |
+    (scheduler_values("lastTickMs") | sort) as $times |
+    (scheduler_values("deferred") | map(select(. == floor))) as $defers |
+    ($times | length) as $n |
+    {match:$key.match, round:$key.round, phase:$key.phase, frames:length,
+      last_tick_ms:{known:$n, median:(if $n == 0 then null else
+        ($times[(($n - 1) / 2 | floor)] + $times[($n / 2 | floor)]) / 2 end), max:($times | max)},
+      deferred:{known:($defers | length), positive:($defers | countpositive)},
+      over_budget_ticks:endpoints("overBudgetTicks"), errors:endpoints("errors")});
 def dist($a; $b): [range(0; 3) as $j | ($a[$j] - $b[$j]) * ($a[$j] - $b[$j])] | add | sqrt;
 def distances($samples; $events):
   [$samples | sort_by(.time, .tick) | . as $s | range(1; length) as $i |
@@ -106,6 +123,7 @@ require(($begin | length) == 0 or ($end | length) == 0 or
     begin:($begin | length), end:($end | length),
     frames:($end[0].frames // null), dropped:($end[0].dropped // null)},
   spawn_proximity:{comparable_pairs:($spawnPairs | length), near_pairs:(if ($spawnPairs | length) == 0 then null else ($near | length) end)},
+  scheduler:($frames | schedulerreport),
   methodology:{sample_interval_seconds:1, max_pair_gap_seconds:1.5, stationary:"exact equal sampled positions",
     spawn_proximity:"PW_PlayerSpawned pairs within 0.25 seconds and 32 units, not a hull or collision check; deaths within five seconds are temporal associations only",
     bullet_hook:"EntityFireBullets calls in previous sample interval, not hit or confirmed damage",
