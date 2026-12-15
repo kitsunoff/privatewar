@@ -103,6 +103,10 @@ Menus: main menu, lobby screen, loadout, gunsmith, end of match; screen router a
 13. **Scaling** (rules from note 16 §2 Q6, adopted with the decisions above). Design units are 1920×1080; sizes use `PW.HUD.S` (`min(sx, sy)`), positions are anchored (left column to the left edge, right column to the right edge, the centre fills the rest; title, tabs and status at the top, hint bar at the bottom). The kit reuses `PW.HUD.S/X/Y/Font`; without the `hud` module it falls back to `min(ScrW() / 1920, ScrH() / 1080)`.
 14. **In-match scoreboard revision (user-approved 2026-11-10).** Replaces the vanilla Tab entry of d.1 with a held, input-transparent overlay using the same table component as POSTMATCH. Tab remains the default `+showscores` binding; remapping and Steam Input retain that path, with native controller View supported too. Use the existing widget kit, tokens and scale, no new dependencies/assets and no per-frame data gathering. The lifecycle, public-data allowlist and performance limits are specified in `09-hud.md`, revision 2026-11-10; all other screen-map decisions stand.
 
+15. **Weapon source label** (user-approved 2026-12-09). Every weapon card shows `<BASE> · <class>` in the bottom-right
+    corner in the `small` font, `text_muted` at reduced alpha. `<BASE>` is the claiming adapter's `Short` (fallback:
+    the adapter id upper-cased); weapons without an adapter show `SWEP · <class>`.
+
 ## Interfaces
 
 TBD.

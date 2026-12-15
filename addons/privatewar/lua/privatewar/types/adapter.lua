@@ -68,6 +68,7 @@
 ---A weapon adapter: an entity of the kind weapon_adapters (docs/api/adapter.md). Required: IsAvailable, Claims,
 ---ListWeapons. Every other method is optional: PW.Adapters.Call falls back to PW.Adapters.Defaults.
 ---@class PW.Adapter : PW.Entity
+---@field Short? string optional non-empty UI label, at most 8 bytes
 ---@field Priority? number higher wins when several adapters claim a class; default 0
 ---@field IsAvailable fun(self: PW.Adapter): boolean
 ---@field Claims fun(self: PW.Adapter, class: string, swep: table?): boolean

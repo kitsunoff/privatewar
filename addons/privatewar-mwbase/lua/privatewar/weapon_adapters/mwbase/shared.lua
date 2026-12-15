@@ -9,6 +9,7 @@
 if not PW or PW.API ~= 1 then return end
 
 ADAPTER.Priority = 100
+ADAPTER.Short = "MW"
 
 ---@return boolean
 function ADAPTER:IsAvailable()

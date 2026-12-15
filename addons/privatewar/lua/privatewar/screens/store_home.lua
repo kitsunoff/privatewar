@@ -74,6 +74,8 @@ local function showDetails(view)
     local message = purchase.message
     view.details:SetWarning(message ~= nil and not message.ok and message.text or nil)
     view.detailsButton:SetVisible(offer ~= nil and offer.bundle)
+    local footnote = offer ~= nil and offer.kind == "weapons" and PW.UI.WeaponSource(offer.id) or nil
+    view.details:SetFootnote(footnote)
     if offer == nil then
         view.details:SetTitle(#view.sections == 0 and "The store is empty" or "Nothing selected")
         view.details:SetRows({})

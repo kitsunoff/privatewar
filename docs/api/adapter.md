@@ -45,6 +45,9 @@ function ADAPTER:Claims(class) ... end
 ```
 
 - Methods are written as `ADAPTER:Method(...)`; `Priority` is a field (`04 d.1`).
+- Optional `ADAPTER.Short` is a non-empty string of at most 8 bytes for the weapon source label. ARC9, TFA, MW Base
+  and the stock fallback use `ARC9`, `TFA`, `MW` and `SWEP`, respectively. Other adapters without a valid `Short`
+  use their upper-cased id. This additive UI field does not change the adapter lookup or API version.
 - No `apiVersion` field and no `id` field: an adapter guards itself with `PW.API` (`04 d.1`;
   `01-extensibility.md` d.14); the id is the file name.
 - The namespace and compatibility guard are `PW` and `PW.API`; historical research using `COD.*` is not an API.

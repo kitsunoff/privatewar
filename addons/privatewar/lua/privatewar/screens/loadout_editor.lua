@@ -126,6 +126,7 @@ local function showPicker(view)
         card.new = option.new
         card.locked, card.reason, card.lockText = option.locked, phrase(option.reason), option.lockText
         card.text = option.description or card.reason
+        if row.kind == "weapons" and option.id ~= "" then card.footnote = kit().WeaponSource(option.id) end
         if option.selected then selected = card.id end
         cards[index] = card
     end
