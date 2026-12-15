@@ -71,8 +71,16 @@ local bot = { UserID = one, EntIndex = one, IsBot = yes, Alive = yes, Team = one
     GetAmmoCount = one }
 ---@type table[]
 local roster = {}
-for i = 1, 17 do roster[i] = bot end
-local rich = setmetatable({ PW = { Match = env.PW.Match, ActiveMode = {ClassName = 'tdm'}, Bot = {Get = function() return board end} },
+for i = 1, 17 do
+    local function index() return i end
+    roster[i] = setmetatable({ UserID = index, EntIndex = index, IsPlayer = yes }, {__index = bot})
+end
+local managed = roster[16]
+local ladder = { level = 0 }
+board.goal.status = 'moving'
+board.intent.move = { Length = function() return 5 end }
+local rich = setmetatable({ PW = { Match = env.PW.Match, ActiveMode = {ClassName = 'tdm'}, Bot = {Get = function() return board end},
+    _BotGoal = {states = {[managed] = {stuck = ladder}}} },
     player = {GetBots = function() return roster end}, bit = bit, IN_JUMP = 2, IsValid = yes }, {__index = env})
 setfenv(probe, rich)
 probe()
@@ -94,4 +102,30 @@ now = now + 1
 richTimer.fn()
 local changed = decoded[#decoded - 15]
 assert(changed.behaviorChanged and changed.behaviorObservedFor == 0 and changed.cachedCapacity == nil and changed.coverAge == nil)
+assert(sample.intentMove == 5 and sample.speed == 1 and sample.stuckRung == 0, 'intent and cached ladder independent of velocity')
+local function tick() now = now + 1 richTimer.fn() return decoded[#decoded] end
+local first = sample.goalInstance
+assert(first and first > 0 and decoded[#decoded].goalInstance == first, 'same object keeps its observed ID')
+ladder.level = 2
+board.intent.move.Length = function() return 0 end
+board.goal = { reason = 'stuck', repaths = 2, status = 'moving' }
+local replacement = tick()
+assert(replacement.goalInstance > first and replacement.intentMove == 0 and replacement.stuckRung == 2)
+board.intent.move, board.goal = nil, nil
+local empty = tick()
+assert(empty.goalInstance == nil and empty.intentMove == nil and empty.stuckRung == nil)
+board.goal = { reason = 'done', status = 'arrived' }
+local resumed = tick()
+assert(resumed.goalInstance > replacement.goalInstance and resumed.stuckRung == nil)
+roster[16], roster[17] = roster[17], roster[16]
+local wasSkipped = tick()
+assert(wasSkipped.entity == 17 and wasSkipped.stuckRung == nil)
+roster[16], roster[17] = roster[17], roster[16]
+local afterGap = tick()
+assert(afterGap.goalInstance > resumed.goalInstance, 'out-of-cap records expire')
+callbacks.PlayerSpawn.fn(managed)
+local afterSpawn = tick()
+assert(afterSpawn.goalInstance > afterGap.goalInstance, 'no continuity across respawn')
+callbacks.PW_PhaseChange.fn('PREMATCH', 'LOBBY')
+assert(tick().goalInstance > afterSpawn.goalInstance, 'run ordinals are not reused at match reset')
 print('runtime sampler lifecycle fixture passed')

@@ -19,6 +19,9 @@ local map, runAt = game.GetMap(), CurTime()
 local matchAt
 ---@type table<integer,{id:string,since:number}>
 local previous = {}
+-- Only adjacent capped samples imply object continuity. Never recycle an ordinal after a gap or reset.
+---@type table<integer,{goal:PW.BotGoal, instance:integer, entity:integer}>
+local goals = {}
 -- Ordinals are scoped to this window. Zero means an already-running or as-yet-unobserved boundary.
 ---@param kind string
 ---@param fields? table<string,any>
@@ -59,6 +62,7 @@ local function identity(ply)
 end
 ---@param ply Player
 ---@return table<string,any>
+---@return PW.BotBoard?
 local function state(ply)
     local weapon = ply:GetActiveWeapon()
     local board = PW.Bot and PW.Bot.Get(ply)
@@ -92,11 +96,11 @@ local function state(ply)
         local entry = PW.BotDebug.BuildEntry(ply:EntIndex(), '', board, function(e) return tostring(e:EntIndex()) end)
         row.behavior, row.reason, row.target, row.goal, row.path = entry.behavior, entry.reason, entry.target, entry.goal, entry.path
     end
-    return row
+    return row, board
 end
 emit('begin', { map = game.GetMap(), seconds = 30, mode = PW.ActiveMode and PW.ActiveMode.ClassName })
 observe('PW_PhaseChange', function(to, from)
-    if to == 'PREMATCH' and from ~= 'PREMATCH' then match, round, matchAt, previous = match + 1, 0, CurTime(), {} end
+    if to == 'PREMATCH' and from ~= 'PREMATCH' then match, round, matchAt, previous, goals = match + 1, 0, CurTime(), {}, {} end
     emit('phase', { from = from, to = to })
 end)
 observe('PW_RoundPreparing', function() round = round + 1 emit('round_preparing') end)
@@ -108,7 +112,7 @@ for _, event in ipairs({'PlayerSpawn', 'PW_PlayerSpawned'}) do
     local name = event
     observe(name, function(ply)
         local id = identity(ply)
-        if id then previous[id] = nil emit(name, state(ply)) end
+        if id then previous[id], goals[id] = nil, nil emit(name, (state(ply))) end
     end)
 end
 observe('DoPlayerDeath', function(ply, attacker) emit('death', { player = identity(ply), attacker = identity(attacker) }) end)
@@ -126,9 +130,25 @@ timer.Create(tag, 1, 30, guarded(function()
     } or nil })
     ---@type table<integer,{id:string,since:number}>
     local current = {}
+    ---@type table<integer,{goal:PW.BotGoal, instance:integer, entity:integer}>
+    local observed = {}
     for i, bot in ipairs(bots) do
         if i > 16 then break end
-        local row = state(bot)
+        local row, board = state(bot)
+        local move = board and board.intent and board.intent.move
+        row.intentMove = move and move:Length()
+        ---@type PW.BotGoal?
+        local goal = board and board.goal
+        if goal then
+            local prior = goals[row.player]
+            if not prior or prior.entity ~= row.entity or not rawequal(prior.goal, goal) then
+                -- Each capped frame slot is unique in this run, including after spawn and phase resets.
+                prior = { goal = goal, instance = (frames - 1) * 16 + i, entity = row.entity }
+            end
+            observed[row.player], row.goalInstance = prior, prior.instance
+            local follower = PW._BotGoal and PW._BotGoal.states[bot]
+            if goal.status == 'moving' and follower then row.stuckRung = follower.stuck.level end
+        end
         if row.alive and row.behavior and row.behavior ~= '' then
             local prev, now = previous[row.player], CurTime()
             local since = prev and prev.id == row.behavior and prev.since or now
@@ -139,7 +159,7 @@ timer.Create(tag, 1, 30, guarded(function()
         row.bulletHookCalls = shots[row.player] or 0
         emit('sample', row)
     end
-    shots, previous = {}, current
+    shots, previous, goals = {}, current, observed
     if frames == 30 then
         cleanup()
         emit('end', { frames = frames, dropped = dropped })
