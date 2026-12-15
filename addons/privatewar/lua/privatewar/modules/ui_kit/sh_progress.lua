@@ -135,7 +135,7 @@ function progress.WeaponCards(rows)
         end
         cards[index] = {
             id = row.id, title = row.name, badge = "LV " .. tostring(row.level), text = text,
-            footer = format(row.xp) .. " XP in total", locked = false
+            footer = format(row.xp) .. " XP in total", locked = false, footnote = lib.WeaponSource(row.id)
         }
     end
     return cards

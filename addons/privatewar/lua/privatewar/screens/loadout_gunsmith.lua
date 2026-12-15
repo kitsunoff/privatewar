@@ -162,6 +162,9 @@ local function refresh(view)
     local has = model ~= nil and model.gunsmith
     for _, panel in ipairs({ view.rowsPanel, view.pickerTitle, view.picker }) do panel:SetVisible(has) end
     view.empty:SetVisible(not has)
+    local footnote = view.input ~= nil and kit().WeaponSource(view.input.weaponId) or nil
+    view.info:SetFootnote(footnote)
+    view.empty:SetFootnote(footnote)
     view.empty:SetTitle(model ~= nil and ("No gunsmith: " .. model.title) or "No weapon in this slot")
     view.empty:SetText(model ~= nil and model.note or "Pick a weapon in the class editor first.")
     local same = model ~= nil and #view.rowIds == #model.slots

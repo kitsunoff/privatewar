@@ -5,6 +5,7 @@
 
 local lib = PW.UI --[[@as PW.UILib]]
 local paint = lib.Draw
+include("privatewar/modules/ui_kit/cl_footnote.lua")
 local fontH2, fontBody, fontSmall = lib.FontName("h2"), lib.FontName("body"), lib.FontName("small")
 
 ---@return PW.UIStyle
@@ -24,10 +25,13 @@ local cardHeight, cardGap, pagerHeight = 64, 6, 44
 ---@field _lines string[]
 ---@field _timer string fitted timer text, cached at layout time
 ---@field _timerRect? PW.UIRect
+---@field _footnote? string
+---@field _footnoteText string
 local cardClass = {}
 
 function cardClass:Init()
     self._title, self._fullTitle, self._lines, self.index, self._timer = "", "", {}, 0, ""
+    self._footnoteText = ""
     self:SetTall(paint.Px(cardHeight))
 end
 
@@ -38,10 +42,17 @@ function cardClass:SetView(view, index)
     self._fullTitle = string.upper(view.card.title)
     self._title = self._fullTitle
     self:SetLocked(view.locked, view.reason)
-    self:InvalidateLayout()
+    self:SetFootnote(view.card.footnote)
     local spec = self._pwFocus --[[@as PW.UIFocusSpec]]
     spec.disabled = view.disabled
     self:SetEnabled(not view.disabled)
+end
+
+---Sets the optional bottom-right label, visible even when the card is collapsed.
+---@param text? string
+function cardClass:SetFootnote(text)
+    self._footnote = text ~= "" and text or nil
+    self:InvalidateLayout()
 end
 
 ---Cuts the title so it never runs into the badge, the "NEW" badge or the lock glyph.
@@ -52,11 +63,13 @@ function cardClass:PerformLayout(w, h)
     local reserve = view ~= nil and view.locked and view.card.lockText ~= nil and 150 or 72
     local room = w - paint.Px(48) - (marked and paint.Px(reserve) or 0)
     self._title = paint.Fit(self._fullTitle, fontH2, room)
+    self._footnoteText = paint.FitFootnote(self._footnote, w)
     self._timerRect = nil
     if view ~= nil and view.card.timer ~= nil then
         surface.SetFont(fontSmall)
         local textWidth = surface.GetTextSize(view.card.timer)
-        local rect = lib.Cards.TimerRect(w, h, textWidth, paint.Px(24), paint.Px(12))
+        local reserved = self._footnote ~= nil and paint.Px(lib.Cards.FootnoteHeight) or 0
+        local rect = lib.Cards.TimerRect(w, math.max(0, h - reserved), textWidth, paint.Px(24), paint.Px(12))
         self._timerRect = rect
         self._timer = lib.Board.Fit(view.card.timer, math.max(0, rect.w - paint.Px(24)), surface.GetTextSize)
     end
@@ -68,7 +81,7 @@ end
 function cardClass:WantedHeight(width)
     local view = self.view
     if view == nil then return paint.Px(cardHeight) end
-    local base = lib.Cards.Height(cardHeight, 0, view.card.timer ~= nil)
+    local base = lib.Cards.Height(cardHeight, 0, view.card.timer ~= nil, self._footnote ~= nil)
     if not view.expanded then return paint.Px(base) end
     self._lines = view.card.text ~= nil and paint.Wrap(view.card.text, fontBody, width - paint.Px(48)) or {}
     surface.SetFont(fontBody)
@@ -144,6 +157,7 @@ function cardClass:Paint(w, h)
         draw.SimpleText(self._timer, fontSmall, rect.x + rect.w / 2, rect.y + rect.h / 2,
             s.text_muted, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
     end
+    paint.Footnote(self._footnoteText, w, h)
     return true
 end
 
@@ -366,98 +380,6 @@ end
 
 vgui.Register("PWCardList", listClass, "Panel")
 
--- PWInfoCard ------------------------------------------------------------------------------------------------------
-
----@class PWInfoCard : Panel
----@field _title string
----@field rows { [1]: string, [2]: string }[]
----@field text? string
----@field _lines string[]
----@field _keys string[] row keys cut to the room left of their values (layout time)
----@field chip? PWWarningChip
-local infoClass = {}
-
-local infoHeader, infoRow = 56, 40
-
-function infoClass:Init()
-    self._title, self.rows, self._lines, self._keys = "", {}, {}, {}
-end
-
----@param text string
-function infoClass:SetTitle(text)
-    self._title = string.upper(text)
-end
-
----@param rows { [1]: string, [2]: string }[] key and value pairs
-function infoClass:SetRows(rows)
-    self.rows, self._keys = rows, {}
-    self:InvalidateLayout()
-end
-
----@param text? string free text under the rows
-function infoClass:SetText(text)
-    self.text = text
-end
-
----@param text? string warning chip at the bottom (nil removes it)
-function infoClass:SetWarning(text)
-    if IsValid(self.chip) then (self.chip --[[@as Panel]]):Remove() end
-    self.chip = nil
-    if text == nil then return end
-    self.chip = vgui.Create("PWWarningChip", self) --[[@as PWWarningChip]]
-    self.chip:SetText(text)
-end
-
----Height for a width (wraps the free text; layout time).
----@param width number
----@return number
-function infoClass:WantedHeight(width)
-    local pad = paint.Px(20)
-    self._lines = self.text ~= nil and paint.Wrap(self.text, fontBody, width - 2 * pad) or {}
-    local height = paint.Px(infoHeader) + pad / 2 + #self.rows * paint.Px(infoRow)
-    height = height + #self._lines * draw.GetFontHeight(fontBody)
-    if self.chip ~= nil then height = height + self.chip:GetTall() + pad / 2 end
-    return height + pad
-end
-
----@param w number
----@param h number
-function infoClass:PerformLayout(w, h)
-    self:WantedHeight(w)
-    local pad, gap = paint.Px(20), paint.Px(16)
-    surface.SetFont(fontBody)
-    for index, row in ipairs(self.rows) do
-        local valueW = surface.GetTextSize(row[2])
-        self._keys[index] = paint.Fit(row[1], fontBody, w - 2 * pad - valueW - gap)
-    end
-    if self.chip ~= nil then self.chip:SetPos(paint.Px(20), h - paint.Px(20) - self.chip:GetTall()) end
-end
-
----@param w number
----@param h number
-function infoClass:Paint(w, h)
-    local s = style()
-    local pad, header = paint.Px(20), paint.Px(infoHeader)
-    paint.Rect(0, 0, w, h, s.bg_panel)
-    paint.Rect(0, 0, w, header, s.bg_raised)
-    paint.Outline(0, 0, w, h, s.border)
-    draw.SimpleText(self._title, fontH2, pad, header / 2, s.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-    local y = header + pad / 2
-    local rowH = paint.Px(infoRow)
-    for index, row in ipairs(self.rows) do
-        local key = self._keys[index] or row[1]
-        draw.SimpleText(key, fontBody, pad, y + rowH / 2, s.text_muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        draw.SimpleText(row[2], fontBody, w - pad, y + rowH / 2, s.text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-        y = y + rowH
-    end
-    local lineH = draw.GetFontHeight(fontBody)
-    for index, line in ipairs(self._lines) do
-        draw.SimpleText(line, fontBody, pad, y + (index - 1) * lineH, s.text_muted)
-    end
-end
-
-vgui.Register("PWInfoCard", infoClass, "Panel")
-
 -- PWSummary -------------------------------------------------------------------------------------------------------
 
 ---@class PWSummary : Panel
@@ -497,4 +419,5 @@ end
 
 vgui.Register("PWSummary", summaryClass, "Panel")
 
+include("privatewar/modules/ui_kit/cl_info_card.lua")
 include("privatewar/modules/ui_kit/cl_players.lua")

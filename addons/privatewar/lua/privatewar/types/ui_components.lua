@@ -10,6 +10,7 @@
 ---@field text? string description shown while expanded
 ---@field tags? string tag line shown while expanded (modes, ...)
 ---@field footer? string small line at the bottom while expanded ("fills to 12")
+---@field footnote? string bottom-right label also shown while collapsed
 ---@field badge? string short text at the right edge of the title (glyph-free, e.g. "x2")
 ---@field new? boolean shows the "NEW" badge
 ---@field locked? boolean focusable, not selectable; shows the lock glyph
@@ -29,7 +30,8 @@
 ---@field reason? string
 
 ---@class PW.UICardsLib
----@field Height fun(base: number, detail: number, timer: boolean): number design-unit height with reserved timer row
+---@field FootnoteHeight number design-unit height of a reserved footnote row
+---@field Height fun(base: number, detail: number, timer: boolean, footnote?: boolean): number
 ---@field RowHeight fun(list: PW.UICard[], base: number): number maximum collapsed row height for safe paging
 ---@field TimerRect fun(w: number, h: number, textWidth: number, rowHeight: number, pad: number): PW.UIRect
 ---Card states for a selection: the selected card (if it exists) is the only expanded one.

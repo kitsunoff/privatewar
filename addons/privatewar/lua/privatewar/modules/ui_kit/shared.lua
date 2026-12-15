@@ -66,8 +66,8 @@ end
 -- clients here. The store and progress view models (T-7.5) come last: progress reads the store's number format. The
 -- settings forms (T-7.2) build on BuildForm above.
 for _, name in ipairs({
-    "layout", "focus", "input", "router", "models", "players", "operator", "match", "store", "progress", "forms",
-    "postmatch", "board", "scoreboard", "gamepad", "pass_track"
+    "layout", "focus", "input", "router", "models", "players", "operator", "match", "weapon_source",
+    "store", "progress", "forms", "postmatch", "board", "scoreboard", "gamepad", "pass_track"
 }) do
     local path = "privatewar/modules/ui_kit/sh_" .. name .. ".lua"
     if SERVER then AddCSLuaFile(path) end
@@ -78,7 +78,8 @@ end
 -- the scale exist; they are sent from here.
 if SERVER then
     for _, name in ipairs({
-        "root", "paint", "components", "hint_bar", "cards", "players", "form", "settings", "operator", "vote",
+        "root", "paint", "components", "hint_bar", "cards", "footnote", "info_card", "players", "form", "settings",
+        "operator", "vote",
         "match", "store", "postmatch", "board", "scoreboard_view", "scoreboard", "gamepad"
     }) do
         AddCSLuaFile("privatewar/modules/ui_kit/cl_" .. name .. ".lua")

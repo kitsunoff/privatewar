@@ -12,6 +12,7 @@
 -- Every other method is answered by PW.Adapters.Defaults.
 
 ADAPTER.Priority = -100
+ADAPTER.Short = "SWEP"
 
 if SERVER then AddCSLuaFile("privatewar/modules/weapons_core/sh_hl2.lua") end
 local hl2 = include("privatewar/modules/weapons_core/sh_hl2.lua") --[[@as PW.StockHL2Weapons]]

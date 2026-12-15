@@ -151,7 +151,8 @@ function store.OfferCards(offers, facts)
         local state = store.OfferState(offer, facts)
         cards[index] = {
             id = offer.key, title = offer.name, badge = badgeOf(state, offer.price), tags = tagsOf(offer),
-            footer = stateFooters[state], locked = false
+            footer = stateFooters[state], locked = false,
+            footnote = offer.kind == "weapons" and lib.WeaponSource(offer.id) or nil
         }
     end
     return cards
@@ -363,7 +364,8 @@ function store.ItemCards(items)
         cards[index] = {
             id = entry.key, title = entry.name, tags = entry.label, badge = itemBadges[entry.state],
             locked = false, lockText = badge, text = reason, new = entry.new,
-            footer = req ~= nil and req.hint ~= reason and req.hint or nil
+            footer = req ~= nil and req.hint ~= reason and req.hint or nil,
+            footnote = entry.kind == "weapons" and lib.WeaponSource(entry.id) or nil
         }
     end
     return cards

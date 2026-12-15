@@ -10,13 +10,18 @@ PW.UI = lib
 local cards = (rawget(lib, "Cards") or {}) --[[@as PW.UICardsLib]]
 lib.Cards = cards
 
-function cards.Height(base, detail, timer)
-    return base + detail + (timer and 34 or 0)
+cards.FootnoteHeight = 28
+
+function cards.Height(base, detail, timer, footnote)
+    return base + detail + (timer and 34 or 0) + (footnote and cards.FootnoteHeight or 0)
 end
 
 function cards.RowHeight(list, base)
     local height = base
-    for _, card in ipairs(list) do height = math.max(height, cards.Height(base, 0, card.timer ~= nil)) end
+    for _, card in ipairs(list) do
+        local footnote = card.footnote ~= nil and card.footnote ~= ""
+        height = math.max(height, cards.Height(base, 0, card.timer ~= nil, footnote))
+    end
     return height
 end
 
