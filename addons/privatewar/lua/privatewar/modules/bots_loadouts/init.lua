@@ -49,7 +49,14 @@ local function categoryOf(id)
     return isstring(category) and category --[[@as string]] or nil
 end
 
+---@return PW.PlaylistWeaponScope?
+local function weaponScope()
+    local playlist = PW.Playlist
+    return playlist ~= nil and playlist._WeaponScope ~= nil and playlist._WeaponScope() or nil
+end
+
 function lib.Harvest(ply)
+    if weaponScope() ~= nil then return end -- match-specific class repairs must not replace the session cache
     local loadout = loadoutLib()
     local classes = rawget(PW, "_LoadoutClasses") --[[@as PW.LoadoutClassStore?]]
     if loadout == nil or classes == nil then return end
@@ -86,19 +93,39 @@ end
 function lib.PoolFor(bot)
     local loadout = loadoutLib()
     if loadout == nil then return {} end
-    lib.Harvest(nil)
+    local scope = weaponScope()
+    ---@type PW.BotPresetClass[]
+    local offered
+    ---@type table<PW.Loadout, string>
+    local identities = {}
+    if scope ~= nil then
+        offered = {}
+        for _, preset in ipairs(scope.presets) do
+            local status = scope.presetLevels and loadout._BorrowedPreset(bot, scope, preset) or nil
+            if status ~= nil and not status.available then continue end
+            local value = status ~= nil and status.loadout or table.Copy(preset.Loadout)
+            offered[#offered + 1] = { id = preset.ClassName, name = preset.Name, loadout = value }
+            if status ~= nil then identities[value] = "playlist:" .. preset.ClassName end
+        end
+    else
+        offered = presets()
+        lib.Harvest(nil)
+    end
+    ---@param value PW.Loadout
+    local function check(value)
+        if scope ~= nil and scope.presetLevels then return loadout._ScopedRawAvailable(bot, value) end
+        return (loadout.Validate(bot, value))
+    end
     local pool = lib.BuildPool({
-        sources = lib.Sources(PW.Setting("bots.classes")),
-        presets = presets(),
-        players = playerClasses(),
-        check = function(value) return (loadout.Validate(bot, value)) end
+        sources = lib.Sources(PW.Setting("bots.classes")), presets = offered, players = playerClasses(),
+        check = function(value) return identities[value] ~= nil or check(value) end
     })
     ---@type PW.BotClassEntry[]
     local candidates = {}
     -- Notification: providers append bot-only candidates; the owner still enforces current match validation.
     PW.Notify("PW_BotLoadoutCandidates", bot, candidates)
-    lib.AppendCandidates(pool, candidates, function(value) return (loadout.Validate(bot, value)) end)
-    return pool
+    lib.AppendCandidates(pool, candidates, check)
+    return pool, identities
 end
 
 ---@param bot Player
@@ -120,20 +147,26 @@ function lib.Assign(bot, chance)
     local loadout = loadoutLib()
     if loadout == nil then return nil end
     local store = PW._BotLoadouts
-    local pool = lib.PoolFor(bot)
+    local scope = weaponScope()
+    local pool, identities = lib.PoolFor(bot)
     local entry = lib.Find(pool, store.picks[bot])
     if lib.ShouldRepick(store.picks[bot], pool, chance, math.random()) then
         entry = lib.Pick(pool, weightsOf(bot), math.random(), categoryOf)
     end
     store.picks[bot] = entry ~= nil and entry.ref or nil
-    loadout.SetClass(bot, entry ~= nil and table.Copy(entry.loadout) or nil)
+    local ref = entry ~= nil and identities ~= nil and identities[entry.loadout] or nil
+    if scope ~= nil and scope.presetLevels then loadout._SelectBotPreset(bot, scope, ref) end
+    loadout.SetClass(bot, entry ~= nil and ref == nil and table.Copy(entry.loadout) or nil)
     return entry
 end
 
 function lib.Clear(bot)
     PW._BotLoadouts.picks[bot] = nil
     local loadout = loadoutLib()
-    if loadout ~= nil then loadout.SetClass(bot, nil) end
+    if loadout ~= nil then
+        loadout._SelectBotPreset(bot, weaponScope(), nil)
+        loadout.SetClass(bot, nil)
+    end
 end
 
 function lib.PickOf(bot)

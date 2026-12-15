@@ -11,6 +11,7 @@
 ---@class PW.TestChallengeOutput
 ---@field owner Player
 ---@field state? PW.ChallengeWireState
+---@field seq? integer a tagged final snapshot, not the ordinary owner state
 ---@field progress? PW.ChallengeFileItems
 ---@field delta? PW.ChallengeDelta
 
@@ -24,7 +25,7 @@
 ---@field matchContext fun(): { mode: string, modeBase: string[], playlist: string }
 ---@field schedule fun(name: string, interval: number, times: integer, run: fun())
 ---@field log fun(message: string)
----@field sendState fun(owner: Player, state: PW.ChallengeWireState)
+---@field sendState fun(owner: Player, state: PW.ChallengeWireState, seq?: integer)
 ---@field sendProgress fun(owner: Player, items: PW.ChallengeFileItems)
 ---@field sendDelta fun(owner: Player, delta: PW.ChallengeDelta)
 
@@ -83,7 +84,7 @@ local function dependencies(f, pool, isPlayer)
             f.timers[name] = { interval = interval, left = times, due = f.now + interval, run = run }
         end,
         log = function(message) f.logs[#f.logs + 1] = message end,
-        sendState = function(owner, state) f.out[#f.out + 1] = { owner = owner, state = state } end,
+        sendState = function(owner, state, seq) f.out[#f.out + 1] = { owner = owner, state = state, seq = seq } end,
         sendProgress = function(owner, items) f.out[#f.out + 1] = { owner = owner, progress = items } end,
         sendDelta = function(owner, delta) f.out[#f.out + 1] = { owner = owner, delta = delta } end
     }
@@ -445,17 +446,28 @@ return {
                 expect(value(f, ply, "kills")).to.equal(2)
                 expect(value(f, ply, "wins")).to.equal(1)
                 expect(weekIndex(f)).to.equal(index)
+                stub(PW.Phase, "_GetSeq").returns(12)
                 change(f, "POSTMATCH")
                 expect(weekIndex(f)).to.equal(index + 1)
                 expect(value(f, ply, "kills")).to.equal(5)
                 expect(value(f, ply, "wins")).to.equal(0)
                 expect(progress(f, ply, "unknown")).to.beNil()
-                local oldDelta, newState = 0, 0
+                local oldDelta, finalState, newState = 0, 0, 0
                 for i, message in ipairs(f.out) do
                     if message.delta and message.delta.index == index then oldDelta = i end
-                    if message.state and message.state.week.index == index + 1 then newState = i end
+                    local state = message.state
+                    if state == nil then continue end
+                    if message.seq ~= nil then
+                        expect(finalState).to.equal(0)
+                        expect(message.owner).to.equal(ply)
+                        expect(message.seq).to.equal(12)
+                        expect(state.week.index).to.equal(index)
+                        expect(state.items.kills.p[1]).to.equal(2)
+                        expect(state.items.wins.p[1]).to.equal(1)
+                        finalState = i
+                    elseif state.week.index == index + 1 then newState = i end
                 end
-                expect(oldDelta > 0 and newState > oldDelta).to.beTrue()
+                expect(oldDelta > 0 and finalState > oldDelta and newState > finalState).to.beTrue()
             end
         },
         {

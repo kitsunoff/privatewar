@@ -8,21 +8,25 @@ include("privatewar/modules/challenges/sv_events.lua")
 
 local uploadName = "pw_challenges_upload"
 local stateName = "pw_challenges_state"
+local postmatchName = "pw_challenges_postmatch"
 local progressName = "pw_challenges_progress"
 local deltaName = "pw_challenges_delta"
 
 util.AddNetworkString(stateName)
+util.AddNetworkString(postmatchName)
 util.AddNetworkString(progressName)
 util.AddNetworkString(deltaName)
 
 ---@param owner Player
 ---@param state PW.ChallengeWireState
-local function sendState(owner, state)
+---@param seq? integer
+local function sendState(owner, state, seq)
     if lib._StateBits(state) > lib._MaxStateBits then
         print("[PW] challenges: state exceeds the 2048-byte payload cap")
         return
     end
-    net.Start(stateName)
+    net.Start(seq ~= nil and postmatchName or stateName)
+    if seq ~= nil then net.WriteUInt(seq, 32) end
     lib._WriteWire("state", state, net.WriteUInt)
     net.Send(owner)
 end
@@ -110,6 +114,11 @@ function module:PW_PhaseChange(phase, previous)
     if server == nil then return end
     lib._RetryChallengeRewards(server)
     lib._FlushChallenges(server, true, true, true)
+    if phase == "POSTMATCH" and previous == "LIVE" then
+        -- MatchEnd dispatch has finished, but this listener has not rotated the owner week yet.
+        local seq = PW.Phase._GetSeq()
+        for _, ply in ipairs(server.deps.players()) do lib._SendChallengeState(server, ply, seq) end
+    end
     if phase == "LIVE" then
         -- Core announces LIVE before spawning the mode's initial roster. Preserve that first
         -- life's subsequent loadout/spawn and round notifications when MatchStart arrives.

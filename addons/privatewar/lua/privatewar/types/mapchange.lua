@@ -3,7 +3,7 @@
 
 ---The next match, persisted in data/privatewar/pending_match.json before changelevel (00-core.md d.9).
 ---@class PW.PendingMatch
----@field v integer format version (PW.MapChange._Version)
+---@field v integer 1 for ordinary continuations; 2 for restricted weapon playlists
 ---@field map string target map
 ---@field mode string mode id (ClassName) in the modes registry
 ---@field settings table<string, any> match settings snapshot (empty until T-1.5)
@@ -14,6 +14,7 @@
 ---@field createdAt integer os.time() when the file was written
 ---@field mapChangeCount integer game.GetMapChangeCount() on the map that wrote the file
 ---@field playlist? string accepted start only; bound to this pending record's mode/map/count/age/version
+---@field playlistWeapons? string accepted weapon-composition fingerprint (64 lowercase hex characters)
 
 ---What the new map knows when it checks a pending match.
 ---@class PW.PendingFacts
@@ -84,6 +85,7 @@
 ---@field _Cancel fun(reason: string): boolean
 ---Internal: the pending file format version.
 ---@field _Version integer
+---@field _WeaponVersion? integer restricted pending-record support, absent from older core builds
 ---Internal: a pending file this old (seconds) or older is rejected.
 ---@field _MaxAge number
 ---Internal: seconds after the changelevel command after which, still on the old map, the change has failed.

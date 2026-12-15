@@ -11,6 +11,7 @@ function lib._GiveDeferred(ply, class)
     -- An unknown class can terminate the engine in Give. Stock HL2 weapons are not registered Lua SWEPs.
     if hl2[class] == nil and weapons.GetStored(class) == nil then return nil end
     if ply:HasWeapon(class) then return nil end
+    if PW.Playlist ~= nil and PW.Playlist._CanPickupWeapon(class, ply, nil, true) == false then return nil end
     -- bNoAmmo: the engine gives no default ammo; the adapter then stops what the base gives on its own.
     local wep = ply:Give(class, true)
     if not IsValid(wep) then return nil end

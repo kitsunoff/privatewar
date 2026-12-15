@@ -21,6 +21,26 @@ function lib._Remember(ply, old, new)
     store().previous[ply] = old:GetClass()
 end
 
+---@type Player?
+local grantingPlayer
+---@type string?
+local grantingClass
+
+function lib._IsGrantingWeapon(ply, class)
+    return grantingPlayer == ply and grantingClass == class
+end
+
+---@param ply Player
+---@param class string
+local function giveEquippedWeapon(ply, class)
+    local oldPlayer, oldClass = grantingPlayer, grantingClass
+    grantingPlayer, grantingClass = ply, class
+    -- Give calls PlayerCanPickupWeapon synchronously; the permission does not survive this call.
+    local ok, reason = pcall(ply.Give, ply, class, true)
+    grantingPlayer, grantingClass = oldPlayer, oldClass
+    if not ok then error(reason, 0) end
+end
+
 function lib._GiveWeapons(ply)
     if PW.Ask("PW_CanUseLoadoutKind", ply, "equipment") == false then return end
     local s = store()
@@ -32,7 +52,7 @@ function lib._GiveWeapons(ply)
             entry.count = lib._ResolveCount(ply, slot, entry.id, entry.count)
         end
         local class = entry.weapon
-        if class ~= nil and not ply:HasWeapon(class) then ply:Give(class, true) end
+        if class ~= nil and not ply:HasWeapon(class) then giveEquippedWeapon(ply, class) end
         s.publish(ply, slot, entry.id, entry.count)
     end
 end

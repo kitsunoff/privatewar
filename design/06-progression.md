@@ -140,7 +140,9 @@ XP, unlocks, persistence.
    - On join the client sends progression together with classes; the server only sanity-checks (no negatives, numbers in sane bounds). Forgery is not detected (accepted).
    - During the match the server accumulates earned XP and every 10 s sends the client a **delta**; the client adds it and saves. A crash loses at most 10 s of progress.
    - The server does not store anyone's progression.
-   - At match end the client receives a summary (XP earned, levels gained) for the `POSTMATCH` screen.
+   - At match end the client receives a summary (XP earned, levels gained, and weapon XP before and after with the
+     XP needed for the next level) for the `POSTMATCH` screens. The current implementation reports weapons that
+     earned XP, including those that did not level up. Attacks without a weapon XP award are not tracked across bases.
 
 ### Economy
 

@@ -144,6 +144,7 @@
 ---Server: gives the grenade SWEP of every equipped slot with ammo = count. On the first give of a life the count is
 ---the answer of PW_EquipmentCount (a perk or wildcard may change it).
 ---@field _GiveWeapons? fun(ply: Player)
+---@field _IsGrantingWeapon? fun(ply: Player, class: string): boolean synchronous scoped inventory delivery only
 ---Server: the slot's entry when the player may use it now (LIVE, alive; equipped first when not yet), else nil.
 ---@field _UsableEntry? fun(ply: Player, slot: string): PW.EquipmentEntry?
 ---Server: uses an entry (the use rule, OnUse with the options, the count, the cooldown, the publish).

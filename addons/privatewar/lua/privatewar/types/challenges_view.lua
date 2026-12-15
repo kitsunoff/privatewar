@@ -72,7 +72,7 @@
 ---@field _BuildChallengeView PW.ChallengeViewBuilder
 ---@field _ChallengeCountdown fun(endsAt: integer, now: integer): string
 ---@field _UpdateChallengeToasts PW.ChallengeToastUpdater
----@field _OwnerChallengeView fun(api: PW, owner: Player, now: integer): PW.ChallengeWeekView?
+---@field _OwnerChallengeView fun(pw: PW, ply: Player, at: integer, pkt?: PW.ChallengeWireState): PW.ChallengeWeekView?
 ---@field _PlayPreviewRows fun(snapshot: PW.ChallengeWeekView?): PW.ChallengePreviewRow[]
 ---@field _PlayPreviewMetrics { header: number, row: number, footer: number }
 ---@field _PlayPreviewLayout fun(count: integer, height: number, px: fun(n: number): integer): PW.ChallengePreviewLayout

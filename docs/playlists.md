@@ -64,6 +64,25 @@ Hardcore is **not shipped**: no existing Hardcore mode or health/damage schema i
 `health.hardcore` setting from an old design example would fail real validation. Implementing new gameplay rules
 is separate work; labelling normal TDM as Hardcore would be misleading. One in the Chamber also remains absent.
 
+## Weapon-base rotations
+
+The optional `privatewar-tfa`, `privatewar-arc9` and `privatewar-mwbase` addons declare TFA Only, ARC9 Only and
+MW Base Only, respectively. These are TDM/FFA rotations and use the exact registered adapter id, not a pack title
+or class-name prefix. The adapter and enough legal weapons must be installed on the server; the rotation is
+unavailable if five distinct classes cannot be offered. Missing archetypes use other legal primary and pistol
+combinations, or a primary without a pistol, from the same pool. No attachments are generated. Only these three
+official rotations can loan level-gated weapons, with no paid or reward items included in the loan.
+
+In the match picker, these five presets replace normal presets. A custom class with a weapon outside the pool
+is kept and displays `Not allowed in <playlist>`. Selecting a locked class does not change the player's pick;
+without an eligible match pick the first eligible preset is used on spawn. The server only loans weapons while
+giving the exact preset to its player or bot in LIVE. Copies in custom classes and ordinary pickups keep normal
+unlock rules; host bans and budget still apply. Normal classes, progression and host settings are not edited. Ordinary picks return on the same map; as with other rotations, a normal
+server-side pick itself does not persist across `changelevel`. TFA CoD4 and ARC9 Firearms: Source/Realism are not
+enabled by these declarations.
+
+See the [API contract](api/modes.md#weapon-pools-and-scoped-presets) for admission and restore.
+
 ## Verification
 
 `playlists_content.lua` adds composition, missing dependencies, map eligibility, schema, UTC exact-boundary,

@@ -74,7 +74,7 @@
 ---Server: takes the custom classes of a human (every human when nil) into the players' pool.
 ---@field Harvest fun(ply: Player?)
 ---Server: the pool of a bot under the current match settings.
----@field PoolFor fun(bot: Player): PW.BotClassEntry[]
+---@field PoolFor fun(bot: Player): PW.BotClassEntry[], table<PW.Loadout, string>?
 ---Server: gives a bot a class (keeps the current one unless the re-pick rule says otherwise); chance of re-picking.
 ---@field Assign fun(bot: Player, chance: number): PW.BotClassEntry?
 ---Server: drops the class of a bot (a new match).

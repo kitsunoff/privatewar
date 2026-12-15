@@ -186,6 +186,10 @@ Inherited from `04-weapons.md`:
       A persisted human pick of a newly hidden preset falls back to the default loadout without rewriting custom data.
     - Hiding is a picker/id permission, not a ban on equivalent raw custom loadout contents. Existing progression,
       repair, budget, module enable checks and next-spawn application timing remain unchanged.
+    - An active weapon playlist replaces the presets for that match only. A custom class containing an
+      out-of-pool weapon remains visible but locked as `Not allowed in <playlist>`, without trimming its weapons.
+      When a chosen class is unavailable, the first eligible playlist preset is used; never use the ordinary
+      fallback weapons in a restricted match. Presets and match picks are not written to custom-class storage.
 
 14. **Bots can use players' classes.**
     - `match` setting `bots.classes` (type `set`): sources a bot picks from — `preset` (the `classes/` kind) and `players` (custom classes of humans who joined this session), default both.
@@ -195,6 +199,8 @@ Inherited from `04-weapons.md`:
     - `CLASS.Hidden` changes human visibility only, not bot pool eligibility: enabled code presets, including hidden
       ones, still require the existing `bots.classes` source permission and match validation. Hiding neither adds
       technical presets outside that policy nor excludes otherwise eligible presets from bots.
+    - In a weapon playlist, bots draw from the same restricted pool: custom and provider candidates must
+      pass membership and normal match validation before selection. Bot fallback never adds a foreign weapon.
 
 ### Gunsmith server flow
 

@@ -11,6 +11,10 @@
 ---@field Maps? string[]|fun(self: PW.Playlist): string[]?
 ---@field Settings? table<string, any>|fun(self: PW.Playlist): table<string, any>?
 ---@field IsActive? fun(self: PW.Playlist, nowUTC: number): boolean, number?
+---@field IsAvailable? fun(self: PW.Playlist): boolean, string? installed-content check for weapon playlists
+---@field Weapons? PW.PlaylistWeapons
+---@field Classes? PW.PlaylistClasses
+---@field _BorrowPresetLevels? boolean private opt-in for official generated Only presets
 ---@field _RotationData? PW.PlaylistData author-owned copied startup content for shipped definitions
 
 ---Copied and validated startup data; no functions or availability state.
@@ -20,6 +24,39 @@
 ---@field Modes table<string, number>
 ---@field Maps? string[]
 ---@field Settings table<string, any> validated, clamped values
+---@field Weapons? PW.PlaylistWeapons validated at server availability and match admission
+---@field Classes? PW.PlaylistClasses
+
+---@alias PW.PlaylistWeaponPredicate fun(class: string, weapon: PW.PlaylistWeaponFact): boolean
+---@alias PW.PlaylistWeapons { bases: string[] }|{ classes: string[] }|{ prefixes: string[] }|PW.PlaylistWeaponPredicate
+---@alias PW.PlaylistClassResolver fun(catalog: PW.PlaylistWeaponFact[], members: table<string, true>): table[]
+---@alias PW.PlaylistClasses string[]|PW.PlaylistClassResolver
+
+---@class PW.PlaylistWeaponFact
+---@field class string
+---@field adapter string exact adapter registry id
+---@field category string
+---@field primary? boolean
+---@field secondary? boolean
+---@field level number
+
+---@class PW.PlaylistPreset
+---@field ClassName string
+---@field Name string
+---@field Loadout PW.Loadout
+
+---@class PW.PlaylistWeaponScope
+---@field reason string class lock reason
+---@field members table<string, true> immutable admission membership for the accepted match
+---@field presets PW.PlaylistPreset[]
+---@field presetLevels? boolean official generated presets only; bound into the continuation digest
+---@field digest? string SHA-256 of the canonical admitted composition, required for cross-map continuation
+---@field current fun(class: string): boolean surviving catalog and adapter check
+
+---@class PW.PlaylistWeaponTargets
+---@field modes table<string, number>
+---@field maps string[]
+---@field byMode table<string, { scope: PW.PlaylistWeaponScope, maps: table<string, true> }>
 
 ---@class PW.RotationFacts
 ---@field maps string[] installed curated maps plus shipped base maps and installed Shipment candidates
@@ -31,6 +68,7 @@
 ---@class PW.PlaylistEntry : PW.PlaylistData
 ---@field id string
 ---@field source "lua"
+---@field _BorrowPresetLevels? boolean private server declaration, not normalized from public input
 
 ---@class PW.PlaylistAvailability
 ---@field active boolean
@@ -49,6 +87,8 @@
 ---@field id string
 ---@field mode string
 ---@field map string
+---@field weapons? PW.PlaylistWeaponScope
+---@field restoreDigest? string persisted identity of a restricted acceptance
 
 ---What validation needs to know about the game; every field is optional (not given = not checked).
 ---@class PW.PlaylistFacts
@@ -118,6 +158,7 @@
 ---@field getActive? fun(): string
 ---@field setActive? fun(id: string)
 ---@field fillOf? fun(entry: PW.PlaylistEntry): integer
+---@field weaponScope? fun(entry: PW.PlaylistEntry, mode?: table): PW.PlaylistWeaponScope?, string?
 
 ---@class PW.PlaylistStore
 ---@field log PW.LogFn
@@ -136,6 +177,11 @@
 ---@field spent boolean one expired attempt per selection/lobby, including backward clock samples
 ---@field attempt? PW.PlaylistAttempt
 ---@field pendingAttempt? PW.PlaylistAttempt
+---@field restoreAttempt? PW.PlaylistAttempt reconstructed weapon playlist target, not yet accepted
+---@field activeWeapons? PW.PlaylistWeaponScope
+---@field injectedWeaponScope? fun(entry: PW.PlaylistEntry, mode?: table): PW.PlaylistWeaponScope?, string?
+---@field weaponProblems? table<string, string>
+---@field weaponTargets? table<string, PW.PlaylistWeaponTargets> per-entry eligible mode/map snapshots
 ---@field selectionVersion? integer changes only on replacement, not availability polling
 ---@field restoring? boolean accepted pending start must not evaluate availability while waiting
 ---@field bootReady boolean
@@ -160,6 +206,9 @@
 ---@field warning? string set when the active playlist wants more players than the server has
 ---@field activeName? string the name of the active playlist
 
+---@alias PW.PendingEnabled fun(kind: string, id: string): boolean
+---@alias PW.EnableRegistries table<string, PW.Registry>
+
 ---@class PW.PlaylistLib
 ---@field _BuildRotation fun(id: string, facts: PW.RotationFacts): PW.PlaylistData?, string?
 ---@field _RotationWindow fun(id: string, nowUTC: number): boolean, number
@@ -183,10 +232,27 @@
 ---@field GetSelection? fun(): PW.PlaylistSelection
 ---@field _Poll fun()
 ---@field _RotationAllowed fun(refresh: boolean): boolean
----@field _AcceptStart fun(mode: string, map: string)
+---@field _AcceptStart fun(mode: string, map: string, weapons?: PW.PlaylistWeaponScope)
+---@field _ResolvePool fun(spec: any, catalog: PW.PlaylistWeaponFact[]): table<string, true>?, string?
+---@field _GeneratePresets fun(members: table<string, true>, catalog: PW.PlaylistWeaponFact[],
+---check: fun(loadout: PW.Loadout): boolean): PW.PlaylistPreset[]?, string?
+---@field _WeaponRestriction fun(scope: PW.PlaylistWeaponScope, slots: table<string, PW.LoadoutSlot>,
+---loadout: PW.Loadout, current: fun(class: string): boolean): string?
+---@field _BuildWeaponScope fun(entry: PW.PlaylistEntry, mode?: table): PW.PlaylistWeaponScope?, string?
+---@field _WeaponPresetItems fun(scope: PW.PlaylistWeaponScope, loadout: PW.Loadout, ctx: PW.LoadoutContext): boolean
+---@field _WeaponEnableMatches fun(regs: PW.EnableRegistries, enabled: PW.PendingEnabled, reason: string): boolean
+---@field _WeaponsAvailable fun(entry: PW.PlaylistEntry): boolean
+---@field _EligibleModes fun(entry: PW.PlaylistEntry): table<string, number>, string[]?
+---@field _WeaponTarget fun(entry: PW.PlaylistEntry, mode: string, map: string): PW.PlaylistWeaponScope?
+---@field _WeaponFingerprint fun(scope: PW.PlaylistWeaponScope, adapters: table<string, string>): string?
+---@field _CheckWeaponStart fun(mode: string, map: string): boolean, string?, PW.PlaylistWeaponScope?
+---@field _WeaponScope? fun(): PW.PlaylistWeaponScope?
+---@field _BorrowScopeLive fun(scope: PW.PlaylistWeaponScope): boolean
+---@field _CanPickupWeapon fun(class: string, ply?: Player, grenade?: boolean, presetAccessOnly?: boolean): false?
+---@field _WeaponPhase fun(phase: string, previous?: string)
 ---@field _QueueStart fun(mode: string, map: string?): PW.StartContinuation? original sampled target continuation
----@field _PendingStart fun(mode: string, map: string): string?
----@field _RestoreStart fun(id: string, mode?: string, map?: string): boolean
+---@field _PendingStart fun(mode: string, map: string): string?, string?
+---@field _RestoreStart fun(id: string, mode?: string, map?: string, digest?: string): boolean
 ---@field _Complete fun(): boolean
 ---@field _BootReady fun()
 ---@field _ResolveStartup fun()

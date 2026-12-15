@@ -160,6 +160,8 @@ function lib._ParseRef(ref)
     if not isstring(ref) then return nil, nil end
     local preset = string.match(ref, "^preset:([%l%d_]+)$")
     if preset ~= nil then return "preset", preset end
+    local scoped = string.match(ref, "^playlist:(playlist_[1-5])$")
+    if scoped ~= nil then return "playlist", scoped end
     local custom = tonumber(string.match(ref, "^custom:(%d%d?)$") or "")
     if custom ~= nil and custom >= 1 then return "custom", math.floor(custom) end
     return nil, nil
@@ -177,7 +179,7 @@ function lib._ClassCards(state, customOnly)
         if text == nil and #entry.removed > 0 then text = "Removed: " .. table.concat(entry.removed, ", ") end
         cards[index] = {
             id = entry.ref, title = entry.name, badge = badge, text = text,
-            tags = lib._ParseRef(entry.ref) == "preset" and "Preset" or "Custom class"
+            tags = lib._ParseRef(entry.ref) == "custom" and "Custom class" or "Preset"
         }
     end
     return cards

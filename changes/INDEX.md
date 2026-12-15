@@ -51,12 +51,16 @@ None.
 
 ## Done
 
+- [Postmatch progression sequence](done/postmatch-progression-sequence.md): account, weapons and Weekly progression;
+  a distinct pass stage remains outside this delivery.
 - [Objective modes and spawns on Counter-Strike: Source maps](done/css-map-objectives.md): authored data for
   18 CS:S maps in `main` (PR #17), spawns and TDM accepted after the 2026-11-29 playtest; the generated-layout
   proposal (R1 to R7) was not approved and is not part of the closed scope.
 - [Progression rebalance: pacing, attachment spread and long tail](done/progression-rebalance.md): steps 1, 2, 3a
   and 3b in `main` (PR #17), accepted as it stands; further tuning is future work; the T-4.9 and T-11.7
   rewordings were not approved, so the old wording stays in `TASKS.md`.
+- [Weapon-base playlists](done/weapon-base-playlists.md): ARC9 Only, TFA Only and MW Base Only; pack-specific and
+  Realism variants are separate work.
 - [Deck performance: frame drops while shooting with bots](done/deck-perf-frame-drops.md): bot-death stall fix
   merged into `main` (PR #19) and accepted after the 2026-11-29 playtest; the remaining ARC9 cost stays in the
   undecided bot-only simplified weapons idea.
