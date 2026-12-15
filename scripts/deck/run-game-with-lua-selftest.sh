@@ -63,14 +63,14 @@ deck_lock
 [[ "${PW_EXTRA_ARGS:-}" == '-existing '"-pw_game_lua_"* ]]
 printf '%s\n' launch >>"$MOCK_DIR/calls"
 log="$MOCK_DIR/game dir/console.log"
-[[ ! -f "$log" ]] || mv -- "$log" "$log.prev"
+if [[ "${PW_GAME_KEEP_LOGS:-0}" != 1 && -f "$log" ]]; then mv -- "$log" "$log.prev"; fi
 if [[ "$MOCK_CASE" == late-launch ]]; then
     touch -- "$MOCK_DIR/launch-in-progress"
     sleep 1
 fi
 bash "$MOCK_DIR/game.sh" "${PW_EXTRA_ARGS##* }" 1000
 if [[ "$MOCK_CASE" == late-launch ]]; then exit 17; fi
-printf '%s\n' '[PW] testgate: host Mock loaded' >"$log"
+printf '%s\n' '[PW] testgate: host Mock loaded' >>"$log"
 SH
 cat >"$scratch/game.sh" <<'SH'
 set -o errexit -o nounset
@@ -84,7 +84,20 @@ deck_lock
 [[ "$1 $2 $3 $4 $5" == '--map gm_construct --mode privatewar --timeout' && "$6" -gt 0 ]]
 printf '%s\n' ready >>"$MOCK_DIR/calls"
 if [[ "${PW_GAME_LUA_WAIT_TESTS:-0}" == 1 ]]; then printf '%s\n' '[PW] testgate: run finished, restored 5 match ConVars' >>"$MOCK_DIR/game dir/console.log"; fi
-if [[ "$MOCK_CASE" == probe-failure ]]; then printf 'bridge unready\n' >&2; exit 124; fi
+case "$MOCK_CASE" in
+    probe-failure|probe-replaced-log|probe-overflow)
+        log="$MOCK_DIR/game dir/console.log"
+        if [[ "$MOCK_CASE" == probe-replaced-log ]]; then
+            mv -- "$log" "$log.replaced"
+            printf '%0200d\n' 0 >"$log"
+        fi
+        printf '%s\n' 'fresh readiness row' >>"$log"
+        if [[ "$MOCK_CASE" == probe-overflow ]]; then
+            head --bytes=1048577 /dev/zero | tr '\000' x >>"$log"
+        fi
+        printf 'bridge unready\n' >&2
+        exit 124 ;;
+esac
 SH
 cat >"$scratch/lua-eval.sh" <<'SH'
 source "$MOCK_DIR/common.sh"
@@ -180,16 +193,61 @@ source "$MOCK_DIR/common.sh"
 deck_lock
 [[ "$1 $2 $3" == 'workshop_target privatewar --timeout' && "$4" -gt 0 ]]
 printf '%s\n' changelevel >>"$MOCK_DIR/calls"
-if [[ "$MOCK_CASE" != no-finish ]]; then printf '%s\n' '[PW] testgate: run finished, restored 5 match ConVars' >>"$MOCK_DIR/game dir/console.log"; fi
+if [[ "$MOCK_CASE" != no-finish ]]; then
+    printf '%s\n' '[PW] testgate: run finished, restored 5 match ConVars' >>"$MOCK_DIR/game dir/console.log"
+else
+    printf '%s\n' 'fresh target startup' '[PW] devbridge: private string' '> lua_run private' \
+        'new-run marker: forbidden-before-eval' >>"$MOCK_DIR/game dir/console.log"
+    printf 'incomplete target row' >>"$MOCK_DIR/game dir/console.log"
+fi
 SH
 export PW_GAME_LUA_SECONDS=0 PW_MAP=workshop_target PW_GAME_LUA_BOOT_MAP=gm_construct PW_GAME_LUA_WAIT_TESTS=1
 run server 0
 [[ "$(<"$scratch/calls")" == $'launch\nready\nidle\nchangelevel\nidle\neval:server' ]] || fail 'workshop target or native test-idle boundary missed'
 assert_stopped
 reset_case no-finish
+export PW_GAME_LUA_MARKER=forbidden-before-eval
+printf '%s\n' 'prior run: private and forbidden-before-eval' >"$scratch/game dir/console.log"
 run server 124
 [[ "$(<"$scratch/calls")" == $'launch\nready\nidle\nchangelevel' ]] || fail 'stale previous-map restore marker accepted'
+assert_stopped
+assert_outcome ready-timeout 124
+grep --quiet --line-regexp $'readiness_stage\ttarget-restore-marker' "$PW_GAME_LUA_OUTPUT.meta" || fail 'lost target stage'
+[[ ! -s "$PW_GAME_LUA_OUTPUT" && ! -s "$scratch/out" ]] || fail 'readiness failure emitted user stdout'
+grep --quiet --line-regexp 'fresh target startup' "$(transcript)" || fail 'lost fresh target console on readiness timeout'
+grep --quiet --line-regexp 'new-run marker: forbidden-before-eval' "$(transcript)" || fail 'lost harmless pre-eval marker row'
+! grep --quiet --extended-regexp 'prior run|private string|lua_run|incomplete target row' "$(transcript)" \
+    || fail 'prior/private/partial data leaked into fresh readiness transcript'
+[[ "$(<"$scratch/game dir/console.log.prev")" == 'prior run: private and forbidden-before-eval' ]] \
+    || fail 'rotated prior console changed during capture'
 unset PW_MAP PW_GAME_LUA_BOOT_MAP PW_GAME_LUA_WAIT_TESTS
+
+reset_case probe-failure
+export PW_GAME_LUA_MARKER=forbidden-before-eval
+printf 'private prior\nforbidden-before-eval partial' >"$scratch/game dir/console.log"
+printf '%s\n' 'untouched archive' >"$scratch/game dir/console.log.prev"
+PW_GAME_KEEP_LOGS=1 run client 124
+assert_stopped
+assert_outcome ready-timeout 124
+[[ "$(<"$scratch/calls")" == $'launch\nready' && ! -s "$PW_GAME_LUA_OUTPUT" ]] || fail 'readiness invoked user eval'
+[[ "$(<"$(transcript)")" == 'fresh readiness row' ]] || fail 'retained capture lost fresh row or leaked prior bytes'
+[[ "$(<"$scratch/game dir/console.log.prev")" == 'untouched archive' ]] || fail 'retained archive was mutated'
+[[ "$(<"$scratch/game dir/console.log")" == $'private prior\nforbidden-before-eval partial[PW] testgate: host Mock loaded\nfresh readiness row' ]] \
+    || fail 'reading the retained console mutated it'
+
+reset_case probe-replaced-log
+PW_GAME_KEEP_LOGS=1 run server 124
+assert_stopped
+assert_outcome ready-timeout 124
+[[ ! -s "$(transcript)" ]] || fail 'captured console from a replacement log inode'
+
+reset_case probe-overflow
+run server 124
+assert_stopped
+assert_outcome ready-timeout 124
+[[ "$(<"$(transcript)")" == $'[PW] testgate: host Mock loaded\nfresh readiness row' ]] \
+    || fail 'readiness capture lost bounded complete lines'
+grep --quiet 'startup console capture unavailable or incomplete' "$scratch/err" || fail 'missing startup cap notice'
 export MOCK_CASE=ok
 
 reset_case marker-absent
