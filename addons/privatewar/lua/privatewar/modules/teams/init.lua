@@ -22,25 +22,48 @@ local function destination(value, n)
     return isnumber(value) and value >= 1 and value <= n and value == math.floor(value)
 end
 
+---@param reason string
+local function acceptsTransition(reason)
+    local match, tx = PW.Match, PW._Match.introActors
+    return match ~= nil and (match.GetPhase() == "LIVE" or (match.GetPhase() == "PREMATCH"
+        and reason == "round_prepare" and tx ~= nil and tx.preparing))
+end
+
+---@param tx PW.IntroActors?
+local function stillPreparing(tx)
+    local store = PW._Match
+    return tx == nil or (store.introActors == tx and store.abortReason == nil and #store.queue == 0)
+end
+
 function lib.Transition(ply, to, reason)
-    local mode, match = PW.ActiveMode, PW.Match
+    local mode = PW.ActiveMode
+    local tx = PW._Match.phase == "PREMATCH" and PW._Match.introActors or nil
     local n = #lib.GetActive()
     if changing or not module:IsValid() or mode == nil or not mode:IsValid()
-        or match == nil or match.GetPhase() ~= "LIVE" then return false, "inactive" end
+        or not acceptsTransition(reason) or not stillPreparing(tx) then return false, "inactive" end
     if not IsValid(ply) or not ply:IsPlayer() or ply:GetNW2Bool("pw_spectating", false)
         or not destination(ply:Team(), n) then return false, "not admitted" end
     if not destination(to, n) or not isstring(reason) or not reasons[reason] then return false, "invalid request" end
     local from = ply:Team()
     changing = true
+    local wrote = false
     local ok, result, note = pcall(function()
         if PW.Ask("PW_CanChangeTeam", ply, from, to, reason) ~= true then return false, "unauthorized" end
-        if PW.ActiveMode ~= mode or match.GetPhase() ~= "LIVE" then return false, "inactive" end
+        if PW.ActiveMode ~= mode or not acceptsTransition(reason) or not stillPreparing(tx) then
+            return false, "inactive"
+        end
         if from == to then return true end
         PW.Notify("PW_PlayerTeamChanging", ply, from, to, reason)
+        if not stillPreparing(tx) then return false, "inactive" end
+        wrote = true
         ply:SetTeam(to)
+        if not stillPreparing(tx) then return false, "inactive" end
         PW.Notify("PW_PlayerTeamChanged", ply, from, to, reason)
-        return true
+        return stillPreparing(tx)
     end)
+    if tx ~= nil and wrote and (not ok or not result) and IsValid(ply) and ply:Team() == to then
+        pcall(ply.SetTeam, ply, from)
+    end
     changing = false
     if not ok then error(result, 0) end
     return result, note
@@ -87,8 +110,9 @@ function lib._PlaceLate(ply, players)
     -- a join-in-progress spectator (lobby module) stays out of the teams until the next match
     if ply:Team() == TEAM_SPECTATOR or ply:GetNW2Bool("pw_spectating", false) then return nil end
     if PW.ActiveMode ~= nil and PW.ActiveMode.TeamPolicy == "managed" then
+        local tx = PW._Match.phase == "PREMATCH" and PW._Match.introActors or nil
         local selected = PW.Ask("PW_SelectLateTeam", ply)
-        if not destination(selected, n) then return nil end
+        if not stillPreparing(tx) or not destination(selected, n) then return nil end
         ply:SetTeam(selected)
         return selected
     end
@@ -104,8 +128,10 @@ end
 
 function lib.PlaceLate(ply)
     local match = PW.Match
+    local tx = PW._Match.introActors
+    local early = tx ~= nil and match ~= nil and match.GetPhase() == "PREMATCH" and (tx.preparing or tx.spawning == ply)
     if not module:IsValid() or not IsValid(ply) or not ply:IsPlayer()
-        or match == nil or match.GetPhase() ~= "LIVE" then return nil end
+        or match == nil or (match.GetPhase() ~= "LIVE" and not early) then return nil end
     return lib._PlaceLate(ply, player.GetAll())
 end
 
@@ -139,12 +165,16 @@ function lib.Smallest()
     return lib._Smallest(lib._Counts(n, current), n)
 end
 
+function lib._AssignInitial()
+    lib._AssignPlayers(sortedPlayers())
+    SetGlobal2Int(lib._CountKey, #lib.GetActive())
+end
+
 ---@param phase PW.PhaseName
 ---@param oldPhase PW.PhaseName
 function MODULE:PW_PhaseChange(phase, oldPhase)
     if phase == "LIVE" and oldPhase == "PREMATCH" then
-        lib._AssignPlayers(sortedPlayers())
-        SetGlobal2Int(lib._CountKey, #lib.GetActive())
+        if PW._Match.introActors == nil then lib._AssignInitial() end
     elseif phase == "LOBBY" then
         PW._Teams.pending = {}
         SetGlobal2Int(lib._CountKey, 0)

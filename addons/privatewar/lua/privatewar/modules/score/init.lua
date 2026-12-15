@@ -123,6 +123,7 @@ end
 ---@param opts? PW.ScoreOpts
 ---@return boolean, number?, number?
 function lib.Award(ply, eventId, opts)
+    if PW.MatchIntro ~= nil and PW.MatchIntro._LockedActor(ply) then return false end
     local registries = PW.Registries
     return lib._Award(PW._Score, registries ~= nil and registries.score_events or nil, ply, eventId, opts)
 end

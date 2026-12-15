@@ -162,6 +162,29 @@ return {
             end
         },
         {
+            name = "Early spawn: a blocked slot cannot reach the engine or emit a live spawn notification",
+            func = function()
+                local rules, match = must(PW.MatchRules), must(PW.Match)
+                local ply = fakePlayer(false)
+                stub(match, "GetPhase").returns("PREMATCH")
+                stub(match, "GetAbortReason").returns(nil)
+                stub(PW, "Ask").returns(false)
+                local engine, notify = stub(ply, "Spawn"), stub(PW, "Notify")
+                local before = PW._Match
+                local store = table.Copy(before)
+                store.phase, store.queue = "PREMATCH", {}
+                store.introActors = { actors = {}, preparing = false, managed = false, spawning = ply }
+                PW._Match = store
+                local ok, result = pcall(rules._PrepareActor, ply)
+                PW._Match = before
+                expect(ok).to.beTrue()
+                expect(result).to.beFalse()
+                expect(engine.callCount).to.equal(0)
+                expect(notify.callCount).to.equal(0)
+                expect(PW._MatchRules.points[ply]).to.beNil()
+            end
+        },
+        {
             name = "Controlled startup: full batch aborts cleanly on exhaustion instead of trying later players",
             func = function()
                 local rules, match = must(PW.MatchRules), must(PW.Match)

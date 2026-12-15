@@ -106,6 +106,7 @@ return {
     afterAll = function(state)
         timer.Remove("PW.SNDInputSmoke")
         timer.Remove("PW.SNDModeSmoke")
+        timer.Remove("PW.SNDIntroHandoff")
         if PW.ActiveMode ~= nil and PW.ActiveMode.ClassName == "snd" then must(PW.Match).Abort("S&D test cleanup") end
         local bot = state.bot --[[@as Player?]]
         if bot ~= nil and IsValid(bot) then must(PW.BotInput).SetScripted(bot, nil) bot:Kick("SND input finished") end
@@ -251,6 +252,53 @@ return {
                         expect(guardAction).to.beTrue()
                         done()
                     end)
+                end)
+            end },
+        { name = "SND round two leaves its own intermission and starts immediately with no shared intro",
+            async = true, timeout = 30, func = function(state)
+                local bot = must(state.bot --[[@as Player?]])
+                local match, intro = must(PW.Match), must(PW.MatchIntro)
+                local mode = must(PW.Modes.Get("snd")) --[[@as PW.SNDMode]]
+                local setting = PW.Setting
+                stub(PW, "Setting").with(function(id)
+                    if id == "match.introfreeze" then return 0 end
+                    if id == "match.roundfreeze" then return 3 end
+                    if id == "snd.roundtime" then return 4 end
+                    if id == "snd.intermission" then return 1 end
+                    return setting(id)
+                end)
+                expect(match.GetPhase()).to.equal("LOBBY")
+                expect(match.Start(mode)).to.beTrue()
+                expect(match._SetPhase("LIVE")).to.beTrue()
+                local sawIntermission, began = false, false
+                local timeout = CurTime() + 12
+                timer.Create("PW.SNDIntroHandoff", 0.05, 0, function()
+                    local now = CurTime()
+                    assert(now < timeout, "S&D did not release the second round input")
+                    local round = must(mode._Rounds)
+                    if round.phase == "intermission" and round.round == 1 then
+                        expect(bot:IsFrozen()).to.beTrue()
+                        sawIntermission = true
+                    end
+                    if round.phase ~= "round" or round.round ~= 2 then return end
+                    if not began then
+                        expect(sawIntermission).to.beTrue()
+                        expect(bot:Alive() and not bot:IsFrozen()).to.beTrue()
+                        expect(bot:GetNW2Bool("pw_snd_alive", false)).to.beTrue()
+                        expect(intro.Window()).to.beNil()
+                        expect(not intro.Freezes(bot) and round.at <= now).to.beTrue()
+                        expect(must(mode._SND).deadline).to.equal(round.at + 4)
+                        PW.BotInput.SetScripted(bot, { buttons = IN_USE })
+                        began = true
+                        return
+                    end
+                    if not bot:KeyDown(IN_USE) then return end
+                    expect(intro.Freezes(bot)).to.beFalse()
+                    expect(must(mode._SND).deadline).to.equal(round.at + 4)
+                    timer.Remove("PW.SNDIntroHandoff")
+                    PW.BotInput.SetScripted(bot, nil)
+                    match.Abort("S&D intro handoff complete")
+                    done()
                 end)
             end }
     }

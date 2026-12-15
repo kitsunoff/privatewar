@@ -315,6 +315,7 @@
 ---@field dependencies? PW.DependencySnapshot exact required definitions pinned for this match
 ---@field startWait? PW.StartWait one pre-PREMATCH loaded-map attempt
 ---@field startReady? PW.StartWait synchronous one-shot certification for the resumed request
+---@field introActors? PW.IntroActors private first-spawn transaction
 ---@field startMapRelease? fun() idempotent owner cleanup for the accepted preflight map
 ---@field busy boolean a phase change is in progress; requests made meanwhile are queued
 ---@field queue fun(store: PW.MatchStore)[] requests made during a phase change
@@ -355,6 +356,7 @@
 ---line and returns false), runs the exit actions (leaving LIVE: MODE:Cleanup, PW_MatchEnd), stores phase and end
 ---time, fires PW_PhaseChange, runs the entry actions (LIVE: MODE:Start, PW_MatchStart; LOBBY: no active mode).
 ---@field _SetPhase fun(phase: string, duration?: number, countdown?: boolean): boolean
+---@field _NotifyDuringPhase fun(event: string, ...: any) internal protected notification with deferred phase requests
 ---Internal: one machine step (the core's Think hook): timer transitions, then MODE:Think during LIVE.
 ---@field _Tick fun()
 ---Internal: the durations from ConVars and the normalized answer to PW_AfterMatch.

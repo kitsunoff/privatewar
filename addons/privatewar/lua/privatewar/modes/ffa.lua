@@ -4,6 +4,7 @@
 
 MODE.Base = "tdm"
 MODE.Name = "Free-for-all"
+MODE._IntroActors = "ffa"
 MODE.Short = "FFA"
 MODE.Teams = 0
 MODE.Description = "Everyone for themselves. First to the kill limit wins; at the time limit the top player wins."

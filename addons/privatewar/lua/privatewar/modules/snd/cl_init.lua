@@ -34,7 +34,8 @@ PW.HookFor(MODULE, "Think", function()
     nextDisplay = now + 0.05
     local view = lib.View()
     if view == nil then return end
-    display.title, display.line = lib.HudText(view, now)
+    local intro = PW.MatchIntro
+    display.title, display.line = lib.HudText(view, intro ~= nil and intro.HudNow(now) or now)
     display.progress = view.action ~= nil and view.progress or 0
     local count = 0
     if view.sites ~= nil then

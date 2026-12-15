@@ -94,7 +94,7 @@ function domFlag:SetContested(_) end
 ---@class PW.DomMode : PW.Mode
 ---@field Base string
 ---@field MapData boolean
----@field _StartedAt? number CurTime() at which LIVE began, nil outside a match
+---@field _StartedAt? number gameplay origin after the intro freeze, nil outside a match
 ---@field _Flags? PW.DomFlagState[] the flags of this match, nil outside a match
 ---@field _Scores? table<integer, integer> team score by team index in this match, nil outside a match
 ---@field _LastStep? number CurTime() of the last capture step

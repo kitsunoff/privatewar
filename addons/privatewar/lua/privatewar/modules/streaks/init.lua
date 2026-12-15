@@ -237,6 +237,9 @@ local function use(ply, id)
     if PW.Ask("PW_CanUseLoadoutKind", ply, "streaks") == false then return false end
     local s = store()
     if s.phase() ~= "LIVE" or not s.alive(ply) then return false end
+    -- Starting a new streak can attack without a user command; keep the held inventory until play opens.
+    local intro = PW.MatchIntro
+    if intro ~= nil and intro.Freezes(ply) then return false end
     local st = s.players[ply]
     local index = st ~= nil and lib._Find(st.inventory, id) or nil
     if st == nil or index == nil then return false end

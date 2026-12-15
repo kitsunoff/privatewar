@@ -60,7 +60,7 @@ Server:
 
 | Function | Contract |
 | --- | --- |
-| `Use(ply, id) -> boolean` | Validates preparation and construction before consuming one inventory entry. `false` preserves inventory, including failed partial construction. Requires LIVE, a living player and a held id; used by the key message and bots |
+| `Use(ply, id) -> boolean` | Validates preparation and construction before consuming one inventory entry. `false` preserves inventory, including failed partial construction. Requires `LIVE`, a living player and a held id outside the match or round intro freeze; used by the key message and bots |
 | `Ready(bot) -> string?` | The first inventory id whose `BotShouldUse` agrees (or that has none); `nil` when none |
 | `Give(ply, id) -> boolean` | Adds a streak to the inventory (tests, modes); `false` for an unknown id |
 | `StreakDamage(fn, ...)`, `StreakDamage(streakId, fn, ...)` | Runs `fn(...)` with a depth counter: score events inside it are streak kills and do not count unless `streaks.chain` is set. The second form also names the streak for `DamageStreakId`. Errors are printed, not thrown |
@@ -76,6 +76,9 @@ Server:
 | `Progress(ply) -> integer` | The counter |
 | `Inventory(ply) -> string[]` | The held streak ids (oldest first) |
 | `Set(ply) -> PW.StreakSetEntry[]` | The streak set `{ id, cost }`, sorted by cost |
+
+The intro freeze refuses new activations before preparation or construction, preserving held inventory.
+It does not end already active streak effects.
 
 The inventory keeps at most `MaxInventory` (15) streaks; the oldest is dropped. It resets when LIVE starts (from
 PREMATCH), at the end of the match and on disconnect; death keeps it. `PW_RoundPreparing` ends the active instances

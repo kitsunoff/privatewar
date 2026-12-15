@@ -1,5 +1,5 @@
 -- Bot input writer, server glue (T-5.2). Thin wrappers around the pure translation in shared.lua:
---   StartCommand (through PW.HookFor, 07-bots.md d.3; nothing else in the gamemode defines StartCommand): for a bot
+--   StartCommand (through PW.HookFor, 07-bots.md d.3): for a bot
 --     the writer drives, the command of this tick replaces the CUserCmd: buttons, move values, view angles and
 --     SelectWeapon. The only output is CUserCmd (07-bots.md d.2).
 --   Which bots: a bot with a scripted intent (pw_bot_intent, tests) or with a blackboard (PW.Bot.Get). A managed bot
@@ -101,7 +101,12 @@ end
 PW.HookFor(MODULE, "StartCommand", function(_, ply, cmd)
     if not ply:IsBot() then return end
     local out = lib._CommandFor(ply, CurTime())
-    if out ~= nil then apply(ply, cmd, out) end
+    if out ~= nil then
+        apply(ply, cmd, out)
+        -- Hook order is undefined: the bot writer must not restore blocked input after the intro hook.
+        local intro = PW.MatchIntro
+        if intro ~= nil and intro.Freezes(ply) then intro._ClearCommand(cmd) end
+    end
 end)
 
 ---@param line string

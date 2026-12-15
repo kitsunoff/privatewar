@@ -49,6 +49,9 @@
 ---Kill, respawn and win rules shared by the modes (T-2.2). Kills are counted toward the score limit; the score
 ---module keeps the points (PW.Score).
 ---@class PW.MatchRulesLib
+---@field _InitialOrder fun(): Player[]
+---@field _PrepareActor fun(ply: Player): boolean
+---@field PlayAt fun(mode: table, now: number): number deprecated identity; LIVE clocks are not offset
 ---Team index of FFA players: a real engine team, so the base GM:PlayerSpawn (GM.TeamBased) does not make them
 ---spectators. Outside 1..N, so it never counts as a team of the match (no team score, every player an enemy).
 ---@field FreeTeam integer

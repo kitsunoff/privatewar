@@ -40,7 +40,7 @@ function hp.Start(mode)
     assert(valid, reason)
     local generation = GetGlobal2Int("pw_hp_generation", 0) + 1
     SetGlobal2Int("pw_hp_generation", generation)
-    local now = CurTime()
+    local now = assert(PW.MatchRules).PlayAt(mode, CurTime())
     local state = hp.NewState(layout, { pointTime = tonumber(mode:Setting("zonetime")) or 60,
         scoreLimit = tonumber(mode:Setting("scorelimit")) or 250,
         matchTime = tonumber(mode:Setting("timelimit")) or 600 }, now, generation)

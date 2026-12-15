@@ -84,6 +84,8 @@
 
 ---Spawn selection and spawn protection (T-2.9; 03-mapdata.md d.7).
 ---@class PW.SpawnsLib
+---@field _ProtectLife fun(ply: Player)
+---@field _ResetLife fun()
 ---Server: the best free spawn point for ply, or nil when the map has no point or every sampled point is blocked
 ---(the base gamemode then chooses). Remembers the point as recently used.
 ---@field Pick? fun(ply: Player, opts?: PW.SpawnPickOpts): PW.SpawnPoint?

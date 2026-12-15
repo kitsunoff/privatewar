@@ -58,17 +58,23 @@ function lib._Reserved(ply)
     return positions
 end
 
-function lib.Spawn(ply)
-    if not live() then
-        ply:Spawn()
-        PW.Notify("PW_PlayerSpawned", ply)
-        return true
-    end
-    if not IsValid(ply) or leaving(ply) then return true end
+---@param ply Player
+---@param tx? PW.IntroActors
+local function spawnCurrent(ply, tx)
+    if tx == nil then return live() end
+    local store = PW._Match
+    return store.phase == "PREMATCH" and store.introActors == tx and tx.spawning == ply and #store.queue == 0
+end
+
+---@param ply Player
+---@param tx? PW.IntroActors
+local function spawnManaged(ply, tx)
+    if not IsValid(ply) or leaving(ply) then return tx == nil end
     local store, match = PW._MatchRules, assert(PW.Match)
     local reason = match.GetAbortReason()
+    if reason ~= nil or not spawnCurrent(ply, tx) then return false end
     local answer = PW.Ask("PW_SelectSpawn", ply)
-    if answer == false or not live() or match.GetAbortReason() ~= reason then return false end
+    if answer == false or not spawnCurrent(ply, tx) or match.GetAbortReason() ~= reason then return false end
     local kind = lib._SpawnTarget(answer)
     if kind == "point" then
         local point = answer --[[@as PW.SpawnPoint]]
@@ -76,16 +82,24 @@ function lib.Spawn(ply)
         store.points[ply] = point
     end
     store.managed[ply] = kind == "entity" and answer or true
-    ply:Spawn()
+    local ok, err = pcall(ply.Spawn, ply)
     local placed = store.points[ply] == nil
     store.managed[ply], store.points[ply] = nil, nil
-    if not IsValid(ply) then return true end
-    if not live() or not ply:Alive() or match.GetAbortReason() ~= reason then return false end
+    if not ok then error(err, 0) end
+    if not IsValid(ply) then return tx == nil end
+    if not spawnCurrent(ply, tx) or not ply:Alive() or match.GetAbortReason() ~= reason then return false end
     if not placed or (kind == "point" and (ply:GetObserverMode() ~= OBS_MODE_NONE
         or ply:GetPos():DistToSqr((answer --[[@as PW.SpawnPoint]]).pos) > 1)) then
-        assert(PW.Match).Abort("Engine did not place a live participant at the reserved spawn")
+        match.Abort("Engine did not place a participant at the reserved spawn")
         return false
     end
+    if tx == nil then PW.Notify("PW_PlayerSpawned", ply) end
+    return true
+end
+
+function lib.Spawn(ply)
+    if live() then return spawnManaged(ply) end
+    ply:Spawn()
     PW.Notify("PW_PlayerSpawned", ply)
     return true
 end
@@ -252,12 +266,54 @@ function MODULE:PW_MatchEnd(result)
     SetGlobal2Int(lib._ResultTeamsKey, teams)
 end
 
+lib._InitialOrder = sortedPlayers
+
+---@param ply Player
+function lib._PrepareActor(ply)
+    local tx = PW._Match.introActors
+    if tx == nil or not spawnCurrent(ply, tx) then return false end
+    local n = teamCount(PW.ActiveMode)
+    if n == 0 then
+        ply:SetTeam(lib.FreeTeam)
+    elseif (ply:Team() < 1 or ply:Team() > n) and PW.Teams ~= nil then
+        PW.Teams.PlaceLate(ply)
+    end
+    return spawnManaged(ply, tx)
+end
+
+---@param ply Player
+local function activateActor(ply)
+    if PW.Equipment ~= nil and IsValid(PW.Modules.Get("equipment")) then PW.Equipment._OnSpawn(ply) end
+    if PW.Streaks ~= nil and IsValid(PW.Modules.Get("streaks")) then PW.Streaks._OnSpawn(ply) end
+    if PW.Spawns ~= nil and IsValid(PW.Modules.Get("spawns")) then PW.Spawns._ProtectLife(ply) end
+    -- Complete the already spawned life; never replay the native PlayerSpawn hook.
+    if PW._Match.abortReason ~= nil or not IsValid(ply) then return end
+    hook.Run("PlayerLoadout", ply)
+    if PW._Match.abortReason == nil and IsValid(ply) then PW.Notify("PW_PlayerSpawned", ply) end
+end
+
 function MODULE:PW_MatchStart()
     publishHud(lib._HudScoreKey(PW.ActiveMode), lib._HudScoreLimit(PW.ActiveMode))
     local free = teamCount(PW.ActiveMode) == 0
-    local players = sortedPlayers()
-    if free then for _, ply in ipairs(players) do ply:SetTeam(lib.FreeTeam) end end
-    lib.SpawnAll(players)
+    local players, tx = sortedPlayers(), PW._Match.introActors
+    if tx == nil then
+        if free then for _, ply in ipairs(players) do ply:SetTeam(lib.FreeTeam) end end
+        lib.SpawnAll(players)
+        return
+    end
+    ---@type Player[]
+    local unstaged = {}
+    for _, ply in ipairs(players) do
+        if PW._Match.abortReason ~= nil then return end
+        if not IsValid(ply) or leaving(ply) then continue end
+        if tx.actors[ply] then
+            activateActor(ply)
+        elseif not assert(PW.Jip)._HoldLate(ply) and not tx.managed then
+            if free then ply:SetTeam(lib.FreeTeam) end
+            unstaged[#unstaged + 1] = ply
+        end
+    end
+    if lib.SpawnAll(unstaged) and PW._Match.abortReason == nil then PW._Match.introActors = nil end
 end
 
 PW.HookFor(MODULE, "DoPlayerDeath", function(_, victim, attacker, dmg)
@@ -266,8 +322,18 @@ PW.HookFor(MODULE, "DoPlayerDeath", function(_, victim, attacker, dmg)
 end)
 
 PW.HookFor(MODULE, "EntityTakeDamage", function(_, target, dmg)
-    if not live() or not target:IsPlayer() then return end
-    if PW.Ask("PW_CanTakeDamage", target, dmg:GetAttacker(), dmg) == false then return true end
+    local intro, isLive = PW.MatchIntro, live()
+    local preparing = intro ~= nil and intro._Preparing()
+    if not preparing and (not isLive or not target:IsPlayer()) then return end
+    local attacker = (dmg --[[@as CTakeDamageInfo]]):GetAttacker()
+    if preparing and intro ~= nil then
+        if target:IsPlayer() and intro._LockedActor(target --[[@as Player]]) then return true end
+        if IsValid(attacker) and attacker:IsPlayer() and intro._LockedActor(attacker --[[@as Player]]) then
+            return true
+        end
+    end
+    if not isLive or not target:IsPlayer() then return end
+    if PW.Ask("PW_CanTakeDamage", target, attacker, dmg) == false then return true end
     -- Internal observation before the engine applies damage; listeners do not decide acceptance.
     hook.Run("_PW_PlayerDamageAccepted", target)
 end)
@@ -312,7 +378,7 @@ PW.HookFor(MODULE, "IsSpawnpointSuitable", function(_, ply, point, force)
 end)
 
 PW.HookFor(MODULE, "PlayerSelectSpawn", function(_, ply, transition)
-    if transition or not live() then return end
+    if transition then return end
     local store = PW._MatchRules
     local managed = store.managed[ply]
     if managed ~= nil then
@@ -320,6 +386,7 @@ PW.HookFor(MODULE, "PlayerSelectSpawn", function(_, ply, transition)
         if point ~= nil then return placementMarker(point) or game.GetWorld() end
         return managed ~= true and managed or nil
     end
+    if not live() then return end
     local jip = PW.Jip
     local parked = jip ~= nil and isentity(ply) and ply:GetNW2Bool(jip.NetBool)
     local withdrawing = leaving(ply)
@@ -353,7 +420,7 @@ PW.HookFor(MODULE, "PlayerDisconnected", function(_, ply)
 end)
 
 PW.HookFor(MODULE, "PlayerSpawn", function(_, ply)
-    if not live() then return end
+    if not live() and not (PW.MatchIntro ~= nil and PW.MatchIntro._Spawning(ply)) then return end
     local store = PW._MatchRules
     store.respawnAt[ply] = nil
     if teamCount(PW.ActiveMode) == 0 and ply:Team() ~= lib.FreeTeam then ply:SetTeam(lib.FreeTeam) end

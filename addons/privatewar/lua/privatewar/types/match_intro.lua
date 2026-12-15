@@ -1,0 +1,56 @@
+---@meta
+
+---@class PW.MatchIntroCard
+---@field deadline number
+---@field mode string
+---@field badge string
+---@field title string
+---@field detail? string
+---@field ffa boolean
+---@field seconds number
+---@field countdown string
+
+---@class PW.IntroActors
+---@field actors table<Player, boolean> false for roster members pending their native life
+---@field managed boolean
+---@field preparing boolean
+---@field rostered? boolean
+---@field spawning? Player
+---@field scanned? boolean
+---@field cancel? fun()
+
+---@class PW.MatchIntroLib
+---@field _Preparing fun(): boolean
+---@field _LockedActor fun(ply: Player): boolean
+---@field _Spawning fun(ply: Player): boolean
+---@field _TickActors fun(store: PW.MatchStore)
+---@field _PinRoster fun()
+---@field _LeaveActors fun(destination: string): boolean
+---@field Card? fun(): PW.MatchIntroCard? current HUD card, client only
+---@field Window fun(): number? shared PREMATCH intro deadline, or nil when inactive
+---@field HudNow fun(now: number): number deprecated identity; LIVE clocks are not offset
+---@field PlayAt fun(mode: table, now: number): number deprecated identity; LIVE clocks are not offset
+---@field StartKey string global NW2 planned CurTime intro start
+---@field EndKey string global NW2 CurTime deadline or -1 when inactive
+---@field SeqKey string global NW2 phase sequence associated with the intro
+---@field RoundKey string global NW2 intro round number (1)
+---@field ModeKey string global NW2 mode display name
+---@field BadgeKey string global NW2 mode badge
+---@field FFAKey string global NW2 free-for-all flag
+---@field _End number authoritative deadline; retained across module reload
+---@field _Sequence? integer authoritative sequence; retained across module reload
+---@field _PendingAt? number scheduled start; retained across module reload
+---@field _Window fun(phase: string, seq: integer, introSeq: integer?, phaseEnd: number, deadline: number): number?
+---@field _Saturation fun(now: number, startsAt: number, endsAt: number): number
+---@field _MapName fun(bsp: string, display?: string): string
+---@field _ClearCommand fun(cmd: CUserCmd)
+---@field Freezes fun(ply: Player): boolean whether the shared PREMATCH command lock is active
+
+---@class PW.Mode
+---@field _IntroActors? string internal, deliberately non-inherited native intro opt-in
+---@field _PrepareFirst? fun(self: PW.Mode)
+---@field _CancelFirst? fun(self: PW.Mode)
+---@field IntroSide? fun(self: PW.Mode, ply: Player): string? legacy side label; not called by the PREMATCH intro
+
+---@class PW
+---@field MatchIntro? PW.MatchIntroLib

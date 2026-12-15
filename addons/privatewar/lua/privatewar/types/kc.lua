@@ -75,7 +75,7 @@ function kcTag:SetExpireAt(_) end
 ---The stored Kill Confirmed mode (tests and the glue read its pure functions from the table).
 ---@class PW.KCMode : PW.Mode
 ---@field Base string
----@field _StartedAt? number CurTime() at which LIVE began, nil outside a match
+---@field _StartedAt? number gameplay origin after the intro freeze, nil outside a match
 ---@field _Confirms? table<integer, integer> confirms by team index in this match, nil outside a match
 ---@field _ConfirmsKey string prefix of the NW2 globals of the confirms (pw_kc_confirms_<team>)
 ---Confirms of a team in this match (shared: the NW2 global).

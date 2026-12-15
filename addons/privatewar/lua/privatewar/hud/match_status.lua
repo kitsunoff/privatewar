@@ -2,10 +2,10 @@
 -- one horizontal bar per team in the team colour (own team on top), filled by score / score limit with an eased fill,
 -- the score next to it and a semi-transparent L outline marking the full length (the limit); FFA shows you and the
 -- leader, or you and second place when you lead. The local timer sits right of the bars. The POSTMATCH banner stays
--- centred; the PREMATCH countdown is the lobby's START button (lobby_ui sh_flow.lua). Everything is read from NW2
--- and counted locally, so the element causes no network traffic. The decisions are pure (modules/hud/sh_status.lua,
--- sh_scorebars.lua); this file only reads the engine and draws. A frame allocates nothing: strings are rebuilt once
--- per second or score change, the row, layout and rectangle tables are reused, colours and fonts are cached.
+-- centred. Everything is read from NW2 and counted locally, so the element causes no network traffic.
+-- The decisions are pure (modules/hud/sh_status.lua, sh_scorebars.lua); this file only reads the engine and draws.
+-- A frame allocates nothing: strings are rebuilt once per second or score change, the row, layout and rectangle
+-- tables are reused, colours and fonts are cached.
 HUDELEMENT.Order = 10
 HUDELEMENT.Phases = { "PREMATCH", "LIVE", "POSTMATCH" }
 
@@ -200,7 +200,9 @@ end
 ---@param phase PW.PhaseName
 local function drawTimer(phase)
     local ends = hud._TimerEnd(phase, GetGlobal2Float("pw_phase_end", -1), GetGlobal2Float(rules._EndsKey, -1))
-    local left = hud._Remaining(ends, CurTime())
+    local intro, now = PW.MatchIntro, CurTime()
+    if phase == "LIVE" and intro ~= nil then now = intro.HudNow(now) end
+    local left = hud._Remaining(ends, now)
     if left == nil then return end
     local second = math.ceil(left)
     if second ~= cache.timerSecond then cache.timerSecond, cache.timerText = second, hud._FormatTime(left) end
@@ -220,7 +222,7 @@ function HUDELEMENT:Draw()
     local ply = LocalPlayer()
     if not IsValid(ply) then return end
     local phase = PW.Phase.GetPhase()
-    -- PREMATCH: the lobby stays open and its START button counts down (lobby_ui sh_flow.lua); no HUD message.
+    -- Avoid a duplicate countdown: the lobby's START button owns it until the match_intro overlay takes over.
     if phase == "PREMATCH" then return end
     local n = collectRows(phase, ply)
     if n > 0 then drawBars(n) end

@@ -56,7 +56,12 @@ function lib.Roster()
     ---@type PW.SNDActor[]
     local out = {}
     local counts = { 0, 0 }
-    local list = sortedPlayers()
+    local list, manager = sortedPlayers(), PW.BotsManager
+    if PW._Match.introActors ~= nil and manager ~= nil then
+        for i = #list, 1, -1 do
+            if manager.IsLeaving(list[i]) then table.remove(list, i) end
+        end
+    end
     for _, ply in ipairs(list) do
         local team = ply:Team()
         if team == 1 or team == 2 then counts[team] = counts[team] + 1 end

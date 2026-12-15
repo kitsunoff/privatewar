@@ -12,7 +12,7 @@
 ---@field round integer the current round, or the last one in the intermission; 0 before the first
 ---@field wins table<integer, integer> rounds won by current team index (they move with the players on a swap)
 ---@field phase "starting"|"round"|"intermission"|"over"
----@field at number CurTime() at which the current round began (in the intermission: when it ends)
+---@field at number gameplay origin after the intro freeze (in the intermission: when it ends)
 ---@field swapPending boolean the sides swap when the intermission ends
 
 ---One thing the glue does, in order: "swap" (PW.Teams.Swap), "start" (respawn if asked, then PW_RoundStart),
@@ -28,6 +28,9 @@
 
 ---The pure functions of the stored round_base mode (tests and children read them from the table).
 ---@class PW.RoundBase
+---@field _PrepareFirst fun(self: table)
+---@field _CancelFirst fun(self: table)
+---@field _Rounds? PW.RoundState live round loop state
 ---@field Start fun(self: table)
 ---@field Cleanup fun(self: table)
 ---@field Abstract boolean

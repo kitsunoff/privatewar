@@ -1,5 +1,6 @@
 -- Search and Destroy (02-modes.md d.8). The generic base owns the round loop; SND owns one round's facts only.
 MODE.Name = "(BETA) Search and Destroy"
+MODE._IntroActors = "snd"
 MODE.Short = "S&D"
 MODE.Description = "Plant or defuse one bomb. One life per round."
 MODE.Base = "round_base"
@@ -12,6 +13,11 @@ MODE.MapData = true
 MODE.MapReadiness = true
 MODE.RoundsToWin = 6
 MODE.SwapSidesEvery = 3
+
+function MODE:IntroSide(ply)
+    if ply:Team() == 1 then return "Attack" end
+    if ply:Team() == 2 then return "Defend" end
+end
 
 ---@return PW.SNDLib
 local function lib() return assert(PW.SND) end
@@ -49,14 +55,30 @@ local function playing(self)
         and self._Rounds.phase == "round"
 end
 
-function MODE:Start()
+---@param self PW.SNDMode
+local function activateMap(self)
     local lobby = assert(assert(PW.Match).Dependency("modules", "lobby"), "S&D needs the spectator policy owner")
     assert(lobby:IsValid() and assert(PW.Jip).RefreshSpectator ~= nil, "S&D needs the spectator policy owner")
     local data = assert(self._SNDMap, "S&D has no accepted preflight map") --[[@as PW.SNDMapData]]
     local valid, reason = lib().Validate(data)
     assert(valid, reason)
     lib().Activate(data) -- Final world safety check, never a new layout/definition lookup after acceptance.
-    base(self).Start(self)
+end
+
+function MODE:_PrepareFirst()
+    activateMap(self --[[@as PW.SNDMode]])
+    base(self)._PrepareFirst(self)
+end
+
+function MODE:Start()
+    activateMap(self --[[@as PW.SNDMode]])
+    if PW._Match.introActors == nil then
+        base(self).Start(self)
+    else
+        local prepared = assert(self._SND, "S&D intro has no prepared round")
+        lib().Physical(prepared)
+        lib().Publish(prepared, true)
+    end
 end
 
 ---@param _round integer
@@ -75,8 +97,10 @@ function MODE:PrepareRound(_round, _swapped)
     self._SND = lib().NewRound(data, actors, CurTime(), lib().NextGeneration(), carrier, site)
     lib().AssignDefenders(self._SND, math.random) -- One defender bot per site when there are two or more.
     lib().AdmitRoster(self._SND)
-    lib().Physical(self._SND)
-    lib().Publish(self._SND, true)
+    if PW.MatchIntro == nil or not PW.MatchIntro._Preparing() then
+        lib().Physical(self._SND)
+        lib().Publish(self._SND, true)
+    end
 end
 
 function MODE:PW_RoundStart()
@@ -217,6 +241,7 @@ end
 function MODE:PW_RoundEnd()
     local state = self._SND --[[@as PW.SNDState?]]
     if state ~= nil then lib().Invalidate(state) lib().Publish(state, true) end
+    -- The engine freeze is intermission-only. Preparation and spawn release it for the next round.
     for _, ply in ipairs(player.GetAll()) do
         ply:Freeze(true)
         if PW.Equipment ~= nil and PW.Equipment.Revoke ~= nil then PW.Equipment.Revoke(ply) end
@@ -231,12 +256,22 @@ function MODE:BotObjectives(team)
     return state ~= nil and lib().Objectives(state, team) or {}
 end
 
-function MODE:Cleanup()
+---@param self PW.SNDMode
+local function clearRound(self)
     local state = self._SND --[[@as PW.SNDState?]]
     if state ~= nil then lib().Invalidate(state) end
     self._SND = nil
     lib().ReleaseMap(self)
     for _, ply in ipairs(player.GetAll()) do ply:Freeze(false) ply:SetNW2Bool("pw_snd_alive", false) end
     lib().Clear()
+end
+
+function MODE:_CancelFirst()
+    clearRound(self --[[@as PW.SNDMode]])
+    base(self)._CancelFirst(self)
+end
+
+function MODE:Cleanup()
+    clearRound(self --[[@as PW.SNDMode]])
     base(self).Cleanup(self)
 end

@@ -130,6 +130,8 @@ function lib._SendSpawnPerks(owner)
 end
 
 function lib._OnPlayerLoadout(ply)
+    local intro = PW.MatchIntro
+    if intro ~= nil and intro._Spawning(ply) then return true end -- suppress the base give on the frozen life
     local match = PW.Match
     if match == nil or match.GetPhase() ~= "LIVE" then return nil end
     local loadout = lib.Resolve(ply)

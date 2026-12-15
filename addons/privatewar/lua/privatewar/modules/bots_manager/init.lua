@@ -276,7 +276,8 @@ function lib._Step(store, prefer, boundary)
     local mode = PW.ActiveMode
     local rounds = mode ~= nil and (mode.BotQuotaPolicy == "rounds"
         or (mode.BotQuotaPolicy == nil and mode.TeamPolicy == "managed"))
-    if rounds and store.phase() == "LIVE" and not boundary then return 0, 0 end
+    local tx = PW._Match.introActors
+    if rounds and not boundary and (store.phase() == "LIVE" or (tx ~= nil and tx.managed)) then return 0, 0 end
     local plan = lib._Plan(targetFor(store, countHumans(entries, boundary)), entries, n, prefer)
     for _, ent in ipairs(plan.kick) do kickBot(store, ent, "bot quota") end
     return createBots(store, plan.create), #plan.kick

@@ -305,9 +305,8 @@ end
 ---@param ply any
 ---@return PW.SpawnPoint|false|nil
 function MODULE:PW_SelectSpawn(ply)
-    if not isentity(ply) or not IsValid(ply) or not (ply --[[@as Entity]]):IsPlayer() or not live() then
-        return nil
-    end
+    if not isentity(ply) or not IsValid(ply) or not (ply --[[@as Entity]]):IsPlayer() then return nil end
+    if not live() and not (PW.MatchIntro ~= nil and PW.MatchIntro._Spawning(ply --[[@as Player]])) then return nil end
     local mode = PW.ActiveMode
     if mode ~= nil and isfunction(mode.PW_SelectSpawn) then return PW.Call(mode, "PW_SelectSpawn", ply) end
     return lib.Pick(ply --[[@as Player]], { safe = true }) or false
@@ -316,20 +315,30 @@ end
 ---@param phase PW.PhaseName
 ---@param oldPhase PW.PhaseName
 function MODULE:PW_PhaseChange(phase, oldPhase)
-    if phase ~= "LOBBY" and not (phase == "LIVE" and oldPhase == "PREMATCH") then return end
+    if phase ~= "LOBBY" and not (phase == "LIVE" and oldPhase == "PREMATCH" and PW._Match.introActors == nil) then
+        return
+    end
+    lib._ResetLife()
+end
+
+function lib._ResetLife()
     for ply in pairs(PW._Spawns.protect) do
         if IsValid(ply) then (ply --[[@as Player]]):SetNW2Float(lib._ProtectKey, 0) end
     end
     PW._Spawns = lib._NewStore()
 end
 
-PW.HookFor(MODULE, "PlayerSpawn", function(_, ply)
-    if not live() then return end
+---@param ply Player
+function lib._ProtectLife(ply)
     local store = PW._Spawns
     store.spawned[ply] = true
     local untilTime = lib._ProtectUntil(CurTime(), lib._ProtectionTime())
     store.protect[ply] = untilTime
     ply:SetNW2Float(lib._ProtectKey, untilTime or 0)
+end
+
+PW.HookFor(MODULE, "PlayerSpawn", function(_, ply)
+    if live() then lib._ProtectLife(ply) end
 end)
 
 PW.HookFor(MODULE, "EntityTakeDamage", function(_, target)

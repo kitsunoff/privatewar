@@ -19,6 +19,9 @@ lib._TeamKillsKey = "pw_kills_team_"
 lib._EndsKey = "pw_mode_ends"
 lib._DefaultDelay = 3
 
+-- Compatibility for modes using the former shared LIVE/round intro clock.
+function lib.PlayAt(_, now) return now end
+
 -- HUD (U-8): a client has no active mode, so the server publishes which NW2 prefix holds the per-team score of the
 -- running mode and, at the end, the result as plain numbers.
 lib._ScoreKeyKey = "pw_hud_score"

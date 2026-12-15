@@ -9,6 +9,7 @@
 
 MODE.Base = "tdm"
 MODE.Name = "Kill Confirmed"
+MODE._IntroActors = "kc"
 MODE.Short = "KC"
 MODE.Teams = 2
 MODE.Dependencies = { objective_actions = { "collect", "deny" }, modules = { "bots_objectives", "kc_tags" } }
@@ -66,7 +67,7 @@ local function teamCount(self)
 end
 
 function kc:Start()
-    local now = CurTime()
+    local now = assert(PW.MatchRules).PlayAt(self, CurTime())
     self._StartedAt = now
     self._Confirms = {}
     local limit = tonumber(self:Setting("timelimit")) or 0

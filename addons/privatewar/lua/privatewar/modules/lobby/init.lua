@@ -93,6 +93,8 @@ PW._Jip.players = PW._Jip.players or player.GetAll
 -- Replace the old engine default on pw_reload too: it called Spawn, which would now re-enter lobby cleanup.
 PW._Jip.unspawn = engineUnspawn
 
+lib._UnspawnActor = engineUnspawn
+
 ---@param store PW.JipStore
 ---@param ply Player
 local function rememberSpectator(store, ply)
@@ -108,11 +110,24 @@ function lib._DeferBlockedSpawn(ply)
     return true -- The usual PlayerSpawn hook parks this player after engine initialization.
 end
 
-function lib._OnJoin(store, ply)
-    local decision = lib._Decide({ phase = store.phase(), enabled = store.enabled(), human = store.isHuman(ply) })
-    if store.phase() == "LIVE" and PW.Ask("PW_CanJoinInProgress", ply) == false then decision = "spectate" end
+function lib._OnJoin(store, ply, late)
+    local phase, tx = store.phase(), PW._Match.introActors
+    if tx ~= nil and tx.actors[ply] ~= nil then return "normal" end -- Already admitted, possibly not spawned.
+    if late or (phase == "PREMATCH" and tx ~= nil and tx.scanned) then phase = "LIVE" end
+    local decision = lib._Decide({ phase = phase, enabled = store.enabled(), human = store.isHuman(ply) })
+    if (tx ~= nil and tx.rostered) or (phase == "LIVE" and PW.Ask("PW_CanJoinInProgress", ply) == false) then
+        decision = "spectate"
+    end
     if decision == "spectate" then rememberSpectator(store, ply) end
     return decision
+end
+
+---@param ply Player
+function lib._HoldLate(ply)
+    if PW._Jip.spectators[ply] ~= nil then return true end
+    if lib._OnJoin(PW._Jip, ply, true) ~= "spectate" then return false end
+    enginePark(ply)
+    return true
 end
 
 function lib.Admit(ply)
@@ -183,7 +198,9 @@ end)
 ---@param transition boolean?
 ---@return boolean
 local function prematchBot(ply, transition)
+    local intro = PW.MatchIntro
     return not transition and PW._Jip.phase() == "PREMATCH" and ply:IsBot()
+        and not (intro ~= nil and intro._Spawning(ply))
 end
 
 PW.HookFor(MODULE, "PlayerSelectSpawn", function(_, ply, transition)
@@ -196,7 +213,6 @@ PW.HookFor(MODULE, "PlayerSpawn", function(_, ply, transition)
     if prematchBot(ply, transition) then
         -- Park before the next native creation. The TeamBased base also keeps unassigned players spectators.
         store.unspawn(ply)
-        return
     end
     lib._OnSpawn(store, ply)
 end)

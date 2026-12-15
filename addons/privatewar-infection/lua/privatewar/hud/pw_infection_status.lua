@@ -25,10 +25,12 @@ end
 
 ---@param current PW.InfectionSnapshot
 local function refresh(current)
-    local second = math.max(0, math.ceil(current.deadline - CurTime()))
+    local intro, now = PW.MatchIntro, CurTime()
+    if intro ~= nil then now = intro.HudNow(now) end
+    local second = math.max(0, math.ceil(current.deadline - now))
     if cache.revision == current.revision and cache.second == second then return end
     cache.revision, cache.second = current.revision, second
-    local model = assert(PW.InfectionPresentation).Model(current, CurTime())
+    local model = assert(PW.InfectionPresentation).Model(current, now)
     cache.title, cache.timer = model.role, model.timer
     cache.line = string.format("ROUND %d  |  %d SURVIVORS  /  %d INFECTED",
         current.round, current.survivors, current.infected)

@@ -158,6 +158,9 @@ function lib._UsableEntry(ply, slot)
     local s = store()
     if PW.Ask("PW_CanUseLoadoutKind", ply, "equipment") == false then return nil end
     if s.phase() ~= "LIVE" or not s.alive(ply) then return nil end
+    -- Bots and weapon-less slot requests can use equipment without a user command.
+    local intro = PW.MatchIntro
+    if intro ~= nil and intro.Freezes(ply) then return nil end
     if s.players[ply] == nil then lib._Equip(ply) end
     return (s.players[ply] or {})[slot]
 end

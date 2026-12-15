@@ -6,6 +6,7 @@
 
 local listenerId = "PW_Test_Phases"
 local watched = { "PW_PhaseChange", "PW_MatchStart", "PW_MatchEnd" }
+local introEvents = { "PW_IntroFreezeStart", "PW_IntroFreezeEnd" }
 local resources = include("privatewar_fixtures/resource_lifecycle.lua") --[[@as PW.TestFixtureResources]]
 
 ---Fails the case when a value is nil; returns it narrowed for the type checker.
@@ -39,7 +40,7 @@ local function installStore(state)
         settings = function()
             local settings = match()._ReadSettings()
             settings.prematch = 60
-            settings.countdown = 10
+            settings.countdown = state.countdown or 10
             settings.postmatch = 15
             settings.vote = 15
             return settings
@@ -103,6 +104,16 @@ local function eventCount(state, name)
 end
 
 ---@param state table<string, any>
+local function reachIntro(state)
+    driveTo(state, "PREMATCH")
+    match()._Tick()
+    if (state.countdown or 10) <= 5 then return end -- opened synchronously at the countdown transition
+    state.now = store().endsAt - 4
+    local module = must(PW.Modules.Get("match"))
+    must(must(module._EngineHooks).Tick)(module)
+end
+
+---@param state table<string, any>
 local function installAfterMatch(state)
     local ask = PW.Ask
     state.previousAsk = ask
@@ -147,7 +158,9 @@ local group = {
         state.mode = newMode(state)
     end,
     afterEach = function(state)
+        for _, name in ipairs(introEvents) do hook.Remove(name, listenerId) end
         for _, name in ipairs(watched) do hook.Remove(name, listenerId) end
+        if state.endingIntroFixture and match().GetPhase() ~= "LOBBY" then match().Abort("reset intro fixture") end
         for _, registry in ipairs(state.registries --[[@as PW.Registry[] ]]) do registry._Release() end
         PW._Match = state.previousStore
         PW._Settings = state.previousSettings
@@ -234,13 +247,83 @@ local group = {
                 expect(match().GetPhase()).to.equal("PREMATCH")
                 expect(store().countdown).to.beTrue()
                 expect(match().GetPhaseEnd()).to.equal(1011)
+                -- A new human loading during the countdown inherits it; readiness does not reopen the wait.
+                state.players = { { key = human, bot = false }, { key = { name = "late" }, bot = false } }
                 state.now = 1010.9
                 match()._Tick()
                 expect(match().GetPhase()).to.equal("PREMATCH")
+                expect(match().GetPhaseEnd()).to.equal(1011)
                 state.now = 1011
                 match()._Tick()
                 expect(match().GetPhase()).to.equal("LIVE")
                 expect(match().GetPhaseEnd()).to.equal(-1)
+            end
+        },
+        {
+            name = "Throwing intro listeners cannot interrupt real LIVE entry or PREMATCH abort",
+            func = function(state)
+                state.endingIntroFixture = true
+                local setting = PW.Setting
+                stub(PW, "Setting").with(function(id) return id == "match.introfreeze" and 5 or setting(id) end)
+                local starts, ends = 0, 0
+                hook.Add(introEvents[1], listenerId, function()
+                    starts = starts + 1
+                    error("broken start listener")
+                end)
+                hook.Add(introEvents[2], listenerId, function()
+                    ends = ends + 1
+                    error("broken end listener")
+                end)
+                state.countdown = 3 -- Start fires inside a core phase transition.
+                reachIntro(state)
+                expect(assert(PW.MatchIntro).Window()).to.equal(store().endsAt)
+                expect(match().Abort("fixture abort")).to.beTrue()
+                expect(match().GetPhase()).to.equal("LOBBY")
+                expect(PW.ActiveMode).to.beNil()
+                expect(store().mode).to.beNil()
+                expect(eventCount(state, "PW_MatchStart")).to.equal(0)
+                expect(eventCount(state, "PW_MatchEnd")).to.equal(0)
+                state.countdown = 10 -- Start fires later from Tick, outside the countdown transition.
+                reachIntro(state)
+                expect(assert(PW.MatchIntro).Window()).to.equal(store().endsAt)
+                expire(state)
+                expect(match().GetPhase()).to.equal("LIVE")
+                expect(state.counts.Start).to.equal(1)
+                expect(eventCount(state, "PW_MatchStart")).to.equal(1)
+                expect({ starts, ends }).to.deepEqual({ 2, 2 })
+                local log = table.concat(state.logged --[[@as string[] ]], "\n")
+                expect(string.find(log, "PW_IntroFreezeStart", 1, true) ~= nil).to.beTrue()
+                expect(string.find(log, "PW_IntroFreezeEnd", 1, true) ~= nil).to.beTrue()
+            end
+        },
+        {
+            name = "An intro subscriber's abort waits for all Start observers in both countdown paths",
+            func = function(state)
+                state.endingIntroFixture = true
+                local setting = PW.Setting
+                stub(PW, "Setting").with(function(id) return id == "match.introfreeze" and 5 or setting(id) end)
+                ---@type string[]
+                local order = {}
+                state.mode = newMode(state, { PW_IntroFreezeStart = function()
+                    order[#order + 1] = "mode start event:" .. match().GetPhase()
+                end })
+                hook.Add(introEvents[1], listenerId, function()
+                    order[#order + 1] = "addon start event:" .. match().GetPhase()
+                    match().Abort("intro subscriber requested abort")
+                end)
+                hook.Add(introEvents[2], listenerId, function()
+                    order[#order + 1] = "end event:" .. match().GetPhase()
+                end)
+                for _, countdown in ipairs({ 10, 3 }) do
+                    state.countdown, order = countdown, {}
+                    reachIntro(state)
+                    expect(order).to.deepEqual({ "addon start event:PREMATCH", "mode start event:PREMATCH",
+                        "end event:LOBBY" })
+                    expect(match().GetPhase()).to.equal("LOBBY")
+                    expect(PW.ActiveMode).to.beNil()
+                end
+                expect(state.counts.Start).to.equal(0)
+                expect(eventCount(state, "PW_MatchStart")).to.equal(0)
             end
         },
         {
