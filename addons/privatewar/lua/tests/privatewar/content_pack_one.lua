@@ -187,6 +187,59 @@ return {
             end
         },
         {
+            name = "Deconstruct registers measured DOM and Hardpoint candidates"
+                .. " without changing spawn or playlist admission",
+            skip = absent,
+            func = function()
+                local map = assert(PW.Map)
+                local entry = assert(map.Get(deconstruct))
+                expect(entry.Pack1Audited).to.beNil()
+                expect(entry.Spawns).to.beNil()
+                local modes = assert(entry.Modes)
+                expect(modes.snd).to.beNil()
+                local flags = assert(assert(modes.dom).flags)
+                expect(flags.A).to.equal(Vector(-225, -525, -383.96875))
+                expect(flags.B).to.equal(Vector(-275, -1412.5, 112.03125))
+                expect(flags.C).to.equal(Vector(-1237.5, 337.5, 280.03125))
+                local layout = assert(modes.hardpoint) --[[@as PW.HardpointLayout]]
+                local zones = layout.zones
+                expect(#zones).to.equal(3)
+                for index, letter in ipairs({ "A", "B", "C" }) do
+                    local zone = zones[index]
+                    expect(zone.id).to.equal(letter)
+                    expect(zone.pos).to.equal(flags[letter])
+                    expect(rawequal(zone.pos, flags[letter])).to.beFalse()
+                    expect(zone.radius).to.equal(128)
+                    expect(zone.above).to.equal(48)
+                    expect(zone.below).to.equal(16)
+                end
+                for _, id in ipairs({ "tdm", "kc", "dom", "hardpoint", "snd" }) do
+                    local mode = assert(assert(PW.Modes).Get(id)) --[[@as PW.Mode]]
+                    expect(map.ModeFits(mode, deconstruct)).to.equal(id ~= "snd")
+                end
+                -- Measured shared XY: the lower floor must not count in the proposed higher capture zone.
+                local lower = Vector(-243, -1412.5, -15.96875)
+                local upper = Vector(-243, -1412.5, 112.03125)
+                expect(assert(PW.DomFlags)._Inside(lower, upper)).to.beTrue()
+                expect(assert(PW.DomFlags)._Inside(flags.B, lower)).to.beFalse()
+                expect(assert(PW.DomFlags)._Inside(flags.B, upper)).to.beTrue()
+                expect(assert(PW.Hardpoint).Inside(zones[2], lower)).to.beFalse()
+                expect(assert(PW.Hardpoint).Inside(zones[2], upper)).to.beTrue()
+                ---@param path string
+                ---@param realm string
+                local function installed(path, realm)
+                    return realm == "GAME" and (path == "maps/" .. deconstruct .. ".bsp"
+                        or path == "maps/" .. deconstruct .. ".nav")
+                end
+                stub(file, "Exists").with(installed)
+                local definition = table.Copy(assert(assert(PW.Playlists).Get(packId)))
+                local resolved, reason = assert(PW.Playlist).Resolve(definition)
+                expect(resolved).to.beNil()
+                expect(string.find(assert(reason), deconstruct .. " has no audited spawn layout", 1, true) ~= nil)
+                    .to.beTrue()
+            end
+        },
+        {
             name = "The real resolver includes installed audited pack maps only and fails closed on a removed layout",
             skip = absent,
             func = function()

@@ -17,7 +17,7 @@ local function giveSlot(ply, items, given, entities)
     ---@type Weapon?
     local first
     for index, class in ipairs(items) do
-        local wep = PW.WeaponAmmo.Give(ply, class)
+        local wep = PW.WeaponAmmo._GiveDeferred(ply, class)
         if wep ~= nil then
             given[#given + 1], entities[#entities + 1] = class, wep
             if index == 1 then first = wep end
@@ -44,7 +44,15 @@ function lib.Give(ply, loadout)
     end
     -- The gunsmith identifies the selected class by the original loadout reference.
     lib._GunsmithOnGive(ply, loadout, firsts)
-    lib._PrepareForBot(ply, entities)
+    ---@type Weapon[]
+    local owned = {}
+    if IsValid(ply) then
+        for _, wep in ipairs(entities) do
+            if IsValid(wep) and wep:GetOwner() == ply then owned[#owned + 1] = wep end
+        end
+    end
+    lib._PrepareForBot(ply, owned)
+    for _, wep in ipairs(owned) do PW.WeaponAmmo._Provision(ply, wep) end
     if given[1] ~= nil then ply:SelectWeapon(given[1]) end
     -- T-4.4: other slot kinds (perks) apply the new loadout here, on spawn and when a mode gives a new loadout.
     PW.Notify("PW_LoadoutGiven", ply, applied)
@@ -106,11 +114,30 @@ function MODULE:PW_MatchEnd()
     PW._Wildcards = setmetatable({}, { __mode = "k" })
 end
 
+util.AddNetworkString(lib._SpawnPerksChannel)
+
+function lib._SendSpawnPerks(owner)
+    if owner:IsBot() then return end
+    local perks = PW.Perks
+    -- Omit IDs outside the HUD wire limits instead of losing the whole snapshot (including empty resets).
+    local data = lib._EncodeSpawnPerks(perks ~= nil and perks.Get(owner) or {}, PW._Wildcards[owner] or {}, true)
+    if data == nil then return end
+    net.Start(lib._SpawnPerksChannel)
+    net.WriteFloat(CurTime())
+    net.WriteUInt(PW.Phase._GetSeq(), 32)
+    net.WriteData(data, #data)
+    net.Send(owner)
+end
+
 function lib._OnPlayerLoadout(ply)
+    local intro = PW.MatchIntro
+    if intro ~= nil and intro._Spawning(ply) then return true end -- suppress the base give on the frozen life
     local match = PW.Match
     if match == nil or match.GetPhase() ~= "LIVE" then return nil end
     local loadout = lib.Resolve(ply)
     lib.Give(ply, loadout)
+    -- Give synchronously equips perks and wildcards; do not preview the selection for the next life here.
+    lib._SendSpawnPerks(ply)
     return true
 end
 

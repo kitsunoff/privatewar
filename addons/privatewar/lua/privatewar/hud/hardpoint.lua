@@ -26,7 +26,8 @@ end
 PW.HookFor(HUDELEMENT, "Think", function()
     local snapshot = hp.ClientSnapshot
     if snapshot == nil or not snapshot.active or PW.Phase.GetPhase() ~= "LIVE" then return end
-    hp.View(snapshot, CurTime(), view)
+    local intro, now = PW.MatchIntro, CurTime()
+    hp.View(snapshot, intro ~= nil and intro.HudNow(now) or now, view)
     local second, match = math.ceil(view.zoneRemaining), math.ceil(view.matchRemaining)
     if title == "" then
         title, clock = hud.Font("hp_title", 26, 800), hud.Font("hp_clock", 22, 600)

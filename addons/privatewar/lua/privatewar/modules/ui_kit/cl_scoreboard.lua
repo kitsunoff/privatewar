@@ -54,7 +54,8 @@ function sb.Gather()
         sb.AttachCards(rows, shown)
     end
     local ends = GetGlobal2Float(rules ~= nil and rules._EndsKey or "pw_mode_ends", -1)
-    local remaining = math.max(0, math.ceil(ends - CurTime()))
+    local intro, now = PW.MatchIntro, CurTime()
+    local remaining = math.max(0, math.ceil(ends - (intro ~= nil and intro.HudNow(now) or now)))
     ---@type PW.UIScoreboardData
     local data = { sections = sb.Sections(rows, { teams = count, ownTeam = me:Team(), teamScores = scores,
         teamNames = names }), map = game.GetMap(),

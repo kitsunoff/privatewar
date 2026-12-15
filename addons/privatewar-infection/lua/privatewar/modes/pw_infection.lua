@@ -1,5 +1,6 @@
 -- Separate optional mode. Inherits the only round loop; owns only its roles and result transform.
 MODE.Name = "Infection"
+MODE._IntroActors = "pw_infection"
 MODE.Short = "INF"
 MODE.Description = "Survive the infected. Personal round wins decide the match."
 MODE.Base = "round_base"
@@ -16,14 +17,23 @@ local lib = PW.Infection --[[@as PW.InfectionLib]]
 local rules = PW.InfectionRules --[[@as PW.InfectionRulesLib]]
 local allowed = { pw_infection_pursuit = true, hunt = true, search = true, idle = true }
 
-function MODE:Start()
+---@param self PW.Mode
+local function initialize(self)
     if lib == nil or lib.Start == nil then
         assert(PW.Match).Abort("Infection requires its installed rules module")
-        return
+        return false
     end
-    if not lib.Start(self --[[@as PW.RoundBase]]) then return end
+    if not lib.Start(self --[[@as PW.RoundBase]]) then return false end
     self.RoundLimit = tonumber(self:Setting("rounds")) or 3
-    assert(self.BaseClass).Start(self)
+    return true
+end
+
+function MODE:_PrepareFirst()
+    if initialize(self) then assert(self.BaseClass)._PrepareFirst(self) end
+end
+
+function MODE:Start()
+    if PW._Match.introActors == nil and initialize(self) then assert(self.BaseClass).Start(self) end
 end
 
 function MODE:PrepareRound(round)
@@ -40,8 +50,9 @@ end
 
 function MODE:PW_RoundStart()
     local s = lib.State
-    if s == nil or s.current == nil then return end
-    s.playing, s.current.deadline = true, CurTime() + 120
+    local round = (self --[[@as PW.RoundBase]])._Rounds
+    if s == nil or s.current == nil or round == nil then return end
+    s.playing, s.current.deadline = true, round.at + round.roundTime
     lib.Publish()
 end
 
@@ -126,6 +137,11 @@ end
 
 function MODE:PW_CanRunBotInput(ply)
     return lib.State ~= nil and lib.State.playing and lib.Role(ply) ~= nil
+end
+
+function MODE:_CancelFirst()
+    if lib ~= nil and lib.Clear ~= nil then lib.Clear() end
+    assert(self.BaseClass)._CancelFirst(self)
 end
 
 function MODE:Cleanup()

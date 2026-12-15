@@ -917,10 +917,14 @@ The lobby is the kit's `PWRoot` (`PW.UI.OpenRoot`): the PLAY tab root is the hub
 game screen (`screens/lobby_custom.lua`) is pushed on it ("Screens (U-5)"). `lobby_ui/cl_init.lua` keeps the data the
 screens read, sends the requests and opens and closes the root; it decides nothing.
 
-- The root opens by itself when `PW_PhaseChanged` reports `LOBBY` or `PREMATCH` (T-11.10: the START button counts
-  down) and closes on any other phase. F1 (the `gm_showhelp` bind, caught in `PlayerBindPress`) and the console command
-  `pw_lobby` toggle it: an open root closes, a closed one opens only in `LOBBY` or `PREMATCH`. In `LIVE` F1 is not
-  caught and does not open it.
+- The root opens by itself when `PW_PhaseChanged` reports `LOBBY` or `PREMATCH` and closes on any other phase.
+  F1 (the `gm_showhelp` bind) and `pw_lobby` toggle it only while the lobby is eligible.
+- The [match intro window](modes.md#match-intro-notifications) closes the lobby root during the final part of the
+  existing countdown. Its card is the only start countdown then, over the current engine view without lobby blur.
+  The screen-space effect desaturates the world before HUDPaint and VGUI; the final second eases to normal color.
+  The card shows map, mode and countdown (and "Free for all" in FFA); it does not guess a player's team or role.
+  The lobby stays hidden if the preview end arrives before the destination phase; a new PREMATCH sequence can
+  show it again. An abort restores the lobby without replacing an unrelated overlay.
 - A watch timer (every 0.25 s) closes the root as soon as `PW.Lobby._ShouldShow(phase, active, kit)` stops holding
   (phase left `LOBBY` and `PREMATCH`, `lobby_ui` or `ui_kit` disabled) and redraws the open screen when the player
   count changes (the PARTY list) or the START countdown label changes (once per second).

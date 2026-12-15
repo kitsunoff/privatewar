@@ -363,6 +363,9 @@ local gameCases = {
             must(GetConVar("pw_postmatch_time")):SetString("0.5")
             must(GetConVar("pw_vote_aftermatch")):SetString("lobby")
             expect(match().GetPhase()).to.equal("LOBBY")
+            -- This fixture exercises inventory behavior with gameplay already open.
+            local setting = PW.Setting
+            stub(PW, "Setting").with(function(id) return id == "match.introfreeze" and 0 or setting(id) end)
             expect(match().Start(must(PW.Modes.Get("tdm")))).to.beTrue()
             local function fail(message)
                 restore()

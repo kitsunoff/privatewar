@@ -95,16 +95,19 @@ Garry's Mod falls back to citizen hands; weapon-base behavior and real match ani
 
 ## Map authoring and remaining gates
 
-Killhouse v3 is the only authored layout. It keeps the eleven original spawn positions and yaws in the measured
-west/east banks (5/6). All starts had ground and standing clearance and a NAV area within 2 units. With 3,762
+Killhouse v3 has the pack's only audited spawn layout. It keeps the eleven original spawn positions and yaws in the
+measured west/east banks (5/6). All starts had ground and standing clearance and a NAV area within 2 units. With 3,762
 loaded areas, directed ordinary NAV adjacency connected all 30 opposing start pairs in both directions. None of
 30 opposing eye-height world-brush rays had direct exposure; this does not test dynamic doors or blockers.
 The client resolved all 85 non-tool BSP material references in the probe. Observed readiness for one level change
 was 87.302 seconds; this includes readiness polling and is not a frame-time or bot performance benchmark.
 
-Deconstruct had 20 T and 20 CT clear starts, Postbellum 22 clear generic starts; neither loaded a navmesh.
-CrookCounty loaded 2,487 nav areas but the readiness probe timed out before the structured spawn and materials
-checks. Its CS:S requirement is unresolved in the tested installation. The other three maps remain gated.
+An earlier probe found 20 T and 20 CT clear Deconstruct starts and 22 clear generic Postbellum starts; neither loaded
+a navmesh in that run. A later Deconstruct probe loaded a navmesh and sampled three DOM/Hardpoint objective centers
+at 32-unit intervals; the temporary Hardpoint layout passed activation. This is limited sampled evidence, not proof
+of complete floor separation or a native objective match. The Deconstruct map data keeps auto-detected spawns and has
+no audited-spawn marker, so it does not enter Crossfire Patrol. CrookCounty loaded 2,487 nav areas but the readiness
+probe timed out before the structured spawn and materials checks. Its CS:S requirement remains unresolved.
 
 Crossfire Patrol uses the public playlist resolver with TDM and KC only; it checks the four verified BSP names.
 Each candidate must mount as a BSP with a matching NAV file and have an enabled map registry entry with
@@ -115,7 +118,7 @@ a strict subset; if one admitted candidate later fails its gate, the playlist is
 resolved pool requires a new session.
 
 Next, playtest operators and validate camos from the integrated weapon registry; test spawn hulls, navmesh and bot
-paths on each map, then author FFA and objective layouts and run the real mode checks. DOM, Hardpoint and S&D stay
-out of the pilot until their layouts and mode checks are verified. Measure load times and performance with bots,
-then test a fresh friend join and pass purchases, receipts and previews. Source/asset checks do not establish any of
-these game results.
+paths on each map, then validate objective layouts in real mode checks. The candidate Deconstruct DOM and Hardpoint
+data have not been played in a native match; S&D has no Deconstruct layout. Crossfire Patrol remains TDM and KC only.
+Measure load times and performance with bots, then test a fresh friend join and pass purchases, receipts and previews.
+Source/asset checks do not establish any of these game results.

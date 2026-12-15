@@ -33,12 +33,13 @@ lib.Budget = {
     sample = 8,
     maxEnemies = 16,
     maxTraces = 64,
+    maxSafety = 256,
     maxMs = 5
 }
 
 ---@return PW.SpawnsStore
 function lib._NewStore()
-    return { used = {}, spawned = {}, protect = {} }
+    return { used = {}, spawned = {}, protect = {}, overflow = {} }
 end
 
 PW._Spawns = PW._Spawns or lib._NewStore()
@@ -69,6 +70,14 @@ function lib._Pool(spawns, team, all)
     local any = PW.Map ~= nil and PW.Map.AnyTeam or 0
     if any ~= team then addPoints(out, spawns[any]) end
     return out
+end
+
+function lib._Occupied(pos, occupied)
+    for _, other in ipairs(occupied) do
+        if math.abs(pos.x - other.x) < 32 and math.abs(pos.y - other.y) < 32
+            and math.abs(pos.z - other.z) < 72 then return true end
+    end
+    return false
 end
 
 function lib._Sample(list, n, rand)

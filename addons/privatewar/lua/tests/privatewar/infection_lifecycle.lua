@@ -243,6 +243,26 @@ local suite = {
     end,
     cases = {
         {
+            name = "Infection publishes its full round time from each actual round start",
+            skip = absent,
+            func = function()
+                local f = fixture(stub, 3, 3)
+                start(f)
+                local round = must(f.mode._Rounds)
+                local state = must(must(PW.Infection).State)
+                expect(round.at).to.equal(f.now)
+                expect(must(state.current).deadline).to.equal(round.at + 120)
+                f.now = must(state.current).deadline
+                f.mode:Think()
+                expect(round.phase).to.equal("intermission")
+                f.now = round.at
+                f.mode:Think()
+                expect(round.round).to.equal(2)
+                expect(round.at).to.equal(f.now)
+                expect(must(state.current).deadline).to.equal(round.at + 120)
+            end
+        },
+        {
             name = "Infection first hit: nonlethal native fist converts a living bot"
                 .. " without death spawn or motion change",
             skip = absent,

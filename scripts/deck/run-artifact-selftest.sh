@@ -26,6 +26,9 @@ grep -Fx 'exit_status: 124' "$work/report"
 grep -Fx "stdout: $output" "$work/report"
 
 if bash "$reader" report "$work/absent" > /dev/null 2>&1; then exit 1; fi
+printf 'schema\t1\nrealm\tserver\nreadiness_stage\ttarget-restore-marker\noutcome\tready-timeout\nexit_status\t124\n' > "$output.meta"
+bash "$reader" report "$output" > "$work/report"
+grep --quiet --fixed-strings --line-regexp 'readiness_stage: target-restore-marker' "$work/report"
 # Do not execute shell-looking metadata, and do not include arbitrary metadata in the report.
 printf 'extra\t$(touch %s)\n' "$work/must-not-exist" >> "$output.meta"
 bash "$reader" report "$output" > "$work/report"

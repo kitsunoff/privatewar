@@ -3,6 +3,9 @@ HUDELEMENT.Phases = { "LIVE", "POSTMATCH" }
 
 local challenges = PW.Challenges --[[@as PW.ChallengesViewLib?]]
 local kit, hud = PW.UI, PW.HUD
+local element = HUDELEMENT
+---@type PW.ChallengeToastBounds
+local bounds = { left = 0, right = 0, top = 0, bottom = 0, frame = -1 }
 local fontBody = kit and kit.FontName("body") or "DermaDefault"
 local fontHeading = kit and kit.FontName("h2") or "DermaDefault"
 local fontSmall = kit and kit.FontName("small") or "DermaDefault"
@@ -89,12 +92,19 @@ local function onPass(_, id, state, before)
 end
 
 if CLIENT then
+    if hud ~= nil then
+        function hud._GetChallengeToastBounds()
+            if IsValid(element) then return bounds end
+            return nil
+        end
+    end
     PW.HookFor(HUDELEMENT, "PW_PassChanged", onPass)
     PW.HookFor(HUDELEMENT, "PW_ChallengesChanged", update)
     PW.HookFor(HUDELEMENT, "Think", advance)
 end
 
 function HUDELEMENT:Draw()
+    bounds.frame = -1
     local toast = current
     if toast == nil or kit == nil or hud == nil then return end
     local s = hud.S
@@ -116,4 +126,6 @@ function HUDELEMENT:Draw()
     elseif reward ~= "" then
         draw.SimpleText(reward, fontSmall, left, y + s(80), style.text_muted)
     end
+    bounds.left, bounds.right = x, x + width
+    bounds.top, bounds.bottom, bounds.frame = y, y + height, FrameNumber()
 end

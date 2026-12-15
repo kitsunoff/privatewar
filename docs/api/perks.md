@@ -21,6 +21,7 @@ The registry is `PW.Registries.perks`; `PW.Perks` is the module library.
 | `Name` | string | yes | Display name |
 | `Group` | number | yes | The perk slot group it fits (1 to 3) |
 | `Description` | string | no | Text for the UI |
+| `Icon` | string | no | Material path for the spawn HUD; absent or invalid uses a monogram from `Name` |
 | `Cost` | number | no | Pick X cost (default 1, see `loadout.md` "Pick X") |
 | `Stats` | `table<string, number>` | no | Multipliers by stat id, read through `PW.Stat`; weapon keys also go to `PW.SetStatMods` |
 | `Unlock` | `PW.UnlockField` | no | Unlock rule ([progression](progression.md#unlock-authority-and-entitlements)); the twelve expansion perks use level 1 |
@@ -40,6 +41,9 @@ first argument.
 
 For any other hook, subscribe from `OnEquip` with `self:Hook(name, fn)`; it ends with the instance. `self:Timer` works
 the same way (see `core.md`, instances).
+
+`WILDCARD.Icon` is also optional and has the same material path and monogram behavior. These fields are additive;
+`PW.API` is unchanged.
 
 ## Slots and the group rule
 

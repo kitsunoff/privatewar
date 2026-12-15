@@ -49,7 +49,7 @@ return {
         state.award, state.enemy = must(PW.Score).Award, PW.IsEnemy
         state.events = {}
         PW.ActiveMode = nil
-        PW._MatchRules = { kills = {}, teamKills = {}, respawnAt = {}, points = {} }
+        PW._MatchRules = must(PW.MatchRules)._NewStore()
         rawset(PW, "IsEnemy", function(a, b) return a ~= b end)
         rawset(must(PW.Score), "Award", function(ply, id, opts)
             ---@type table<string, any>[]

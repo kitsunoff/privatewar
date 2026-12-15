@@ -47,6 +47,8 @@
 ---@field _StreakSquares fun(view: PW.StreakView, out: PW.StreakSquare[]): integer
 ---Pure: the distance from the bottom edge of the lowest square to the centre of square `index`.
 ---@field _StreakAnchor fun(index: integer, size: number, gap: number): number
+---@field _StreakSquareTop fun(bottom: number, size: number, gap: number, count: integer): number
+---@field _GetStreakColumn? fun(): integer?, number? client; frame and top edge of the last painted column
 ---Pure: how far the bar is filled (0..1). The bar runs from the bottom edge of the lowest square (counter 0) to the
 ---centre of the top square; it reaches the centre of a square exactly at that square's cost and is linear between
 ---two squares. Past the last cost it stays full (the counter does not loop). `cfg` gives size and gap.

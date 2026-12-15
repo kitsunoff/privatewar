@@ -42,16 +42,24 @@
 ---@field kills table<any, integer> enemy kills by player
 ---@field teamKills table<integer, integer> enemy kills by team index
 ---@field respawnAt table<any, number> CurTime() at which a dead player respawns (set on the first death tick)
----@field points table<any, PW.SpawnPoint> a PW_SelectSpawn data answer, applied when the player spawns
+---@field points table<any, PW.SpawnPoint> reserved positions pending the synchronous PlayerSpawn hook
+---@field managed table<any, true|Entity> spawns inside the controlled engine call, optionally with an entity answer
+---@field marker? Entity ephemeral non-solid engine target for positional answers
 
 ---Kill, respawn and win rules shared by the modes (T-2.2). Kills are counted toward the score limit; the score
 ---module keeps the points (PW.Score).
 ---@class PW.MatchRulesLib
+---@field _InitialOrder fun(): Player[]
+---@field _PrepareActor fun(ply: Player): boolean
+---@field PlayAt fun(mode: table, now: number): number deprecated identity; LIVE clocks are not offset
 ---Team index of FFA players: a real engine team, so the base GM:PlayerSpawn (GM.TeamBased) does not make them
 ---spectators. Outside 1..N, so it never counts as a team of the match (no team score, every player an enemy).
 ---@field FreeTeam integer
----Server: engine Spawn once, then synchronous PW_PlayerSpawned after base/loadout initialization returns.
----@field Spawn? fun(ply: Player)
+---Server: engine Spawn once, then synchronous PW_PlayerSpawned only after accepted placement and initialization.
+---@field Spawn? fun(ply: Player): boolean
+---Server: reset and spawn a roster, aborting to the lobby if safe placement is not possible.
+---@field SpawnAll? fun(players: Player[]): boolean
+---@field _Reserved? fun(ply: Player): Vector[]
 ---Server: the mode's default reaction to PW_PlayerKilled: awards "kill" (and "headshot") to the attacker for an
 ---enemy kill and counts the kill toward the score limit; suicides, team kills and world kills score nothing.
 ---@field ScoreKill? fun(victim: Player, attacker: Entity, dmg: CTakeDamageInfo)

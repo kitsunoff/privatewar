@@ -393,6 +393,30 @@ local moduleCases = {
         end
     },
     {
+        name = "PREMATCH keeps a held airstrike inactive and unspent until LIVE",
+        func = function()
+            local ply = fakePlayer("freeze")
+            local streaks = lib()
+            local stock = must(must(PW.Registries.streaks).Get("airstrike"))
+            local observed = setmetatable({ IsValid = function() return stock:IsValid() end, OnEquip = function()
+                test.equips[#test.equips + 1] = "airstrike"
+            end }, { __index = stock }) --[[@as PW.Streak]]
+            local store = must(PW._Streaks)
+            local lookup = store.lookup
+            store.lookup = function(id) return id == "airstrike" and observed or lookup(id) end
+            expect(must(streaks.Give)(ply, "airstrike")).to.beTrue()
+            local use = must(streaks.Use)
+            test.phase = "PREMATCH"
+            expect(use(ply, "airstrike")).to.beFalse()
+            expect(test.equips).to.deepEqual({})
+            expect(streaks.Inventory(ply)).to.deepEqual({ "airstrike" })
+            test.phase = "LIVE"
+            expect(use(ply, "airstrike")).to.beTrue()
+            expect(test.equips).to.deepEqual({ "airstrike" })
+            expect(streaks.Inventory(ply)).to.deepEqual({})
+        end
+    },
+    {
         name = "Use: refused outside LIVE, for a dead player, for a streak not held; the key goes through the net",
         func = function()
             local ply = fakePlayer("p")
@@ -572,6 +596,9 @@ local gameCases = {
             must(GetConVar("pw_postmatch_time")):SetString("0.5")
             must(GetConVar("pw_vote_aftermatch")):SetString("lobby")
             expect(match().GetPhase()).to.equal("LOBBY")
+            -- This fixture checks active streak effects, not the match intro's activation veto.
+            local setting = PW.Setting
+            stub(PW, "Setting").with(function(id) return id == "match.introfreeze" and 0 or setting(id) end)
             expect(match().Start(must(PW.Modes.Get("tdm")))).to.beTrue()
             local function fail(message)
                 restore()

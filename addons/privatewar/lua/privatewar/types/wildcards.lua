@@ -15,6 +15,7 @@
 ---@field ModifySlots fun(self: PW.Wildcard, slots: table<string, PW.LoadoutSlot>)
 ---Short text for the class screen.
 ---@field Description? string
+---@field Icon? string material path for the spawn HUD; falls back to a monogram
 ---Pick X cost (05-loadout.md d.2); default 1.
 ---@field Cost? number
 ---Multipliers by stat id, read through PW.Stat (the loadout module registers them with PW.Perks.StatSource).

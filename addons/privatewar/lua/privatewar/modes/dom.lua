@@ -15,6 +15,7 @@
 
 MODE.Base = "tdm"
 MODE.Name = "Domination"
+MODE._IntroActors = "dom"
 MODE.Short = "DOM"
 MODE.Teams = 2
 MODE.Dependencies = { objective_actions = { "capture", "defend" }, modules = { "bots_objectives", "dom_flags" } }
@@ -121,7 +122,7 @@ local function publishScores(self)
 end
 
 function dom:Start()
-    local now = CurTime()
+    local now = assert(PW.MatchRules).PlayAt(self, CurTime())
     self._StartedAt = now
     self._Scores = {}
     self._LastStep, self._NextStep = now, now + dom.StepEvery

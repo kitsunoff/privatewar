@@ -174,7 +174,7 @@ end
 function MODE:_RespawnAll()
     local list = player.GetAll()
     table.sort(list, function(a, b) return a:UserID() < b:UserID() end)
-    for _, ply in ipairs(list) do assert(PW.MatchRules).Spawn(ply) end
+    return assert(assert(PW.MatchRules).SpawnAll)(list)
 end
 
 ---@param round integer
@@ -186,6 +186,7 @@ function MODE:_Prepare(round, swapped)
     local reason = match.GetAbortReason()
     PW.Notify("PW_RoundPreparing", round, swapped)
     if self._Rounds ~= state or PW._Call.failed[self] or match.GetAbortReason() ~= reason then return false end
+    if PW.MatchIntro ~= nil then PW.MatchIntro._PinRoster() end
     PW.Call(self, "PrepareRound", round, swapped)
     if self._Rounds ~= state or PW._Call.failed[self] or match.GetAbortReason() ~= reason then return false end
     PW.Notify("PW_RoundPrepared", round, swapped)
@@ -279,7 +280,8 @@ function MODE:_Run(actions)
         if action.kind == "swap" then
             assert(PW.Teams).Swap()
         elseif action.kind == "start" then
-            if action.respawn then self:_RespawnAll() end
+            if self._Rounds == nil then return end
+            if action.respawn and self:_RespawnAll() == false then return end
             PW.Notify("PW_RoundStart", action.round, action.swapped)
         elseif action.kind == "end" then
             PW.Notify("PW_RoundEnd", action.round, action.winner, action.wins)
@@ -312,13 +314,17 @@ function MODE:RoundWinner(timedOut)
     return last
 end
 
-function MODE:Start()
+function MODE:_PrepareFirst()
     local n = assert(PW.Teams)._TeamCount(self)
     local toWin = math.max(1, math.floor(tonumber(self.RoundsToWin) or 6))
     local swapEvery = math.max(0, math.floor(tonumber(self.SwapSidesEvery) or 0))
     self._Rounds = base._NewState(n, toWin, swapEvery, tonumber(self:Setting("roundtime")) or 0,
         tonumber(self:Setting("intermission")) or 5, self.RoundLimit)
     self:_Prepare(1, false)
+end
+
+function MODE:Start()
+    if PW._Match.introActors == nil then base._PrepareFirst(self) end
 end
 
 function MODE:Think()
@@ -330,6 +336,7 @@ function MODE:Think()
     ---@type boolean?
     local deferTimeout = false
     if state.phase == "round" then
+        if now < state.at then return end
         local child = self --[[@as PW.RoundBase]]
         verdict, deferTimeout = child:RoundWinner(base._TimedOut(state, now))
     end
@@ -338,7 +345,7 @@ function MODE:Think()
     if #actions > 0 then self:_Run(actions) end
 end
 
-function MODE:Cleanup()
+function MODE:_CancelFirst()
     local state = self._Rounds
     self._Rounds = nil
     SetGlobal2Float(assert(PW.MatchRules)._EndsKey, -1)
@@ -346,6 +353,10 @@ function MODE:Cleanup()
     if state ~= nil then
         for i = 1, state.n do SetGlobal2Int(winsKey .. i, 0) end
     end
+end
+
+function MODE:Cleanup()
+    base._CancelFirst(self)
 end
 
 ---@param victim Player

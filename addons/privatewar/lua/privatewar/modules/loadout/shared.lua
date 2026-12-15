@@ -39,6 +39,7 @@ if SERVER then
     AddCSLuaFile("privatewar/modules/loadout/sh_class_visibility.lua")
     AddCSLuaFile("privatewar/modules/loadout/sh_wildcards.lua")
     AddCSLuaFile("privatewar/modules/loadout/sh_gunsmith.lua")
+    AddCSLuaFile("privatewar/modules/loadout/sh_spawn_perks.lua")
 end
 include("privatewar/modules/loadout/sh_budget.lua")
 include("privatewar/modules/loadout/sh_classes.lua")
@@ -46,6 +47,7 @@ include("privatewar/modules/loadout/sh_classes_repair.lua")
 include("privatewar/modules/loadout/sh_class_visibility.lua")
 include("privatewar/modules/loadout/sh_wildcards.lua")
 include("privatewar/modules/loadout/sh_gunsmith.lua")
+include("privatewar/modules/loadout/sh_spawn_perks.lua")
 
 ---@type PW.LoadoutStore
 PW._Loadout = PW._Loadout or { slots = {}, order = {}, classes = setmetatable({}, { __mode = "k" }) }

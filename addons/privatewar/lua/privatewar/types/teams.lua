@@ -29,6 +29,7 @@
 
 ---Teams of the active mode (02-modes.md d.6). Team indices are 1..N; there are no TEAM_A / TEAM_B constants.
 ---@class PW.TeamsLib
+---@field _AssignInitial fun()
 ---Server: validated, explicitly authorized synchronous transition; never spawns, heals or gives items.
 ---Dead admitted participants are eligible. Notification listeners follow standard first-non-nil hook dispatch.
 ---@field Transition? fun(ply: Player, to: integer, reason: PW.TeamTransitionReason): boolean, string?

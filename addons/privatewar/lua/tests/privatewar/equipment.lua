@@ -217,6 +217,50 @@ local pureCases = {
 
 local moduleCases = {
     {
+        name = "PREMATCH refuses all equipment use even with inventory and expired spawn protection",
+        func = function()
+            local tactics, gear = must(PW.BotTactics), lib()
+            local selects = 0
+            local frag = { PWSlot = "lethal", IsValid = function() return true end,
+                GetClass = function() return "pwt_frag_swep" end } --[[@as Weapon]]
+            local bot = { IsValid = function() return true end, Alive = function() return true end,
+                GetObserverMode = function() return OBS_MODE_NONE end, HasWeapon = function() return true end,
+                GetActiveWeapon = function() return NULL end, GetWeapon = function() return frag end,
+                SelectWeapon = function() selects = selects + 1 end, EntIndex = function() return -1 end }
+                --[[@as Player]]
+            ---@type table
+            local raw = { _api = {}, bot = bot }
+            local ctx = raw --[[@as PW.BotBrainCtx]]
+            stub(match(), "GetPhase").with(function() return test.phase end)
+            stub(_G, "CurTime").with(function() return test.now end)
+            stub(timer, "Create").with(function() end)
+            test.now = 100
+            local spawns = must(PW.Spawns)
+            local protectedUntil = must(spawns._ProtectUntil(test.now, 2))
+            expect(must(gear._OnSpawn)(bot)).to.beTrue()
+            local entry = entryOf(bot, "lethal")
+            entry.weapon = frag:GetClass()
+            test.phase = "PREMATCH"
+            for _, attemptAt in ipairs({ 101, 103, 104.999 }) do
+                test.now = attemptAt
+                expect(spawns._Protected(protectedUntil, test.now)).to.equal(attemptAt == 101)
+                expect(tactics.UseEquipment(ctx, "lethal")).to.beFalse()
+                expect(must(gear._ClientUse)(bot, "tactical")).to.beFalse()
+                expect(must(gear._Release)(bot, frag)).to.beFalse()
+                expect(#test.uses).to.equal(0)
+                expect(selects).to.equal(0)
+                expect(entry.count).to.equal(2)
+                expect(entry.last).to.equal(-math.huge)
+            end
+            test.now, test.phase = 105, "LIVE"
+            expect(tactics.UseEquipment(ctx, "lethal")).to.beTrue()
+            expect(must(gear._ClientUse)(bot, "tactical")).to.beTrue()
+            expect(selects).to.equal(1)
+            expect(#test.uses).to.equal(2)
+            expect(entry.count).to.equal(1)
+        end
+    },
+    {
         name = "Mandatory: the slot key triggers OnUse on the player's instance (through the grenade release)",
         func = function()
             local ply = fakePlayer()
@@ -400,6 +444,9 @@ local gameCases = {
             must(GetConVar("pw_postmatch_time")):SetString("0.5")
             must(GetConVar("pw_vote_aftermatch")):SetString("lobby")
             expect(match().GetPhase()).to.equal("LOBBY")
+            -- This fixture exercises equipment after gameplay starts; the intro has its own regression case.
+            local setting = PW.Setting
+            stub(PW, "Setting").with(function(id) return id == "match.introfreeze" and 0 or setting(id) end)
             expect(match().Start(must(PW.Modes.Get("tdm")))).to.beTrue()
             local function fail(message)
                 restore()

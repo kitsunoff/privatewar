@@ -96,8 +96,8 @@
 ---The loadout for the player now: the table the question PW_PlayerLoadout(ply) answers (source "mode", used as
 ---given: the mode is trusted), else the player's class ("class"), else the default ("default").
 ---@field Resolve fun(ply: Player): PW.Loadout, string
----Server: strips the player's weapons and gives every weapons-kind slot of the loadout through PW.WeaponAmmo.Give, in
----slot declaration order; selects the first given weapon; then notifies PW_LoadoutGiven(ply, loadout) so the
+---Server: strips the player's weapons, gives weapons in slot order, then provisions ammo after applying builds and bot
+---preparation; selects the first given weapon; then notifies PW_LoadoutGiven(ply, loadout) so the
 ---modules of other slot kinds (perks) apply the loadout. Returns the classes given.
 ---@field Give fun(ply: Player, loadout: PW.Loadout): string[]
 ---Internal, pure: the checks of Validate without the hook. With ctx the Pick X rules apply too (builds, bans, cap,

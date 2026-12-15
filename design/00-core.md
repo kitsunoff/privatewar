@@ -25,8 +25,8 @@ Not in the core: the event bus (rejected, plain hooks are used), the weapon adap
    | Phase | What happens |
    | --- | --- |
    | `LOBBY` | Lobby screen: the host picks mode, map and bot count; players edit loadouts and ready up. |
-   | `PREMATCH` | Wait until every player has loaded (players reconnect after `changelevel`), then a countdown. |
-   | `LIVE` | The match is running. |
+   | `PREMATCH` | Wait for all players or the readiness timeout, then run one countdown. In its final `match.introfreeze` seconds (default 5, limited to the countdown, 0 disables), use the existing map view with movement and actions locked, looking allowed, and a world-only grayscale fade to normal color. |
+   | `LIVE` | The mode and its gameplay clock start; no shared freeze. Round delays belong to each mode. |
    | `POSTMATCH` | Winner, final killcam, scoreboard, XP summary. |
    | `VOTE` | Vote for the next map and mode. |
 

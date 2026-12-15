@@ -69,6 +69,46 @@ Kind `modes` (`core.md` "Built-in kind `modes`"): folder `modes/`, class table `
 `MODE.ClassName` (the id), `BaseClass` and `IsValid` are set by the core (`core.md` "Fields every entity has").
 `self:Setting(key)` is added by the core (`core.md` "Settings").
 
+### Match intro notifications
+
+The `match` module reserves the final `min(match.introfreeze, pw_countdown)` seconds of the existing `PREMATCH`
+countdown (default 5 of 10). The readiness wait never opens an intro. Either setting at zero skips the window
+without adding time. The lobby yields to the engine view, with a world-only fade from grayscale. Movement and
+actions are blocked without overriding view angles. A body prepared by the intro is a native first-person player,
+not an observer or preview model. The supported built-in modes and Infection opt in by their own mode ID; deriving
+from a built-in does not opt an addon mode in. Other modes keep the observer window and the legacy LIVE spawn.
+
+The server publishes the `CurTime()` deadline and countdown phase sequence. `PW.MatchIntro.Window()` returns that
+shared deadline (or `nil` outside the window); late arrivals never restart it. Clients require a matching phase,
+sequence and deadline. In a continuous mode, a late join allowed by the ordinary join-in-progress policy can take
+its first life in the remaining window once ready. A protected round roster is not rebuilt for late arrivals;
+its mode admits them at the next eligible boundary. A prepared roster member disconnecting before LIVE aborts the
+start instead of awarding an early round result.
+
+The native intro assigns teams and prepares the initial round roster before spawning actors at the mode's spawn
+points. Its command lock releases on the transition, before publishing `LIVE`. At LIVE the regular loadout and
+`PW_PlayerSpawned` complete each prepared life without a second engine spawn, so the weapon view appears at release.
+`MODE:Start`, gameplay clocks, `PW_MatchStart` and `PW_RoundStart` stay LIVE-only. Aborting preparation retires the
+bodies and prepared state without `PW_MatchEnd`. A zero or entirely missed window uses the legacy LIVE spawn.
+
+These server-only notifications go through `PW.Notify`; listeners must return nothing. A throwing listener can cut
+short that notification's dispatch, but its error is logged without interrupting the phase machine. A listener's
+`PW.Match.Abort` reports the refusal immediately, but queues the transition to `LOBBY` until dispatch and any
+enclosing transition complete. `PW.Match.Finish` and `PW.Match.EndVote` use the same queue; `PW.Match.Start`
+rejects calls during dispatch.
+The legacy `round` argument is always 1. `duration` is the scheduled window in seconds; a late tick never extends it.
+
+| Notification | Contract |
+| --- | --- |
+| `PW_IntroFreezeStart(duration, round)` | Once, when the nonzero window opens, while still in `PREMATCH`. If the server misses the whole window, neither notification fires |
+| `PW_IntroFreezeEnd(round)` | Once, if started, on the transition that releases input. For the native intro the phase is still `PREMATCH`; on the legacy observer path the destination phase is already set. `MODE:Start` and `PW_MatchStart` have not run yet. On PREMATCH abort neither match lifecycle event runs |
+
+A same-version hot reload retains the scheduled or active window without replaying start/end events. The client
+rebuilds presentation from the current snapshot. Deprecated compatibility: `match.roundfreeze` is accepted but
+ignored; the timer helpers `PW.MatchRules.PlayAt(mode, now)`, `PW.MatchIntro.PlayAt(mode, now)` and
+`PW.MatchIntro.HudNow(now)` return `now`. There is no shared later-round delay; S&D and other modes own their
+intermission and round rules.
+
 ### Methods
 
 All methods are called by the core or by modules through `PW.Call` (`00-core.md` d.6): `pcall`, one log line on an
@@ -81,6 +121,7 @@ error; an error in the active mode aborts the match (`01-extensibility.md` d.15;
 | `MODE:Think()` | no | server | Called by the core every tick during `LIVE` (`02-modes.md` d.7). A mode adds no `Think` hook of its own |
 | `MODE:ValidateMapData(data)` | no | server | `data` is `MAP.Modes.<mode id>`. Returns `true`, or `false, reason` (`03-mapdata.md` d.6). Used with `MODE.MapData = true` |
 | `MODE:BotObjectives(team)` | no | server | Returns the objective list of one team (see "`BotObjectives`"). Absent = no objectives (`07-bots.md` d.9, d.14) |
+| `MODE:IntroSide(ply)` | no | server | Deprecated optional side label; not called by the PREMATCH intro |
 | `MODE:RoundWinner(timedOut)` | no | server | Only `round_base` and its children: the verdict of the running round. See "`round_base`" |
 | `MODE:PW_<Name>(...)` | no | per hook | Default answer of a question hook or reaction to a notification hook. Called last, after every `hook.Add` listener (`02-modes.md` d.7; `01-extensibility.md` d.9, d.18) |
 
@@ -307,7 +348,8 @@ hooks go through `PW.HookFor`, so they stop while the module is disabled.
 
 Modes `tdm` and `ffa` (`lua/privatewar/modes/tdm.lua`, `ffa.lua`; lane agent decisions):
 
-- `tdm`: `Teams = 2`. `MODE:Start` stores `_StartedAt = CurTime()` and publishes `pw_mode_ends`; `MODE:Think` calls
+- `tdm`: `Teams = 2`. `MODE:Start` stores the clock origin from `PW.MatchRules.PlayAt(mode, CurTime())` and publishes
+  `pw_mode_ends`; `MODE:Think` calls
   `PW.MatchRules.Check` and `PW.Match.Finish(result)` on a result; `Cleanup` clears both. A shared top score at the
   end is a draw. Settings in "Settings that belong to the modes lane".
 - `ffa`: `Base = "tdm"`, `Teams = 0`; every player is an enemy, each player's kills count, the top player wins, a
@@ -383,12 +425,13 @@ Approved gameplay values are recorded in `design/02-modes.md` d.8; no `PW.API` b
 | `PW_RoundPrepared(round, swapped)` | Notification after successful child preparation, before any playable spawn; each layer resets only its owned state here. Never emitted after preparation failure/abort. |
 | `PW.MatchRules.Spawn(ply: Player)` | Server wrapper: one engine `ply:Spawn()`, then synchronous `PW_PlayerSpawned(ply)` after engine/base/loadout initialization returns. Route controlled initial, round and delayed human/bot respawns through it; no duplicate gives. |
 
-Order, preserving existing public notification timing:
+Order:
 
-1. Initial: teams assigned in `PW_PhaseChange` → base `Start` builds the existing `starting` state →
-   `PW_RoundPreparing` → `PrepareRound(1, false)` → `PW_RoundPrepared` → `PW_MatchStart` initial spawns →
-   first `Think` emits `PW_RoundStart(1, false)`.
-   There is no extra base respawn and no second preparation on that first `Think`; round 0 until then is unchanged.
+1. Initial: team assignment → build the `starting` state → `PW_RoundPreparing` → `PrepareRound(1, false)` →
+   `PW_RoundPrepared`. With the native intro this sequence and the first engine spawns run in PREMATCH;
+   `PW_MatchStart` completes those lives in LIVE. Without it the sequence runs on LIVE entry and first spawns
+   occur during `PW_MatchStart`. The first LIVE `Think` emits `PW_RoundStart(1, false)` with no second preparation
+   or respawn; the round remains 0 until then.
 2. Later: `PW_RoundEnd` → intermission → due side swap and wins migration →
    `PW_RoundPreparing` → `PrepareRound(nextRound, swapped)` → `PW_RoundPrepared` → ordered respawns → `PW_RoundStart`.
 3. Terminal: credit round once → `PW_RoundEnd` → optional `FinalizeRounds` → `PW.Match.Finish` once; no next preparation, swap,

@@ -213,6 +213,9 @@ return {
                     end)
                 end
                 expect(assert(PW.Match).GetPhase()).to.equal("LOBBY")
+                -- The device counterplay scene begins with gameplay already open.
+                local setting = PW.Setting
+                stub(PW, "Setting").with(function(id) return id == "match.introfreeze" and 0 or setting(id) end)
                 previousFill = PW.Setting("bots.fill")
                 assert(PW.Settings.Set("bots.fill", 0))
                 for _, name in ipairs({ "pw_prematch_timeout", "pw_countdown" }) do

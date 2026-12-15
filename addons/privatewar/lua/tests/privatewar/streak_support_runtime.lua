@@ -269,6 +269,8 @@ local cases = {
             local awards = 0
             hook.Add("PW_ScoreEvent", key, function() awards = awards + 1 end)
             stub(assert(PW.WeaponAmmo), "Give").with(function() error("cache called spawn Give") end)
+            stub(assert(PW.WeaponAmmo), "_GiveDeferred").with(function() error("cache called deferred Give") end)
+            stub(assert(PW.WeaponAmmo), "_Provision").with(function() error("cache called spawn provisioning") end)
             maintain(CurTime())
             expect(owner:GetAmmoCount("Pistol")).to.equal(18)
             expect(owner:GetAmmoCount("pw_frag")).to.equal(1)

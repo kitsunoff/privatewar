@@ -21,6 +21,7 @@ local lib = PW.Lobby --[[@as PW.LobbyLib]]
 ---@field selection PW.LobbySelection
 ---@field waiting? boolean a request was sent and no pw_lobby_state arrived since
 ---@field open? boolean the lobby opened the root
+---@field previewSeq? integer phase sequence of the last preview, until the lobby resumes or becomes ineligible
 ---@field section? string the custom game section to show next ("modemap", "setup", ...)
 ---@field playlistSetup? string the playlist being reviewed on the local screen
 ---@field players? integer player count at the last refresh
@@ -59,14 +60,24 @@ local function kitValid()
 end
 
 ---@return boolean
+local function showingIntro()
+    local intro = PW.MatchIntro
+    return intro ~= nil and intro.Window() ~= nil
+end
+
+---@return boolean
 local function shouldShow()
-    return lib._ShouldShow(PW.Phase.GetPhase(), IsValid(module), kitValid())
+    local phase = PW.Phase.GetPhase()
+    -- Do not reopen on an end-key update that reaches the client before the destination phase.
+    if phase == "PREMATCH" and (view.previewSeq == PW.Phase._GetSeq() or showingIntro()) then return false end
+    return lib._ShouldShow(phase, IsValid(module), kitValid())
 end
 
 ---@return boolean
 local function rootOpen()
     local ui = kit()
-    return view.open == true and ui ~= nil and ui.RootOpen ~= nil and ui.RootOpen()
+    local root = ui ~= nil and ui.CurrentRoot ~= nil and ui.CurrentRoot() or nil
+    return view.open == true and root ~= nil and (root --[[@as PWRoot]]).rootId == "hub"
 end
 
 local function request()
@@ -327,6 +338,8 @@ function lib.Open()
         if not kitValid() then print("[PW] lobby: the ui_kit module is missing or disabled") end
         return
     end
+    local current = currentRoot()
+    if view.previewSeq ~= nil and current ~= nil and current.rootId ~= "hub" then return end
     local ui = kit() --[[@as PW.UILib]]
     view.open, view.players = true, player.GetCount()
     local list = playlists()
@@ -342,7 +355,7 @@ function lib.Close()
     local list = playlists()
     if list ~= nil then list.OnChange = nil end
     view.waiting = false
-    local wasOpen = view.open == true
+    local wasOpen = rootOpen()
     view.open = false
     if not wasOpen then return end
     markSeen()
@@ -381,9 +394,25 @@ end)
 
 ---@param phase PW.PhaseName
 function module:PW_PhaseChanged(phase)
-    if phase == "PREMATCH" then lastError = "" end
-    if lib._ShouldShow(phase, IsValid(module), kitValid()) then lib.Open() else lib.Close() end
+    if phase == "PREMATCH" then
+        lastError = ""
+        if showingIntro() then view.previewSeq = PW.Phase._GetSeq() end
+    end
+    if shouldShow() then lib.Open() else lib.Close() end
 end
+
+-- The intro starts inside the countdown without a new phase or a second countdown. Its NW2 window may arrive
+-- after PW_PhaseChanged, so drop the lobby's blur and input focus before rendering the preview.
+PW.HookFor(module, "Think", function()
+    if showingIntro() then
+        view.previewSeq = PW.Phase._GetSeq()
+        if view.open then lib.Close() end
+    elseif view.previewSeq ~= nil and (PW.Phase.GetPhase() ~= "PREMATCH" or view.previewSeq ~= PW.Phase._GetSeq()) then
+        local eligible = shouldShow()
+        if eligible and currentRoot() == nil then lib.Open() end
+        if rootOpen() or not eligible then view.previewSeq = nil end
+    end
+end)
 
 concommand.Add("pw_lobby", toggleScreen, nil, "Private War: open or close the lobby screen (LOBBY and PREMATCH)")
 

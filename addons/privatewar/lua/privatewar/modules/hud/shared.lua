@@ -7,6 +7,11 @@
 -- element's validity changed; a frame allocates nothing here.
 
 MODULE.Name = "HUD"
+MODULE.Settings = {
+    perkcards = { scope = "client", type = "bool", default = true, label = "Show perk cards on spawn" },
+    perkcardstime = { scope = "client", type = "float", default = 3, min = 0.5, max = 10,
+        label = "Spawn perk cards duration (seconds)" }
+}
 
 local lib = (rawget(PW, "HUD") or {}) --[[@as PW.HudLib]]
 PW.HUD = lib
@@ -43,6 +48,9 @@ if SERVER then
 end
 include("privatewar/modules/hud/sh_vitals.lua")
 include("privatewar/modules/hud/sh_weapon.lua")
+
+if SERVER then AddCSLuaFile("privatewar/modules/hud/sh_perkcards.lua") end
+include("privatewar/modules/hud/sh_perkcards.lua")
 
 lib.DesignWidth = 1920
 lib.DesignHeight = 1080

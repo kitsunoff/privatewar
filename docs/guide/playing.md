@@ -47,9 +47,11 @@ Bots exist from the countdown until the match returns to the lobby; entering the
 ## The match flow
 
 1. LOBBY: nobody is spawned. Pick a class in LOADOUT and check the playlist or Game Setup.
-2. PREMATCH: waits up to 60 seconds for every player to load, then a 10-second countdown; then everyone spawns.
-3. LIVE: the match runs until the score limit or the time limit of the mode (round modes: until a team has won enough
-   rounds).
+2. PREMATCH: waits up to 60 seconds for every player to load, then starts a 10-second countdown by default. In supported
+   modes, participating players and bots spawn during the final intro, with movement and actions locked. With no intro,
+   or in a mode without early spawning, the first playable spawn is at LIVE.
+3. LIVE: controls and loadouts are available. The match runs until the score or time limit of the mode (round modes:
+   until a team has won enough rounds).
 4. POSTMATCH (15 seconds): the result (VICTORY, DEFEAT, DRAW or MATCH OVER), the scoreboard, the XP you earned by
    source, your level bar, unlocks, weapon levels and medals.
 5. Then the Host setting "After the match" (`vote.aftermatch`) decides:

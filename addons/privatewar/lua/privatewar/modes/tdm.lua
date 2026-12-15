@@ -2,9 +2,10 @@
 -- the score limit (the score module keeps the points of score events). The match ends at the score limit or at the
 -- time limit; a shared top score is a draw. The kill, respawn and spawn glue is the match_rules module; this file
 -- holds the mode's answers and its limits. FFA (ffa.lua) inherits everything here with Teams = 0.
--- Match state: self._StartedAt is the CurTime() at which LIVE began, nil outside a match.
+-- Match state: self._StartedAt is the time gameplay opens after the LIVE intro, nil outside a match.
 
 MODE.Name = "Team Deathmatch"
+MODE._IntroActors = "tdm"
 MODE.Short = "TDM"
 MODE.Teams = 2
 MODE.Description = "Two teams. First to the kill limit wins; when time runs out the team with more kills wins."
@@ -15,7 +16,7 @@ MODE.Settings = {
 }
 
 function MODE:Start()
-    local now = CurTime()
+    local now = assert(PW.MatchRules).PlayAt(self, CurTime())
     self._StartedAt = now
     local limit = tonumber(self:Setting("timelimit")) or 0
     SetGlobal2Float(assert(PW.MatchRules)._EndsKey, limit > 0 and now + limit or -1)

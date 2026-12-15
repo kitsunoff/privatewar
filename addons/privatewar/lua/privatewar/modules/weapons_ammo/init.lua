@@ -6,7 +6,7 @@ local hl2 = include("privatewar/modules/weapons_core/sh_hl2.lua") --[[@as PW.Sto
 
 include("privatewar/modules/weapons_ammo/sv_resupply.lua")
 
-function lib.Give(ply, class, opts)
+function lib._GiveDeferred(ply, class)
     if not IsValid(ply) or not isstring(class) then return nil end
     -- An unknown class can terminate the engine in Give. Stock HL2 weapons are not registered Lua SWEPs.
     if hl2[class] == nil and weapons.GetStored(class) == nil then return nil end
@@ -15,6 +15,11 @@ function lib.Give(ply, class, opts)
     local wep = ply:Give(class, true)
     if not IsValid(wep) then return nil end
     PW.Adapters.CallFor(wep, "SuppressDefaultAmmo", wep)
+    return wep
+end
+
+function lib._Provision(ply, wep, opts)
+    if not IsValid(ply) or not IsValid(wep) or wep:GetOwner() ~= ply then return end
     ---@type number?
     local capacity = select(2, PW.Adapters.CallFor(wep, "GetClip", wep))
     local clipSize = isnumber(capacity) and capacity or 0
@@ -25,5 +30,11 @@ function lib.Give(ply, class, opts)
         -- Absolute: whatever the base left behind is replaced, not added to.
         ply:SetAmmo(lib._ReserveFor(clipSize, magazines), ammoType)
     end
+end
+
+function lib.Give(ply, class, opts)
+    local wep = lib._GiveDeferred(ply, class)
+    if wep == nil then return nil end
+    lib._Provision(ply, wep, opts)
     return wep
 end

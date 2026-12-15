@@ -41,4 +41,16 @@ times out. A Steam Deck smoke listed 30 mounted maps from `gm_construct`, then c
 `dm_deconstruct` after the switch and captured `hello` from server Lua. The first run timed out at the default startup
 budget; the successful map-switch run used 300 seconds. Broader live smoke coverage and `make test` remain pending.
 
-Operational reference: [Make targets for Deck development](../../TASKS.md#make-targets-for-deck-development).
+A subsequent Steam Deck run verified real server evaluation, cross-realm readiness, literal marker completion and
+separate synchronous/console artifacts. Launching directly into an unmounted Workshop map failed; the runner's
+stock-map bootstrap and locked map switch loaded the installed Workshop target. The opt-in native test wait used a
+fresh restoration marker and checked that the gate was idle before evaluating the probe. A stock-map match produced
+all 30 frame records without row drops and passed the offline telemetry queries. The runner was idle between fresh
+sessions; no deployment was needed. A separate Workshop run reached both realms but timed out before evaluation,
+revealing an empty console artifact on readiness failure. Offline regressions now cover the `readiness_stage` report,
+up to 1 MiB of verified fresh startup lines, preservation of the original status, and exclusion of old markers. The
+failure path has not been rerun on the device.
+
+Client evaluation, native timer completion and the full candidate `make test` gate have not been verified. Keep the
+real-device checklist open. The [runtime query guide](../../scripts/deck/runtime-query.md) explains how to consume the
+separate artifacts. See also [Make targets for Deck development](../../TASKS.md#make-targets-for-deck-development).

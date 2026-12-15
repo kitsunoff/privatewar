@@ -75,6 +75,24 @@ net.Receive("pw_loadout_class_state", function()
     notify()
 end)
 
+---@type PW.SpawnPerks?
+local spawnPerks
+
+function lib._GetSpawnPerks()
+    if IsValid(module) then return spawnPerks end
+    return nil
+end
+
+net.Receive(lib._SpawnPerksChannel, function(len)
+    local payload = (len - 64) / 8 -- timestamp and phase sequence precede the ID lists
+    if not IsValid(module) or payload % 1 ~= 0 or payload < 2 or payload > lib._SpawnPerksMaxBytes then return end
+    local at, seq = net.ReadFloat(), net.ReadUInt(32)
+    local data = net.ReadData(payload)
+    if data == nil or #data ~= payload then return end
+    local snapshot = lib._DecodeSpawnPerks(at, seq, data)
+    if snapshot ~= nil then spawnPerks = snapshot end
+end)
+
 PW.HookFor(module, "InitPostEntity", function()
     lib.UploadClasses()
 end)

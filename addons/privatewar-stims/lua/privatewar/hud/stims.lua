@@ -14,7 +14,19 @@ local tenths, healing, armored = 0, false, false
 ---@type Player?
 local owner
 
+---@return boolean
+local function visible()
+    return #lines > 0 and owner ~= nil and owner == LocalPlayer() and hud ~= nil and hud.PlayerVisible()
+end
+
 if CLIENT then
+    local lib = PW.Stims
+    if lib ~= nil then
+        function lib._HudEffectsTop()
+            if PW.Hud == nil or not IsValid(PW.Hud.Get("stims")) or not visible() or hud == nil then return nil end
+            return hud.Y(bottom - (#lines - 1) * lineHeight) - hud.S(24)
+        end
+    end
     PW.HookFor(HUDELEMENT, "Think", function()
         local stims = PW.Stims
         if stims == nil or hud == nil or hud.PlayerVisible == nil or not hud.PlayerVisible()
@@ -37,7 +49,7 @@ if CLIENT then
 end
 
 function HUDELEMENT:Draw()
-    if #lines == 0 or owner == nil or owner ~= LocalPlayer() or hud == nil or not hud.PlayerVisible() then return end
+    if hud == nil or not visible() then return end
     local ui = PW.UI
     local tint = ui ~= nil and ui.Style.text or fallback
     local font = ui ~= nil and ui.FontName("small") or hud.Font("stim_effects", 22, 700)

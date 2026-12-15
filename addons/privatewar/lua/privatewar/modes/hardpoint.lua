@@ -1,6 +1,7 @@
 -- Occupancy, not ownership: kills retain ordinary rewards but never advance the objective score.
 MODE.Base = "tdm"
 MODE.Name = "Hardpoint"
+MODE._IntroActors = "hardpoint"
 MODE.Short = "HP"
 MODE.Teams = 2
 MODE.Dependencies = { objective_actions = { "hold" }, modules = { "bots_objectives", "hardpoint" } }

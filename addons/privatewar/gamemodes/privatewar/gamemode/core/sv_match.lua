@@ -93,6 +93,25 @@ local function defer(request)
     return true
 end
 
+---@param store PW.MatchStore
+local function drainQueue(store)
+    while #store.queue > 0 do table.remove(store.queue, 1)(store) end
+end
+
+---A timed phase-boundary notification may run inside a transition or from a later Tick. In both cases,
+---finish dispatch before honoring a subscriber's queued Abort, and do not let a subscriber error stop the phase.
+---@param event string
+---@param ... any
+function match._NotifyDuringPhase(event, ...)
+    local store = PW._Match
+    local busy = store.busy
+    store.busy = true
+    local ok, err = pcall(PW.Notify, event, ...)
+    store.busy = busy
+    if not ok then store.log(string.format("phase notification %s failed: %s", event, tostring(err))) end
+    if not busy then drainQueue(store) end
+end
+
 ---@return boolean
 function match._RefusePhase()
     return defer(function(store)
@@ -106,6 +125,10 @@ end
 ---@param from string
 local function exitPhase(store, from)
     if from ~= "LIVE" then return end
+    if store.introActors ~= nil and PW.MatchIntro ~= nil then
+        if store.modeStarted then store.introActors.cancel = nil end -- LIVE cleanup owns the mode now.
+        PW.MatchIntro._LeaveActors("LOBBY")
+    end
     if store.modeStarted then
         store.modeStarted = false
         if store.mode ~= nil then PW.Call(store.mode, "Cleanup") end
@@ -133,13 +156,19 @@ local function enterPhase(store, from, to)
         store.result = nil
         PW.ActiveMode = store.mode
     elseif to == "LIVE" then
+        if store.introActors ~= nil and (store.abortReason ~= nil or PW.MatchIntro == nil
+            or not PW.MatchIntro._LeaveActors("LIVE")) then return end
         store.modeStarted = true
         if store.mode ~= nil then PW.Call(store.mode, "Start") end
         -- Preparation can queue Abort/Finish while this transition is busy. Ordinary Start keeps its legacy events.
-        local prepares = store.mode ~= nil and isfunction(store.mode.PrepareRound)
+        local prepares = store.introActors ~= nil or (store.mode ~= nil and isfunction(store.mode.PrepareRound))
         if prepares and (store.abortReason ~= nil or #store.queue > 0) then return end
         store.matchStarted = true
-        PW.Notify("PW_MatchStart")
+        if store.introActors == nil then PW.Notify("PW_MatchStart") return end
+        match._NotifyDuringPhase("PW_MatchStart")
+        if store.introActors ~= nil and store.abortReason == nil then
+            match.Abort("intro actor commit did not complete")
+        end
     end
 end
 
@@ -149,6 +178,9 @@ end
 ---@param duration? number
 ---@param countdown? boolean
 local function transition(store, from, to, duration, countdown)
+    if from == "PREMATCH" and to ~= "PREMATCH" and PW.MatchIntro ~= nil and not PW.MatchIntro._LeaveActors(to) then
+        return
+    end
     exitPhase(store, from)
     if to == "LOBBY" or to == "POSTMATCH" then match._ReleaseStartMap() end
     -- Leave the running-match interval before sampling predicates, but decide the final destination before
@@ -192,8 +224,11 @@ function match._SetPhase(phase, duration, countdown)
     store.busy = true
     local ok, err = pcall(transition, store, from, phase, duration, countdown)
     store.busy = false
-    if not ok then store.log(string.format("phase transition %s -> %s: %s", from, phase, tostring(err))) end
-    while #store.queue > 0 do table.remove(store.queue, 1)(store) end
+    if not ok then
+        store.log(string.format("phase transition %s -> %s: %s", from, phase, tostring(err)))
+        if store.introActors ~= nil and store.abortReason == nil then match.Abort("intro actor transition failed") end
+    end
+    drainQueue(store)
     return true
 end
 
@@ -319,6 +354,8 @@ end
 ---@param result? any
 ---@return boolean
 function match.Finish(result)
+    -- A preparation callback cannot enqueue a finish to be applied to a match that has not started.
+    if PW._Match.phase == "PREMATCH" and PW._Match.introActors ~= nil then return false end
     return defer(function(store)
         if store.phase == "LIVE" then store.result = result end
         return match._SetPhase("POSTMATCH", store.settings().postmatch)
@@ -329,16 +366,33 @@ end
 ---@return boolean
 function match.Abort(reason)
     local store = PW._Match
+    local intro = store.introActors ~= nil
+    if intro and store.abortReason ~= nil then return false end
     store.startWait, store.startReady = nil, nil
-    store.abortReason = tostring(reason)
-    store.log("match aborted: " .. store.abortReason)
-    PW.Notify("PW_MatchStartRefused", match._StartReason(reason))
-    if PW.MapChange ~= nil then PW.MapChange._Cancel("the start was aborted") end
-    if PW.Playlist ~= nil then PW.Playlist._StartFailed(store.abortReason) end
-    return defer(function(current)
+    local message = tostring(reason)
+    store.abortReason = message
+    local function signal()
+        store.log("match aborted: " .. message)
+        local text = match._StartReason(reason)
+        if intro then match._NotifyDuringPhase("PW_MatchStartRefused", text)
+        else PW.Notify("PW_MatchStartRefused", text) end
+        if PW.MapChange ~= nil then PW.MapChange._Cancel("the start was aborted") end
+        if PW.Playlist ~= nil then PW.Playlist._StartFailed(store.abortReason or message) end
+    end
+    ---@param current PW.MatchStore
+    local function rollback(current)
         if current.phase == "LOBBY" then return false end
         return match._SetPhase("LOBBY")
-    end)
+    end
+    if not intro then signal() return defer(rollback) end
+    local busy = store.busy
+    store.busy = true
+    table.insert(store.queue, 1, rollback) -- An exception in a listener cannot lose the rollback.
+    local ok, err = pcall(signal)
+    store.busy = busy
+    if not ok then pcall(store.log, "intro abort notification failed: " .. tostring(err)) end
+    if not busy then drainQueue(store) end
+    return true
 end
 
 ---@param ply any
@@ -376,6 +430,14 @@ function match._Tick()
         nextMatch(store, step.duration)
     elseif step ~= nil then
         match._SetPhase(step.phase, step.duration, step.countdown)
+    end
+    local intro = PW.MatchIntro
+    if store.phase == "PREMATCH" and intro ~= nil and intro.Window() ~= nil then
+        store.busy = true
+        local ok, err = pcall(intro._TickActors, store)
+        store.busy = false
+        if not ok then match.Abort("intro spawn failed: " .. tostring(err)) end
+        drainQueue(store)
     end
     local mode = store.mode
     if store.phase ~= "LIVE" or mode == nil then return end
