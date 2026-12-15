@@ -22,8 +22,11 @@ if deck_run "pgrep --full '$GAME_PROCESS_PATTERN' >/dev/null"; then
 fi
 
 # -condebug appends to console.log across runs; keep one previous log and start each run clean.
-log="$(deck_gmod_dir)/console.log"
-deck_run "if [ -f '$log' ]; then mv --force '$log' '$log.prev'; fi"
+# Evidence sessions can keep both prior logs; run-game-with-lua reads new bytes after readiness.
+if [[ "${PW_GAME_KEEP_LOGS:-0}" != 1 ]]; then
+    log="$(deck_gmod_dir)/console.log"
+    deck_run "if [ -f '$log' ]; then mv --force '$log' '$log.prev'; fi"
+fi
 
 args="-condebug +maxplayers $maxplayers +gamemode $gamemode +map $map $extra"
 # "steam -applaunch" forwards the request to the running Steam client and returns. It must run in the

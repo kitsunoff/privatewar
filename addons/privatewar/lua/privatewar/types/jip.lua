@@ -55,6 +55,8 @@
 ---@field _NewStore? fun(opts?: PW.JipStoreOptions): PW.JipStore
 ---Internal (server): PlayerInitialSpawn: decides and, for "spectate", remembers the player.
 ---@field _OnJoin? fun(store: PW.JipStore, ply: Player): PW.JipDecision
+---Internal (server): remember a blocked live joiner for the normal deferred parking and release lifecycle.
+---@field _DeferBlockedSpawn? fun(ply: Player): boolean
 ---Internal (server): PlayerSpawn: defers lobby unspawn with a phase guard;
 ---parks remembered spectators and returns true for them.
 ---@field _OnSpawn? fun(store: PW.JipStore, ply: Player): boolean

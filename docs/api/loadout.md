@@ -165,13 +165,16 @@ Both go through `PW.Ask`, so a module listener answers first and the active mode
 
 ## Giving on spawn (server)
 
-`PW.Loadout.Give(ply, loadout) -> string[]`: strips the player's weapons and ammo, then, for every slot of kind
-`weapons` in declaration order, gives each item through `PW.WeaponAmmo.Give(ply, class)` (`adapter.md`: default ammo
-suppressed, the configured spare magazines added). Items that `Give` refuses are skipped. The first class given is
-selected. After the weapons are given, the build of each weapon slot is applied to the first weapon of the slot (T-4.8, see
-"Gunsmith (T-4.8)"), and a bot's weapons get `PrepareForBot`. Returns the classes given. Slots of other kinds are ignored here (their modules give them: the equipment module equips `lethal` and `tactical` on
-spawn). At the end it notifies `PW_LoadoutGiven(ply, loadout)` (through `PW.Notify`) with the loadout that was given; the
-perks module recomputes on it (`perks.md`), and it is the only trigger for that. It fires on the spawn in LIVE and when a mode gives a new loadout.
+`PW.Loadout.Give(ply, loadout) -> string[]`: strips the player's weapons and ammo, then creates each weapon in slot
+and item declaration order with its default ammo suppressed. Unsupported, already held or failed items are skipped.
+The build of each weapon slot is applied to its first weapon (T-4.8, see "Gunsmith (T-4.8)"), then a bot's weapons get
+`PrepareForBot`. Surviving weapons still owned by the player receive a full clip and configured spare magazines from
+their effective adapter capacity and primary ammo type. Reserve assignments are absolute and follow the original give
+order: the last weapon using a shared primary ammo type wins. Independent secondary ammo is not modified by this step.
+The first class given is selected. The function returns the classes given; other slot kinds are ignored here (their
+modules give them). Finally it notifies `PW_LoadoutGiven(ply, loadout)` (through `PW.Notify`) with the loadout that was
+given; the perks module recomputes on it (`perks.md`), and it is the only trigger for that. It fires on spawn in LIVE
+and when a mode gives a new loadout.
 
 Trusted grants still bypass ordinary class validation and Pick X. Before giving and notifying listeners, `Give`
 keeps only the first occurrence of each item id in effective slots that set `distinct`. It leaves the input loadout

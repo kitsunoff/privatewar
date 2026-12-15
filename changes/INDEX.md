@@ -31,7 +31,7 @@ human-acceptance evidence; planned status is retained.
 ## In progress
 
 - [Deck Lua evaluation and fresh-run workflows](in-progress/deck-lua-workflows.md): locked local-file evaluation,
-  launch/readiness controls and fresh-run artifacts; real Deck verification pending.
+  launch/readiness controls and fresh-run artifacts; server and Workshop smoke verified, client/timer and game gate pending.
 - [Bot crowding around objectives](in-progress/objective-bot-crowding.md): Hardpoint-only candidate tested; broader
   reproduction, causal attribution, performance and human acceptance remain open.
 - [Weekly challenges](in-progress/weekly-challenges.md): core feature and PLAY preview locally integrated;

@@ -67,6 +67,7 @@ local function fakePlayer(team, opts)
     ---@param key string
     ---@param value integer
     fake.SetNW2Int = function(_, key, value) published[key] = value end
+    fake.Alive = function(self) return self.spawns > 0 end
     fake.Spawn = function(self) self.spawns = self.spawns + 1 end
     fake.SetPos = function(self, pos) self.pos = pos end
     fake.SetEyeAngles = function(self, ang) self.ang = ang end
@@ -299,7 +300,7 @@ return {
             end
         },
         {
-            name = "PW_SelectSpawn: an entity answer is returned, a data point is applied on spawn, nil keeps the base",
+            name = "PW_SelectSpawn: entities and positional markers bypass the base; nil keeps the base",
             func = function()
                 local host = must(player.GetHumans()[1])
                 local ply = fakePlayer(1)
@@ -308,7 +309,10 @@ return {
                 expect(engineHook("PlayerSelectSpawn", ply)).to.equal(host)
                 hook.Remove("PW_SelectSpawn", listenerId)
                 hook.Add("PW_SelectSpawn", listenerId, function() return { pos = Vector(10, 20, 30), yaw = 90 } end)
-                expect(engineHook("PlayerSelectSpawn", ply)).to.beNil()
+                local marker = { IsValid = function() return true end, Spawn = function() end,
+                    SetPos = function() end, SetAngles = function() end }
+                stub(ents, "Create").returns(marker)
+                expect(engineHook("PlayerSelectSpawn", ply)).to.equal(marker)
                 engineHook("PlayerSpawn", ply)
                 expect(fields(ply).pos).to.equal(Vector(10, 20, 30))
                 expect(fields(ply).ang).to.equal(Angle(0, 90, 0))

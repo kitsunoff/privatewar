@@ -93,13 +93,25 @@ PW._Jip.players = PW._Jip.players or player.GetAll
 -- Replace the old engine default on pw_reload too: it called Spawn, which would now re-enter lobby cleanup.
 PW._Jip.unspawn = engineUnspawn
 
+---@param store PW.JipStore
+---@param ply Player
+local function rememberSpectator(store, ply)
+    store.spectators[ply] = true
+    store.mark(ply, true)
+end
+
+local owner = MODULE
+function lib._DeferBlockedSpawn(ply)
+    local store = PW._Jip
+    if not owner:IsValid() or store.phase() ~= "LIVE" or not IsValid(ply) then return false end
+    rememberSpectator(store, ply)
+    return true -- The usual PlayerSpawn hook parks this player after engine initialization.
+end
+
 function lib._OnJoin(store, ply)
     local decision = lib._Decide({ phase = store.phase(), enabled = store.enabled(), human = store.isHuman(ply) })
     if store.phase() == "LIVE" and PW.Ask("PW_CanJoinInProgress", ply) == false then decision = "spectate" end
-    if decision == "spectate" then
-        store.spectators[ply] = true
-        store.mark(ply, true)
-    end
+    if decision == "spectate" then rememberSpectator(store, ply) end
     return decision
 end
 
@@ -168,6 +180,23 @@ PW.HookFor(MODULE, "PlayerInitialSpawn", function(_, ply)
 end)
 
 ---@param ply Player
-PW.HookFor(MODULE, "PlayerSpawn", function(_, ply)
-    lib._OnSpawn(PW._Jip, ply)
+---@param transition boolean?
+---@return boolean
+local function prematchBot(ply, transition)
+    return not transition and PW._Jip.phase() == "PREMATCH" and ply:IsBot()
+end
+
+PW.HookFor(MODULE, "PlayerSelectSpawn", function(_, ply, transition)
+    -- Native quota creation otherwise puts each new bot on the same limited map starts as the last one.
+    if prematchBot(ply, transition) then return game.GetWorld() end
+end)
+
+PW.HookFor(MODULE, "PlayerSpawn", function(_, ply, transition)
+    local store = PW._Jip
+    if prematchBot(ply, transition) then
+        -- Park before the next native creation. The TeamBased base also keeps unassigned players spectators.
+        store.unspawn(ply)
+        return
+    end
+    lib._OnSpawn(store, ply)
 end)

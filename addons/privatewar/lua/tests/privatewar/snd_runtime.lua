@@ -76,6 +76,8 @@ return { groupName = "PW SND runtime policy",
                 expect(opts.spawns).to.equal(pool)
                 expect(opts.first).to.beTrue()
                 expect(opts.all).to.beFalse()
+                expect(opts.sideOnly).to.beTrue()
+                expect(opts.safe).to.beTrue()
                 return pool[1][1]
             end)
             expect(snd:PW_SelectSpawn(NULL)).to.equal(pool[1][1])

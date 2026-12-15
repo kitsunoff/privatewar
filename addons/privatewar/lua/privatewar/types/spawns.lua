@@ -44,6 +44,7 @@
 ---@field sample integer candidates drawn at random from the pool
 ---@field maxEnemies integer nearest enemies considered (scoring and line of sight)
 ---@field maxTraces integer line of sight traces per pick; past it a candidate counts as seen
+---@field maxSafety integer candidates receiving up to two geometry traces in a strict pick
 ---@field maxMs number time limit of one pick in the in-game measurement
 
 ---Engine checks of a candidate, injected into PW.Spawns._Choose (the glue does traces, tests use fakes).
@@ -54,6 +55,8 @@
 ---Options of PW.Spawns.Pick. Every field is optional; defaults come from the active mode and the match state.
 ---@class PW.SpawnPickOpts
 ---@field all? boolean use every point of the map; default: true for respawns and in modes without teams
+---@field safe? boolean validate supported, empty standing hulls and search beyond the scored sample if needed
+---@field sideOnly? boolean never use a point outside the player's side, even when that side has no points
 ---@field first? boolean first spawn of the match (team zone); default: the player has not spawned during LIVE
 ---@field teamBonus? boolean reward nearby teammates; default: the active mode has teams (FFA: false)
 ---@field sample? integer candidates to evaluate; default Budget.sample
@@ -68,7 +71,7 @@
 ---@class PW.SpawnStats
 ---@field candidates integer sampled candidates
 ---@field probed integer candidates checked with traces
----@field traces integer hull and line of sight traces
+---@field traces integer ground, standing hull and line of sight traces
 ---@field ms number wall time of the pick
 
 ---Internal (server): state of the spawns module.
@@ -77,6 +80,7 @@
 ---@field spawned table<any, true> players that spawned during this LIVE
 ---@field protect table<any, number> CurTime() at which spawn protection ends, by player
 ---@field stats? PW.SpawnStats
+---@field overflow table<integer, PW.SpawnCandidate[]> topology-qualified overflow by first-spawn bank (0: unzoned)
 
 ---Spawn selection and spawn protection (T-2.9; 03-mapdata.md d.7).
 ---@class PW.SpawnsLib
@@ -107,6 +111,8 @@
 ---@field _ProtectionTime fun(): number
 ---Internal (server): whether a standing player hull fits at pos; filter is ignored by the trace.
 ---@field _HullClear? fun(pos: Vector, filter: Entity?): boolean
+---@field _Occupied fun(pos: Vector, occupied: Vector[]): boolean
+---@field _SafePoint? fun(pos: Vector, ply: Player, occupied: Vector[], stats?: PW.SpawnStats): Vector?
 ---Internal: NW2 key of the protection end time.
 ---@field _ProtectKey string
 ---Internal: a fresh store (tests swap PW._Spawns).

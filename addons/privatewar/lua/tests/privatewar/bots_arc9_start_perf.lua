@@ -61,7 +61,8 @@ local function instrument(test)
     local makeStub = test.makeStub
     local bots, loadout = must(PW.BotLoadouts), must(PW.Loadout)
     local assign, pool, give = bots.Assign, bots.PoolFor, loadout.Give
-    local notify, ammoGive, adapterCall = PW.Notify, PW.WeaponAmmo.Give, PW.Adapters.Call
+    local notify, ammoGive, ammoProvision, adapterCall = PW.Notify, PW.WeaponAmmo._GiveDeferred,
+        PW.WeaponAmmo._Provision, PW.Adapters.Call
     local phase = must(PW.Match)._SetPhase
     makeStub(bots, "PoolFor").with(function(...) return timed(test, "pool", pool, ...) end)
     makeStub(bots, "Assign").with(function(...)
@@ -80,7 +81,8 @@ local function instrument(test)
         end
         return timed(test, "give", give, ply, ...)
     end)
-    makeStub(PW.WeaponAmmo, "Give").with(function(...) return timed(test, "weaponGive", ammoGive, ...) end)
+    makeStub(PW.WeaponAmmo, "_GiveDeferred").with(function(...) return timed(test, "weaponGive", ammoGive, ...) end)
+    makeStub(PW.WeaponAmmo, "_Provision").with(function(...) return timed(test, "weaponGive", ammoProvision, ...) end)
     makeStub(PW.Adapters, "Call").with(function(adapter, method, ...)
         if method == "Apply" then return timed(test, "apply", adapterCall, adapter, method, ...) end
         return adapterCall(adapter, method, ...)

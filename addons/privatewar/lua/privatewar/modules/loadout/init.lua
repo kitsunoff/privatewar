@@ -17,7 +17,7 @@ local function giveSlot(ply, items, given, entities)
     ---@type Weapon?
     local first
     for index, class in ipairs(items) do
-        local wep = PW.WeaponAmmo.Give(ply, class)
+        local wep = PW.WeaponAmmo._GiveDeferred(ply, class)
         if wep ~= nil then
             given[#given + 1], entities[#entities + 1] = class, wep
             if index == 1 then first = wep end
@@ -44,7 +44,15 @@ function lib.Give(ply, loadout)
     end
     -- The gunsmith identifies the selected class by the original loadout reference.
     lib._GunsmithOnGive(ply, loadout, firsts)
-    lib._PrepareForBot(ply, entities)
+    ---@type Weapon[]
+    local owned = {}
+    if IsValid(ply) then
+        for _, wep in ipairs(entities) do
+            if IsValid(wep) and wep:GetOwner() == ply then owned[#owned + 1] = wep end
+        end
+    end
+    lib._PrepareForBot(ply, owned)
+    for _, wep in ipairs(owned) do PW.WeaponAmmo._Provision(ply, wep) end
     if given[1] ~= nil then ply:SelectWeapon(given[1]) end
     -- T-4.4: other slot kinds (perks) apply the new loadout here, on spawn and when a mode gives a new loadout.
     PW.Notify("PW_LoadoutGiven", ply, applied)

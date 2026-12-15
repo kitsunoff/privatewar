@@ -11,6 +11,9 @@
 ---suppressed (adapter SuppressDefaultAmmo), the clip is filled and the reserve of GetAmmoType is set to magazines
 ---times the clip size. Returns nil if the class is unsupported, the player already holds it, or nothing was given.
 ---@field Give fun(ply: Player, class: string, opts?: PW.WeaponGiveOptions): Weapon?
+---Internal loadout path: give and suppress defaults, then provision once after the build and bot preparation.
+---@field _GiveDeferred fun(ply: Player, class: string): Weapon?
+---@field _Provision fun(ply: Player, wep: Weapon, opts?: PW.WeaponGiveOptions)
 ---Internal, pure: the reserve for a clip size and a number of magazines (rounded down, never negative). A weapon
 ---without a clip (capacity of 0 or less) gets one round per magazine.
 ---@field _ReserveFor fun(capacity: number, magazines: number): integer

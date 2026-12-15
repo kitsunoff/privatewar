@@ -97,6 +97,34 @@ return {
             end
         },
         {
+            name = "Initial round: blocked roster recovers to LOBBY and a new start can succeed",
+            func = function(state)
+                local rules = must(PW.MatchRules)
+                local blocked = true
+                local fake = { IsValid = function() return true end, Alive = function() return false end }
+                    --[[@as Player]]
+                stub(rules, "Spawn").with(function() return not blocked end)
+                local record = PW.Notify
+                rawset(PW, "Notify", function(name, ...)
+                    record(name, ...)
+                    if name == "PW_MatchStart" then must(rules.SpawnAll)({ fake }) end
+                end)
+                expect(match().Start(modeOf(state))).to.beTrue()
+                match()._SetPhase("LIVE")
+                expect(match().GetPhase()).to.equal("LOBBY")
+                expect(match().GetAbortReason()).to.equal("No safe spawn available for every participant")
+                for _, name in ipairs(state.events --[[@as string[] ]]) do
+                    expect(name == "PW_RoundStart").to.beFalse()
+                end
+                blocked = false
+                expect(match().Start(modeOf(state))).to.beTrue()
+                match()._SetPhase("LIVE")
+                expect(match().GetPhase()).to.equal("LIVE")
+                expect(match().GetAbortReason()).to.beNil()
+                match().Abort("initial recovery test complete")
+            end
+        },
+        {
             name = "Spawn wrapper: exactly one post-spawn signal follows synchronous base and loadout initialization",
             func = function()
                  ---@type string[]
