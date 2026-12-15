@@ -74,8 +74,83 @@ done
 printf '%s\n' '{"jump_min_samples":5}' >"$tmp/custom.json"
 bash "$here/runtime-query.sh" --anomalies "$tmp/custom.json" "$tmp/rich.jsonl" >"$tmp/custom.out"
 jq --exit-status '.anomalies.groups[0].jump.status == "BELOW_THRESHOLD" and .anomalies.config.jump_min_samples == 5' "$tmp/custom.out" >/dev/null
-for invalid in '{"max_pair_gap_seconds":0}' '{"jump_min_samples":1.5}' '{"extra":3}' '{"min_pair_gap_seconds":2,"max_pair_gap_seconds":1}' '{"jump_min_samples":"3"}' '[]' '{} {}'; do
+for invalid in '{"max_pair_gap_seconds":0}' '{"idle_min_pairs":1.5}' '{"repath_min_delta":0}' '{"min_move_intent":0}' '{"idle_max_displacement":-1}' '{"jump_min_samples":1.5}' '{"extra":3}' '{"min_pair_gap_seconds":2,"max_pair_gap_seconds":1}' '{"jump_min_samples":"3"}' '[]' '{} {}'; do
     printf '%s\n' "$invalid" >"$tmp/bad.json"
     if bash "$here/runtime-query.sh" --anomalies "$tmp/bad.json" "$tmp/rich.jsonl" >"$tmp/bad.out" 2>&1; then echo "invalid config accepted: $invalid" >&2; exit 1; fi
+done
+# New additive intent and exact goal identity: three stationary adjacent pairs and three observed repath increments.
+jq --compact-output 'if .kind == "sample" then .intentMove=10 | .pos="0 0 0" | .path=[10,20,30] | .goalInstance=41 | .repaths=(.time - 1) else . end' "$tmp/rich.jsonl" >"$tmp/goal.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/config.json" "$tmp/goal.jsonl" >"$tmp/goal.out"
+jq --exit-status '.anomalies.groups[0] as $g | $g.idle.status == "OBSERVED" and $g.idle.known == 3 and $g.idle.max_consecutive == 3 and $g.repaths.status == "OBSERVED" and $g.repaths.known == 3 and $g.repaths.goals[0].goal_instance == 41 and $g.repaths.goals[0].observed_delta == 3' "$tmp/goal.out" >/dev/null
+# Repaths are separated per entity + exact goal, never carried across gaps, observed deaths or counter decreases.
+jq --compact-output 'if .kind == "sample" then .repaths=0 else . end' "$tmp/goal.jsonl" >"$tmp/no-repaths.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/config.json" "$tmp/no-repaths.jsonl" >"$tmp/no-repaths.out"
+jq --exit-status '.anomalies.groups[0].repaths.status == "BELOW_THRESHOLD" and .anomalies.groups[0].repaths.known == 3 and .anomalies.groups[0].repaths.goals[0].observed_delta == 0' "$tmp/no-repaths.out" >/dev/null
+jq --compact-output 'if .kind == "sample" and .time == 3 then .goalInstance=42 | .repaths=0 elif .kind == "sample" and .time == 4 then .goalInstance=42 | .repaths=1 else . end' "$tmp/goal.jsonl" >"$tmp/goals.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/config.json" "$tmp/goals.jsonl" >"$tmp/goals.out"
+jq --exit-status '.anomalies.groups[0].repaths.known == 2 and ([.anomalies.groups[0].repaths.goals[].observed_delta] == [1,1])' "$tmp/goals.out" >/dev/null
+jq --compact-output 'if .kind == "sample" and .time == 3 then .repaths=0 else . end' "$tmp/goal.jsonl" >"$tmp/reset.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/config.json" "$tmp/reset.jsonl" >"$tmp/reset.out"
+jq --exit-status '.anomalies.groups[0].repaths.status == "NOT_MEASURED" and .anomalies.groups[0].repaths.known == 0 and (.anomalies.groups[0].repaths.goals | length) == 0 and .anomalies.groups[0].repaths.counter_resets == 1 and .anomalies.groups[0].repaths.quarantined_segments == 1' "$tmp/reset.out" >/dev/null
+# Repath request deltas remain measurable while a sampled path is empty or unavailable.
+jq --compact-output 'if .kind == "sample" then .path=[] else . end' "$tmp/goal.jsonl" >"$tmp/pending-path.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/config.json" "$tmp/pending-path.jsonl" >"$tmp/pending-path.out"
+jq --exit-status '.anomalies.groups[0].idle.status == "NOT_MEASURED" and .anomalies.groups[0].repaths.goals[0].observed_delta == 3' "$tmp/pending-path.out" >/dev/null
+# The same numeric goal ID after an entity change is a separate segment, not one accumulated threshold.
+jq --compact-output 'if .kind == "sample" and .time >= 3 then .entity=70 | .repaths=(.time - 3) else . end' "$tmp/goal.jsonl" >"$tmp/entity-goal.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/config.json" "$tmp/entity-goal.jsonl" >"$tmp/entity-goal.out"
+jq --exit-status '.anomalies.groups[0].repaths.status == "BELOW_THRESHOLD" and .anomalies.groups[0].repaths.known == 2 and ([.anomalies.groups[0].repaths.goals[].observed_delta] == [1,1]) and ([.anomalies.groups[0].repaths.goals[].entity] == [7,70])' "$tmp/entity-goal.out" >/dev/null
+# Missing or invalid fields, an empty path and absent intent must not turn into zero measurements.
+for mutation in 'del(.intentMove)' '.intentMove=-1' 'del(.pos)' '.pos="bad"' '.path=[]' '.path=[1,2]' 'del(.path)' 'del(.goalInstance)' '.goalInstance=0' '.goalInstance=1.5' 'del(.repaths)' '.repaths=-1' '.repaths=1.5'; do
+    jq --compact-output "if .kind == \"sample\" then $mutation else . end" "$tmp/goal.jsonl" >"$tmp/goal-mutation.jsonl"
+    bash "$here/runtime-query.sh" --anomalies "$tmp/config.json" "$tmp/goal-mutation.jsonl" >"$tmp/goal-mutation.out"
+    case $mutation in
+        *goalInstance*|*repaths*) jq --exit-status '.anomalies.groups[0].repaths.status == "NOT_MEASURED"' "$tmp/goal-mutation.out" >/dev/null ;;
+        *) jq --exit-status '.anomalies.groups[0].idle.status == "NOT_MEASURED"' "$tmp/goal-mutation.out" >/dev/null ;;
+    esac
+done
+# A LIVE -> non-LIVE -> LIVE excursion or duplicate frame never bridges adjacent retained samples.
+for mutation in 'if .time == 2 then .phase="LOBBY" else . end' 'if .time == 2 then .time=1 | .tick=1 else . end'; do
+    jq --compact-output "if .kind == \"sample\" then $mutation else . end" "$tmp/goal.jsonl" >"$tmp/interrupted.jsonl"
+    bash "$here/runtime-query.sh" --anomalies "$tmp/config.json" "$tmp/interrupted.jsonl" >"$tmp/interrupted.out"
+    jq --exit-status 'all(.anomalies.groups[]; .idle.status != "OBSERVED" and .repaths.known <= 1)' "$tmp/interrupted.out" >/dev/null
+done
+# A death event must break a pair even when it has no match or round ordinal in the grouped stream.
+jq --compact-output 'if .kind == "sample" and .time == 2 then .kind="death" | .time=1.5 | .round=2 else . end' "$tmp/goal.jsonl" >"$tmp/foreign-death.jsonl"
+printf '%s\n' '{"max_pair_gap_seconds":3,"idle_min_pairs":1,"repath_min_delta":1}' >"$tmp/wide.json"
+bash "$here/runtime-query.sh" --anomalies "$tmp/wide.json" "$tmp/foreign-death.jsonl" >"$tmp/foreign-death.out"
+jq --exit-status '[.anomalies.groups[] | select(.round == 1) | .idle.known] == [1] and [.anomalies.groups[] | select(.round == 1) | .repaths.known] == [1]' "$tmp/foreign-death.out" >/dev/null
+# Configurable large gaps must not bridge an intervening phase, and duplicate frame peers are ambiguous.
+printf '%s\n' '{"max_pair_gap_seconds":3,"idle_min_pairs":1,"repath_min_delta":1}' >"$tmp/wide.json"
+jq --compact-output 'if .kind == "sample" and .time == 2 then .phase="LOBBY" else . end' "$tmp/goal.jsonl" >"$tmp/intervening.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/wide.json" "$tmp/intervening.jsonl" >"$tmp/intervening.out"
+jq --exit-status '[.anomalies.groups[] | select(.phase == "LIVE") | .idle.known] == [1] and [.anomalies.groups[] | select(.phase == "LIVE") | .repaths.known] == [1]' "$tmp/intervening.out" >/dev/null
+jq --compact-output 'if .kind == "sample" and .time == 2 then ., . else . end' "$tmp/goal.jsonl" >"$tmp/duplicate-peer.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/wide.json" "$tmp/duplicate-peer.jsonl" >"$tmp/duplicate-peer.out"
+jq --exit-status '.anomalies.groups[0].idle.known == 1 and .anomalies.groups[0].repaths.known == 1' "$tmp/duplicate-peer.out" >/dev/null
+# All timestamps involved in a repeated duplicate are ambiguous, even when the config lowers the threshold.
+jq --compact-output 'if .kind == "sample" and .time == 2 then ., . elif .kind == "sample" and .time >= 3 then empty else . end' "$tmp/goal.jsonl" >"$tmp/end-duplicate.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/wide.json" "$tmp/end-duplicate.jsonl" >"$tmp/end-duplicate.out"
+jq --exit-status '.anomalies.groups[0].idle.status == "NOT_MEASURED" and .anomalies.groups[0].repaths.status == "NOT_MEASURED"' "$tmp/end-duplicate.out" >/dev/null
+# Non-sample phase/round events also delimit identity even if ordinal values repeat.
+jq --compact-output 'if .kind == "sample" and .time == 2 then .kind="phase" | .time=1.5 else . end' "$tmp/goal.jsonl" >"$tmp/phase-event.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/wide.json" "$tmp/phase-event.jsonl" >"$tmp/phase-event.out"
+jq --exit-status '.anomalies.groups[0].idle.known == 1 and .anomalies.groups[0].repaths.known == 1' "$tmp/phase-event.out" >/dev/null
+# Custom thresholds are applied; visible displacement above tolerance stays below the idle threshold.
+printf '%s\n' '{"idle_min_pairs":2,"idle_max_displacement":2,"min_move_intent":5,"repath_min_delta":2}' >"$tmp/move-config.json"
+bash "$here/runtime-query.sh" --anomalies "$tmp/move-config.json" "$tmp/goal.jsonl" >"$tmp/move-config.out"
+jq --exit-status '.anomalies.config.idle_min_pairs == 2 and .anomalies.groups[0].idle.status == "OBSERVED" and .anomalies.groups[0].repaths.status == "OBSERVED"' "$tmp/move-config.out" >/dev/null
+jq --compact-output 'if .kind == "sample" then .pos=((.time * 10 | tostring) + " 0 0") else . end' "$tmp/goal.jsonl" >"$tmp/moved.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/move-config.json" "$tmp/moved.jsonl" >"$tmp/moved.out"
+jq --exit-status '.anomalies.groups[0].idle.status == "BELOW_THRESHOLD" and .anomalies.groups[0].idle.known == 3' "$tmp/moved.out" >/dev/null
+# No movement intent is a measured negative, not idle while trying to move.
+jq --compact-output 'if .kind == "sample" then .intentMove=0 else . end' "$tmp/goal.jsonl" >"$tmp/no-intent.jsonl"
+bash "$here/runtime-query.sh" --anomalies "$tmp/config.json" "$tmp/no-intent.jsonl" >"$tmp/no-intent.out"
+jq --exit-status '.anomalies.groups[0].idle.status == "BELOW_THRESHOLD"' "$tmp/no-intent.out" >/dev/null
+# Nonconsecutive samples, timestamps, death, phase or entity boundaries cannot form eligible pairs.
+for mutation in 'if .time >= 3 then .time += 3 else . end' 'if .time == 3 then .time=2 else . end' 'if .time == 3 then .entity=70 else . end' 'if .time == 3 then .alive=false else . end' 'if .time == 3 then .phase="LOBBY" else . end' 'if .time == 3 then .kind="death" else . end'; do
+    jq --compact-output "if .kind == \"sample\" then $mutation else . end" "$tmp/goal.jsonl" >"$tmp/boundary.jsonl"
+    bash "$here/runtime-query.sh" --anomalies "$tmp/config.json" "$tmp/boundary.jsonl" >"$tmp/boundary.out"
+    jq --exit-status 'all(.anomalies.groups[]; .idle.status != "OBSERVED" and .repaths.known < 3)' "$tmp/boundary.out" >/dev/null
 done
 printf '[runtime-anomalies] offline fixtures passed\n'

@@ -60,7 +60,11 @@ The configuration overrides any subset of these **illustrative, uncalibrated** d
   "empty_min_samples": 3,
   "max_cache_age_seconds": 1,
   "min_pair_gap_seconds": 0.5,
-  "max_pair_gap_seconds": 1.5
+  "max_pair_gap_seconds": 1.5,
+  "idle_min_pairs": 3,
+  "idle_max_displacement": 1,
+  "min_move_intent": 1,
+  "repath_min_delta": 3
 }
 ```
 
@@ -68,14 +72,27 @@ Unknown keys, nonpositive or invalid numbers, noninteger counts and reversed pai
 low-confidence sampled pattern, not a diagnosis; `BELOW_THRESHOLD` applies to known observations in this window and
 never proves absence. `NOT_MEASURED` means required inputs or active samples are unavailable. Every group reports known
 sample denominators, active samples and ineligible behavior pairs; missing fields, dead bots and spectators are not
-zero. Gap, duplicate timestamp, entity change and observed spawn/death break consecutive comparisons for all four
-detectors. These are sampled sequences, not uninterrupted durations. Incomplete or dropped inputs carry a warning.
+zero. Gap, duplicate timestamp, entity change and observed spawn/death break consecutive comparisons for the original
+four detectors. These are sampled sequences, not uninterrupted durations. Incomplete or dropped inputs carry a warning.
 
 Jump means repeated sampled intent, not attempts. Behavior counts compare consecutive sampled labels, not all brain
 transitions. Cached-visible, inactive-fire samples require fresh contact and tactics caches, a known contact source,
 known attack state, zero previous-interval bullet calls and no cached reload; cache visibility is not current LOS and no
 cause is inferred. Empty requires a known active weapon, nonnegative clip, positive cached capacity and fresh cached
 reserve; both clip and reserve must be zero. This is not evidence of a reload failure. Spawn proximity reuses the base
-32-unit/0.25-second pairs, not hull overlap; start limits are unavailable. Movement intent and exact goal identity are not exposed, so idle and
-per-goal repath accumulation are `NOT_MEASURED`; rounded debug coordinates do not identify a goal. Some bots may be
-skipped above the sampler limit. None of these observations replace device tests.
+32-unit/0.25-second pairs, not hull overlap; start limits are unavailable. Some bots may be skipped above the sampler
+limit. None of these observations replace device tests.
+
+When the newer sampler provides `intentMove` and `goalInstance`, idle compares adjacent active samples with a nonempty
+sampled path, known positions and movement intent at least `min_move_intent` at both endpoints. It reports consecutive
+pairs with displacement at most `idle_max_displacement` units; intent is not applied velocity, and no continuous idle,
+collision or cause is implied. `idle_min_pairs` is an illustrative count, not a calibrated time threshold.
+
+Repath deltas require a positive exact goal instance and nonnegative integer counters in consecutive active pairs.
+They are accumulated only within one contiguous entity/goal segment; the maximum segment delta is compared with
+`repath_min_delta`. Deltas count observed changes in the request counter, not completed paths; a path may be pending
+or unavailable. Counter decrease quarantines the entire segment, including earlier deltas, and is counted separately.
+Neither changed counters between unobserved samples nor goal identity across gaps is inferred. For these two indicators,
+phase/round events, other-phase samples, duplicate timestamps, life boundaries, entity changes and configured time gaps
+break pairs. Older logs without these fields remain `NOT_MEASURED`; an empty sampled path is not proof that no route
+exists. All defaults are illustrative and not calibrated against a representative map set.
