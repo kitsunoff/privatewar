@@ -17,6 +17,12 @@ historical test result into a current pass. Maintain one record per change and l
 
 ## Planned
 
+- [Party modes addon](planned/party-modes-addon.md): four new modes and migration of Infection.
+- [Lambda Players behaviour research](planned/lambda-bot-behaviour-research.md): movement, aggression and weapons.
+- [Realism ruleset](planned/realism-ruleset.md): objective playlist for ARC9 Firearms: Source.
+- [TFA CoD4 playlist](planned/tfa-cod4-playlist.md): pack-specific presets.
+- [Postmatch pass progress](planned/postmatch-pass-progress.md): separate pass stage.
+
 The remaining gameplay/social records below separate the user-approved 2026-11-11 design/API revision from
 unresolved choices and unimplemented work. [Approved contracts](../docs/api/feature-contracts.md) are not gate or
 human-acceptance evidence; planned status is retained.
@@ -30,6 +36,9 @@ human-acceptance evidence; planned status is retained.
 
 ## In progress
 
+- [Battle passes](in-progress/battle-passes.md): Vanilla Pass and reward previews merged; native verification pending.
+- [Crossfire pilot](in-progress/content-pack-1.md): pack and operator rewards merged; full match verification pending.
+- [Weapon card labels](in-progress/weapon-card-class-label.md): merged; game and visual checks pending.
 - [Perk cards on spawn](in-progress/spawn-perk-cards.md): implementation integrated; manual HUD acceptance pending.
 - [Match intro and early spawn](in-progress/match-intro-freeze.md): staged actors integrated; combined game gate pending.
 - [Deck Lua evaluation and fresh-run workflows](in-progress/deck-lua-workflows.md): locked local-file evaluation,
@@ -41,9 +50,8 @@ human-acceptance evidence; planned status is retained.
 - [Automatic Search and Destroy support for `de_` maps](in-progress/snd-de-autodetect.md): runtime merged into
   `main`; game verification and human acceptance pending.
 - [Scheduled events (T-11.16)](in-progress/scheduled-events.md): Lua infrastructure/content candidate; game gates pending.
-- [Stims into the `privatewar-stims` addon](in-progress/stims-into-addon.md): user-approved move of the stim
-  equipment out of the core gamemode (2026-11-30); branch gates run (one unrelated Deck setting failure), PR,
-  merge and the Workshop page update pending.
+- [Stims into the `privatewar-stims` addon](in-progress/stims-into-addon.md): merged with original title restored;
+  the last recorded full suite had one unrelated failure.
 
 ## Blocked
 
