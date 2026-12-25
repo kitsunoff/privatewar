@@ -243,6 +243,7 @@ return {
         {
             name = "Respawn: after PW_RespawnDelay and only while PW_CanRespawn allows it; the base think is blocked",
             func = function(state)
+                stub(match(), "GetAbortReason").returns(nil)
                 local ply = fakePlayer(1)
                 hook.Add("PW_RespawnDelay", listenerId, function() return 0 end)
                 local allowed = false

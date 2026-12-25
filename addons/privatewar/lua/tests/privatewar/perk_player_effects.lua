@@ -33,6 +33,7 @@ local function participant(bot)
         SetWalkSpeed = function(_, n) d.walk = n end, SetRunSpeed = function(_, n) d.run = n end,
         GetJumpPower = function() return d.jump end,
         SetNW2Bool = function(_, key, value) nw[key] = value end,
+        SetNW2Float = function(_, key, value) d[key] = value end,
         SetDSP = function(_, value) d.dsp = value end
     } --[[@as Player]], d
 end

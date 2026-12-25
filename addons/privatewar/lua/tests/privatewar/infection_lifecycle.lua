@@ -107,6 +107,7 @@ local function fixture(stubber, rounds, count)
     bind(player, "GetAll", function() return f.players end)
     bind(player, "GetHumans", function() return {} end) -- no fake entity is ever a net recipient
     bind(must(PW.Match), "GetPhase", function() return "LIVE" end)
+    bind(must(PW.Match), "GetAbortReason", function() return f.aborts[#f.aborts] end)
     bind(must(PW.Match), "Abort", function(reason)
         f.aborts[#f.aborts + 1] = reason
         print("[PW] Infection fixture abort: " .. reason .. ", count " .. #f.aborts)
@@ -135,6 +136,7 @@ local function fixture(stubber, rounds, count)
         d.resolved = must(PW.Loadout).Resolve(ply)
         must(must(PW.Operators).Refresh)(ply)
         PW.Notify("PW_PlayerSpawned", ply)
+        return true
     end)
     return f
 end

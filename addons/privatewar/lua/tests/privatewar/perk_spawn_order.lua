@@ -98,6 +98,8 @@ local function nativeSpawn(role, check)
     hook.Add("PW_LoadoutGiven", "PW_Test_PerkSpawn", function(ply)
         if ply == bot then count = count + 1 end
     end)
+    local previousAbort = PW._Match.abortReason
+    PW._Match.abortReason = nil
     local ok, err = pcall(function()
         -- A separate ordinary control life supplies native baseline values, not repeated Resolve queries.
         must(PW.MatchRules).Spawn(bot)
@@ -136,6 +138,7 @@ local function nativeSpawn(role, check)
     must(PW.Perks).Revoke(bot)
     must(PW.PlayerOverrides).Release(bot)
     must(PW.Equipment).Revoke(bot)
+    PW._Match.abortReason = previousAbort
     rawset(match, "GetPhase", phase)
     if created and IsValid(bot) then bot:Kick("spawn order test done") end
     if not ok then error(err, 0) end
