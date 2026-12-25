@@ -37,18 +37,20 @@ addons are `addons/<name>/`; the dev-only addon is `addons/privatewar-dev/`. Pat
 4. When the agent reports back, verify instead of trusting the report:
    - `git log` / `git diff main...<branch>`: only the lane's directories plus lua/privatewar/types/ and
      lua/tests/privatewar/ changed; every mandatory test case exists by name and is not weakened;
-   - run `nix develop --command make check` yourself in the worktree; run
+   - for documentation-only PRs, apply `AGENTS.md` core rule 4 after full diff review and proceed to step 5
+     without requiring either command to pass;
+   - otherwise run `nix develop --command make check` yourself in the worktree; run
      `nix develop --command make test` only after the user confirms the Deck is free.
    The gate is: scope check (`git diff --stat main...<branch>`), mandatory test names present, and both
    commands green when run by the orchestrator itself in the agent's worktree. No review skill:
    the user judged it too token-expensive.
-5. If green: request authorization to push the feature branch if not already granted. Show the complete
+5. If required gates pass or the documentation-only exception applies: request authorization to push the feature branch if not already granted. Show the complete
    PR title and body and obtain the user's approval before `gh pr create --draft`. After review, merging
    requires separate explicit user approval; once the PR is ready, use `gh pr merge --squash --delete-branch`.
    Never commit or merge locally on main. When a change status changes, move its record into the matching
    `changes/<status>/` directory and update the record, index and inbound links together. Preserve TASKS.md
    requirements and historical evidence.
-   If red: send the agent back with the concrete failure (SendMessage), at most 2 rounds; then stop and
+   If a required gate fails: send the agent back with the concrete failure (SendMessage), at most 2 rounds; then stop and
    report to the user. If a gate cannot run (including when the user has not confirmed the Deck is free),
    report it as skipped and the merge gate as incomplete; do not push, create a PR or merge automatically.
 6. At a CP-* row: stop, print the checkpoint checklist for the user, wait for their report.
@@ -141,7 +143,7 @@ Setup in the worktree (it is fresh):
    separate explicit user approval. The orchestrator handles the reviewed draft PR workflow.
 
 Run game tests only after the user confirms the Deck is free. If not authorized, report them skipped;
-the full merge gate remains incomplete.
+the merge gate remains incomplete unless the documentation-only exception applies.
 
 Workflow: follow docs/agent-workflow.md and load the matching skill linked from AGENTS.md. Set `set -o pipefail`
 in the invoking shell. Write tests → authorized game RED (or explicitly unobserved) → implement →

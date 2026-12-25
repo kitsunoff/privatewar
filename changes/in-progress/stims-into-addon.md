@@ -4,7 +4,8 @@ Status: `in-progress`
 
 Recorded: 2026-11-30
 
-Branch `refactor/stims-into-addon` from `origin/main` at `9f5b56b`. Push, PR and merge need separate approval.
+Updated 2026-12-25: the move merged in `47e56fe` and the original title was restored in `f9be16e`.
+All 49 stim cases passed on the branch. A clean full-suite rerun remains unconfirmed (section 5).
 
 ## 1. User request
 

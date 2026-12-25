@@ -51,9 +51,12 @@ Develop directly in this canonical repository (`kitsunoff/privatewar`), on featu
 
 1. One agent per task, each in its own git worktree and branch (`task/T-<n>.<m>-<slug>`, `feat/<slug>`, `fix/<slug>`, `docs/<slug>`), created from the current `main`. At most 3 agents at once; only one of them may use the Deck at a time (the lock handles waiting).
 2. Task order: lowest-numbered task whose dependencies are merged; skip anything blocked by an open design question (`D1`-`D4`) or marked "pending confirmation"; collect those for the user. The full orchestration rules (briefs, model choice, hard rules) are in `.claude/commands/orchestrate.md`; they apply to any agent.
-3. The merge gate, run in the agent's worktree after merging the latest `main` into the branch: `nix develop --command make check` and `nix develop --command make test`, both green (run them with `set -o pipefail` so a failure inside a pipe is not hidden). Plus: scope check with `git diff --stat main...<branch>` (only the lane's directories, `lua/privatewar/types/`, `lua/tests/privatewar/`), and every mandatory test case below exists by name and is not weakened.
+3. Review the full diff against the latest `main` for scope and preservation of mandatory test cases.
+   Documentation-only PRs may skip both merge gates ([AGENTS.md](AGENTS.md), core rule 4).
+   Otherwise run `nix develop --command make check` and `nix develop --command make test` in the agent's
+   worktree after integrating the latest `main`. Both must pass; use `set -o pipefail`.
 4. Copy the git-ignored `.deck.env` (Deck address) from the main checkout into every new worktree.
-5. Never commit or merge locally on `main`. After review and green gates, request authorization to push the feature branch if not already granted. Show the draft PR title and body and obtain the user's approval before `gh pr create --draft`. Merge only with separate explicit user approval, using `gh pr merge --squash --delete-branch` after the PR is ready. No push, PR creation or merge is automatic.
+5. Never commit or merge locally on `main`. After review and any required gates pass, request authorization to push the feature branch if not already granted. Show the draft PR title and body and obtain the user's approval before `gh pr create --draft`. Merge only with separate explicit user approval, using `gh pr merge --squash --delete-branch` after the PR is ready. No push, PR creation or merge is automatic.
 6. Commits: `git commit --signoff`, semantic message, trailer `Assisted-by: LLM` only. Never `--no-verify`.
 
 ### Steam Deck rules
