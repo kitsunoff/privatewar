@@ -104,6 +104,10 @@ Private plans, logs, screenshots, credentials and machine/connection details nev
 
 ## 5. Verification commands and device boundary
 
+For documentation-only PRs, review the entire diff against the base before applying
+[AGENTS.md core rule 4](../AGENTS.md). Neither `make check` nor `make test` blocks these merges.
+Report any actual failures accurately. Keep pre-commit hooks enabled.
+
 Run lint/type/test tools only through Nix. The first line sets the invoking shell's pipeline behavior:
 
 ```sh
@@ -150,4 +154,4 @@ product/model trailers or local main merge. Push, draft PR title/body approval, 
 Report: branch/base/commits; owned files and actual changes; mandatory clause → exact suite/case mapping;
 RED/GREEN observed or not; commands/exit codes and actual passed/failed/skipped counts; example verification method;
 unrun checks with reasons; manual/performance/P2P/controller checkpoints still pending. Missing game permission
-means the merge gate is incomplete even for a documentation-only task. Do not publish raw private evidence.
+leaves the merge gate incomplete when game tests are required. Do not publish raw private evidence.
