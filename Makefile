@@ -50,6 +50,7 @@ agent-guides:
 	bash scripts/check/agent-guides-selftest.sh
 
 check: lint types markdown rules agent-guides
+	bash scripts/check/pre-commit-selftest.sh
 	bash scripts/check/selftest.sh
 	bash scripts/package/selftest.sh
 	bash scripts/deck/publish-selftest.sh
