@@ -150,6 +150,7 @@ return {
                 PW.ActiveMode = mode
                 stub(player, "GetAll").with(function() return bots end)
                 stub(must(PW.Match), "GetPhase").with(function() return "LIVE" end)
+                stub(must(PW.Match), "GetAbortReason").returns(nil)
                 begin(mode, bots)
                 local seed = must(PW.Infection).Role(bots[1]) == "infected" and bots[1] or bots[2]
                 local target = seed == bots[1] and bots[2] or bots[1]
@@ -247,6 +248,7 @@ return {
                 PW.ActiveMode = mode
                 stub(player, "GetAll").with(function() return bots end)
                 stub(must(PW.Match), "GetPhase").with(function() return "LIVE" end)
+                stub(must(PW.Match), "GetAbortReason").returns(nil)
                 begin(mode, bots)
                 local seed = must(PW.Infection).Role(bots[1]) == "infected" and bots[1] or bots[2]
                 local survivor = seed == bots[1] and bots[2] or bots[1]

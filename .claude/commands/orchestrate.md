@@ -167,7 +167,8 @@ Known type-checker traps (LuaLS is strict, every diagnostic is an error):
 - player slots are nearly exhausted at maxplayers 12: reuse shared bots in beforeAll/afterAll, create at most 2;
 - bridge commands sent during a map change are lost;
 - `GM:` methods already declared by the GLua annotations need `rawset(GM, ...)`;
-- pre-commit checks the whole project: commit annotations with the code and keep the working tree type-clean;
+- pre-commit checks Markdown alone for `.md`-only commits and the whole project otherwise;
+  commit annotations with the code and keep the working tree type-clean;
 - `table.Copy` on a list of registry entities copies the entities themselves, and `PW.Call` then treats the
   copies as invalid: copy such lists by hand (`for i, v in ipairs(list) do copy[i] = v end`);
 - `net.WriteTable` is forbidden (DESIGN.md global rule 4);

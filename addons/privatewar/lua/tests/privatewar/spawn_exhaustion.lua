@@ -235,7 +235,8 @@ return {
                 stub(PW, "Ask").with(function(name, ply)
                     if name == "PW_SelectSpawn" and ply ~= admitted then return false end
                 end)
-                local mode = setmetatable({ _Prepare = function() return true end }, { __index = base })
+                local mode = setmetatable({ _Rounds = base._NewState(2, 2, 0, 60, 5),
+                    _Prepare = function() return true end }, { __index = base })
                     --[[@as PW.RoundBase]]
                 mode:_Run({ { kind = "start", round = 2, swapped = false, respawn = true } })
                 expect(stillConnected.callCount > 0).to.beTrue()

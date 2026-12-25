@@ -135,7 +135,8 @@ if [[ -n "$expected" ]]; then
     if [[ "$action" == capture ]]; then
         [[ -f "$path" && ! -L "$path" ]] || exit 1
         exec 9<"$path"
-        read -r inode size < <(stat --dereference --format='%d:%i %s' /dev/fd/9) || exit 1
+        # GNU stat on stdin uses fstat; macOS /dev/fd can report a different device ID.
+        read -r inode size < <(stat --format='%d:%i %s' - <&9) || exit 1
         [[ -z "$fingerprint" || "$inode" == "$fingerprint" ]] || exit 1
         ((size >= start)) || exit 1
         [[ "$(identity "$pid" 2>/dev/null)" == "$expected" ]] || exit 1

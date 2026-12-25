@@ -87,6 +87,7 @@ return {
         {
             name = "A dead bot respawns in LIVE without any PlayerDeathThink call (the engine thinks no dead bot)",
             func = function()
+                stub(match(), "GetAbortReason").returns(nil)
                 local deadBot, aliveBot, deadHuman = fakePlayer(true, false), fakePlayer(true, true),
                     fakePlayer(false, false)
                 stubPlayers({ deadBot, aliveBot, deadHuman })

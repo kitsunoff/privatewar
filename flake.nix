@@ -93,8 +93,7 @@
           '';
         };
 
-      # Git hooks (T-0.7). pre-commit runs the fast gates over the whole project: they take seconds and
-      # types cross file boundaries, so checking only staged files would miss breakage.
+      # Choose gates by the staged diff, but keep each gate project-wide (types cross files).
       gitHooksFor =
         system: pkgs:
         let
@@ -104,16 +103,37 @@
             name = description;
             entry = pkgs.lib.getExe (gateCommand pkgs self' name);
             pass_filenames = false;
+            # pre-commit's file list omits deletions and the old side of renames.
+            always_run = true;
             stages = [ "pre-commit" ];
           };
+          luaHook = name: description:
+            let
+              hook = gateHook name description;
+            in
+            hook // {
+              verbose = true;
+              entry = pkgs.lib.getExe (pkgs.writeShellApplication {
+                name = "pw-pre-commit-${name}";
+                runtimeInputs = [ pkgs.gitMinimal ];
+                text = ''
+                  if git diff --cached --no-renames --quiet -- ':(exclude)*.md' &&
+                     [[ -n "$(git diff --cached --name-only -- '*.md')" ]]; then
+                    echo "Markdown-only commit: skipping ${name}"
+                    exit 0
+                  fi
+                  exec ${hook.entry}
+                '';
+              });
+            };
         in
         git-hooks.lib.${system}.run {
           src = ./.;
           hooks = {
-            pw-lint = gateHook "lint" "glualint";
-            pw-types = gateHook "types" "lua-language-server --check";
+            pw-lint = luaHook "lint" "glualint";
+            pw-types = luaHook "types" "lua-language-server --check";
             pw-markdown = gateHook "markdown" "markdownlint-cli2";
-            pw-rules = gateHook "rules" "size limits and net.WriteTable";
+            pw-rules = luaHook "rules" "size limits and net.WriteTable";
           };
         };
 

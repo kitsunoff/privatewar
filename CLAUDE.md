@@ -40,6 +40,12 @@ Practical coding workflows: `AGENTS.md` "Coding skills" and `docs/agent-workflow
 10. **Publishing and language.** Public text (code, comments, docs, commits) is English only. Private content, including the local manual checklist listed in `scripts/export/local-only.txt`, must stay outside the public repository and any published tree; the checklist may be written in the maintainer's language. The export tooling is optional, not the development workflow (`docs/publishing.md`).
 11. **Canonical development repository:** this repository (`kitsunoff/privatewar`). Develop directly here on feature branches; never commit or merge locally on `main`. Changes reach `main` only through reviewed PRs, draft by default. Push only with the user's authorization. Show the PR title and body and obtain approval before creating it; merging needs separate explicit user approval and `gh pr merge --squash --delete-branch`. Commits: `git commit --signoff`, semantic messages with the trailer `Assisted-by: LLM`. Code and docs stay in English (chat with the maintainer may use another language).
 
+### Pre-commit scope
+
+When the staged diff contains only `.md` files, pre-commit runs just the Markdown gate.
+Any other path, including a deleted or renamed Lua file, triggers all four project-wide checks.
+Use `nix develop --command make check` for the full suite regardless of the index.
+
 ## Third-party code
 
 1. Write original project implementations from the design; do not copy third-party addon/research implementations.

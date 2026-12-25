@@ -33,6 +33,9 @@ The historical playtest-followup PR-pending references below are superseded by m
 subsequent spawn/bot/scoreboard/ARC9 work is present through `2f58518`. These are implementation history,
 not new game/performance/human-checkpoint pass claims. Inspect the current base before choosing work.
 
+For T-0.7, staged changes confined to `.md` files run only the Markdown gate. Any other staged path
+requires all four project-wide checks. `scripts/check/pre-commit-selftest.sh` exercises the generated hooks.
+
 ### Publishing
 
 Develop directly in this canonical repository (`kitsunoff/privatewar`), on feature branches and through reviewed PRs, draft by default. The former research checkout is historical only. Push only with the user's authorization; show the PR title and body and obtain approval before creating it. Merging requires separate explicit user approval. Public text is English only; private content must stay outside the public repository and any published tree. `scripts/export/public.sh` remains optional tooling for a filtered snapshot, not a required development step. See `docs/publishing.md`.

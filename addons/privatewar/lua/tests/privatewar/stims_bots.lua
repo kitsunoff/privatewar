@@ -79,6 +79,7 @@ return {
                 local loadout = assert(PW.Loadout)
                 local resolve = loadout.Resolve
                 stub(match, "GetPhase").with(function() return "LIVE" end)
+                stub(match, "GetAbortReason").returns(nil)
                 state.oldMode, state.modeSet = PW.ActiveMode, true
                 PW.ActiveMode = assert(PW.Modes.Get("ffa"))
                 -- A preceding group may have queued a Kick while its bot still looks alive.

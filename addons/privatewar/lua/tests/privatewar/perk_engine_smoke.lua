@@ -16,10 +16,15 @@ local function withBot(body)
     assert(IsValid(bot), "perk smoke needs a native player slot")
     local match = must(PW.Match)
     local phase, mode = match.GetPhase, PW.ActiveMode
+    local previousAbort = PW._Match.abortReason
+    PW._Match.abortReason = nil
     rawset(match, "GetPhase", function() return "LIVE" end)
     PW.ActiveMode = must(PW.Modes.Get("ffa"))
-    must(PW.MatchRules).Spawn(bot)
-    local ok, err = pcall(body, bot)
+    local ok, err = pcall(function()
+        assert(must(PW.MatchRules).Spawn(bot), "perk smoke needs a successful live spawn")
+        body(bot)
+    end)
+    PW._Match.abortReason = previousAbort
     must(PW.Perks).Revoke(bot)
     must(PW.Equipment).Revoke(bot)
     must(PW.Throwables).ClearBlind(bot)
