@@ -252,6 +252,8 @@ function ai.Deploy(inst, owner)
     npc:SetEnemy(NULL)
     if inst.AIFlight then
         npc:Input("GunOff")
+        -- Request a native aimed lead shot rather than replacing the gun's trajectory or spread.
+        npc:Input("EnableDeadlyShooting")
         npc:Input("MissileOff")
         npc:Input("StopCarpetBombing")
         npc:Fire("DropBombDelay", tostring(assert(inst.Duration) + 20))

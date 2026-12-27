@@ -142,6 +142,28 @@ return {
             end
         },
         {
+            name = "AI rounds: preserve base damage and native ballistics, override only helicopter ammo",
+            func = function()
+                stub(ai(), "CanFire").returns(true)
+                local npc = {} --[[@as NPC]]
+                for _, id in ipairs({ "attack_helicopter", "sentry" }) do
+                    local def = definition(id)
+                    local inst = fixture({ AINPC = npc, _Owner = owner, AIFlight = def.AIFlight,
+                        ClassName = id, AIDamage = def.AIDamage })
+                    local ammo = def.AIFlight and "HelicopterGun" or "Pistol"
+                    local shot = { AmmoType = ammo, Src = Vector(4, 5, 6), Dir = Vector(0, 1, 0),
+                        Spread = Vector(0.17, 0.17, 0.17), Num = 5, Damage = 0 }
+                    expect(ai().Intercept(inst, npc, shot)).to.beFalse()
+                    local bullet = assert(inst.AIPending).bullet
+                    expect(bullet.AmmoType).to.equal(def.AIFlight and "AR2" or "Pistol")
+                    expect(bullet.Damage).to.equal(assert(def.AIDamage))
+                    expect(bullet.Src == shot.Src and bullet.Dir == shot.Dir).to.beTrue()
+                    expect(bullet.Num == shot.Num and bullet.Spread == shot.Spread).to.beTrue()
+                    expect(shot.AmmoType).to.equal(ammo)
+                end
+            end
+        },
+        {
             name = "AI fire: recheck retained lock, native enemy, Cold Blooded, sight and actual bore",
             func = function()
                 local enemy = { WorldSpaceCenter = function() return Vector(300, 0, 0) end } --[[@as Player]]
@@ -294,6 +316,8 @@ return {
                         expect(assert(track):GetClass()).to.equal("path_track")
                         expect(assert(track):GetPos():Distance(npc:GetPos()) > 1200).to.beTrue()
                         expect(npc:GetInternalVariable("m_bBombingSuppressed")).to.beTrue()
+                        expect(npc:GetInternalVariable("m_bDeadlyShooting")).to.beTrue()
+                        expect(inst.AIReady).to.beFalse()
                     end
                     if id == "sentry" then PW.Call(module, "PW_MatchEnd", {})
                     else PW.Call(module, "PW_MatchEnd", nil) end

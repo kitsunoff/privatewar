@@ -35,7 +35,9 @@ function ai.Intercept(inst, source, bullet)
         inst.AIPending = { tick = engine.TickCount(), target = inst.AILock, bullet = {
             Src = Vector(bullet.Src), Dir = Vector(bullet.Dir), Spread = Vector(bullet.Spread or vector_origin),
             Distance = bullet.Distance, Num = bullet.Num, Force = bullet.Force, Tracer = bullet.Tracer,
-            AmmoType = bullet.AmmoType, Damage = inst.AIDamage, Attacker = inst._Owner, Inflictor = source
+            -- HelicopterGun overrides base player damage. AR2 respects Damage before hitgroup scaling.
+            AmmoType = inst.AIFlight and "AR2" or bullet.AmmoType,
+            Damage = inst.AIDamage, Attacker = inst._Owner, Inflictor = source
         } }
     end
     return false
