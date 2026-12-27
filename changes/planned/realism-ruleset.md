@@ -11,6 +11,25 @@ separate approval.
 Reviewed 2026-12-25: the base playlists have merged; Realism remains separate. Paths without a prefix are relative to
 `addons/privatewar/lua/privatewar/`; references taken at `c0c9502`.
 
+## December 27 revision
+
+The current target is **GMOD REALISM**. Offer it only when `arc9_fas` (ARC9 Firearms: Source) is installed and has
+usable registered weapons. Restrict players and bots to the FAS weapon pool, with built-in curated FAS loadouts.
+Keep the prior objective-only map/mode policy and the approved 0.75 walk/run multipliers unless separately revised.
+
+- **Shared gameplay:** 35 max and spawn HP, no health regeneration, slower movement, fast stamina depletion, and
+  no sprint immediately after jumping. The sprint drain and exact release condition for the jump restriction
+  need an implementation brief; do not silently introduce a permanent sprint lock or affect ordinary matches.
+- **Shared HUD:** hide ammo counts, health, equipment counts and hitmarkers. Keep the earlier unlock/streak
+  exceptions. Do not treat this as a new decision about killcam or radar behavior beyond the existing reduced-HUD
+  policy; resolve any remaining ambiguity explicitly before changing those surfaces.
+- Reuse the same rules for [Hardcore](hardcore-ruleset.md), independent of FAS. Separate rule implementation from
+  pack membership and preset authoring. The sections below retain the earlier approval and implementation sketch;
+  use this revision where it supersedes them, not as evidence that the expanded settings already exist.
+- Extend the mandatory checks below with no regeneration, bounded stamina and jump restrictions, the specifically
+  hidden HUD elements, and teardown/ordinary-playlist regression coverage. Verify the FAS presence/absence and
+  that unrelated ARC9 weapons are excluded.
+
 ## 1. User request
 
 - [ ] Recorded (translated, 2026-12-09): a GMod realism playlist with the Firearms: Source ARC9 weapon pack (heavy
@@ -70,9 +89,8 @@ Reviewed 2026-12-25: the base playlists have merged; Realism remains separate. P
 
 ## 7. Open questions
 
-1. Health regeneration: keep as is (default) or slower/disabled in Realism?
-2. Killcam, radar, hit markers: confirm they are hidden by the reduced HUD (proposed: yes, only unlocks and
-   killstreaks stay).
+- Health regeneration is disabled and hitmarkers are hidden per the December 27 revision.
+- Confirm killcam and radar behavior if the existing reduced-HUD rule does not settle their separate surfaces.
 
 ## 8. Gates
 
