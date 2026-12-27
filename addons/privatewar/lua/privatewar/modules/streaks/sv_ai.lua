@@ -1,4 +1,4 @@
--- Never delegate target selection to an NPC: the gamemode owns hostility, line of fire and kill credit.
+-- PW owns the relationship policy; the native NPC owns movement, aiming and firing.
 local lib = assert(PW.Streaks)
 local ai = (lib._AI or {}) --[[@as PW.StreakAI]]
 lib._AI = ai
@@ -15,11 +15,7 @@ function ai.Eligible(owner, candidate, alive, hostile, protected)
     return candidate ~= owner and alive and hostile and not protected
 end
 
--- Advance even across solid cover. Four probes per firing cycle, never an unbounded search for a clear shot.
----@param count integer
----@param cursor integer
----@param visible fun(index: integer): boolean
----@return integer?, integer
+-- Advance even across solid cover. Four probes per acquisition cycle.
 function ai.Choose(count, cursor, visible)
     if count == 0 then return nil, 1 end
     local limit = math.min(count, 4)
@@ -30,17 +26,13 @@ function ai.Choose(count, cursor, visible)
     return nil, (cursor - 1 + limit) % count + 1
 end
 
-function ai.Hit(id, damage, owner, prop, victim)
-    assert(lib.StreakDamage)(id, function() victim:TakeDamage(damage, owner, prop) end)
-end
-
 ---@param owner Player
 ---@param def PW.Streak
 ---@return boolean
 local function capacity(owner, def)
     local count = 0
     for inst in pairs(assert(lib._Instances)) do
-        if inst.AIProp ~= nil then
+        if inst.AINPC ~= nil then
             if inst._Owner == owner and inst.ClassName == def.ClassName then return false end
             count = count + 1
         end
@@ -48,124 +40,202 @@ local function capacity(owner, def)
     return count < 8
 end
 
+local disabled, ignore = GetConVar("ai_disabled"), GetConVar("ai_ignoreplayers")
+local function enabled()
+    return not disabled:GetBool() and not ignore:GetBool()
+end
+
 ---@type table<Player, number>
 local retry = setmetatable({}, { __mode = "k" })
 
 function ai.BotReady(def, owner)
-    return (retry[owner] or 0) <= CurTime() and capacity(owner, def)
+    return enabled() and (retry[owner] or 0) <= CurTime() and capacity(owner, def)
 end
 
 function ai.Prepare(def, owner)
     if owner:IsBot() then retry[owner] = CurTime() + 2 end
-    if not capacity(owner, def) or not util.IsValidModel(assert(def.AIModel)) then return nil end
+    if not enabled() or not capacity(owner, def) or not util.IsValidModel(assert(def.AIModel)) then return nil end
     if def.AIFlight then return ai.Flight(owner) end
     return ai.Sentry(owner)
 end
 
----@param owner Player
----@param candidate Player
----@param prop Entity
----@param origin Vector
----@param range number
----@return boolean
-local function clearShot(owner, candidate, prop, origin, range)
-    if not IsValid(candidate) or not candidate:Alive() or candidate:GetObserverMode() ~= OBS_MODE_NONE then
-        return false
+function ai.Live(inst)
+    local plan = inst.Activation --[[@as PW.AIPlan]]
+    local owner, npc = inst._Owner, inst.AINPC
+    local module = PW.Modules.GetStored("streaks")
+    return inst:IsValid() and enabled() and CurTime() < assert(inst.AIExpires)
+        and npc ~= nil and IsValid(npc) and not npc:IsMarkedForDeletion()
+        and (not inst.AIFlight or IsValid(inst.AITrack))
+        and IsValid(owner) and owner:Team() == plan.team and module ~= nil and module:IsValid()
+        and PW.Match ~= nil and PW.Match.GetPhase() == "LIVE"
+        and PW.Ask("PW_CanUseLoadoutKind", owner, "streaks") ~= false
+end
+
+---@param npc NPC
+---@param entity Entity
+local function neutral(npc, entity)
+    if entity ~= npc and IsValid(entity) and (entity:IsPlayer() or entity:IsNPC() or entity:IsNextBot()) then
+        npc:AddEntityRelationship(entity, D_NU, 99)
     end
-    local center = candidate:WorldSpaceCenter()
-    if origin:DistToSqr(center) > range * range or PW.IsEnemy == nil then return false end
-    if not ai.Eligible(owner, candidate, true, PW.IsEnemy(owner, candidate), ai.Protected(candidate)) then
-        return false
-    end
-    local tr = util.TraceLine({ start = origin, endpos = center, mask = MASK_SHOT, filter = prop })
-    return not tr.StartSolid and tr.Entity == candidate
 end
 
 ---@param inst PW.StreakInstance
----@param owner Player
----@param prop Entity
----@param target Player
----@param origin Vector
-local function shoot(inst, owner, prop, target, origin)
-    local hit = target:WorldSpaceCenter()
-    prop:SetAngles(Angle(0, (hit - origin):Angle().y, 0))
-    local beam = EffectData()
-    beam:SetStart(origin)
-    beam:SetOrigin(hit)
-    util.Effect("Tracer", beam, true, true)
-    prop:EmitSound(inst.AIFlight and "weapons/ar2/fire1.wav" or "weapons/smg1/smg1_fire1.wav", 80, 100, 0.7)
-    ai.Hit(inst.ClassName, assert(inst.AIDamage), owner, prop, target)
+---@param npc NPC
+---@param target? Player
+local function lock(inst, npc, target)
+    local current, old = npc:GetEnemy(), inst.AILock
+    if not target and not old and not IsValid(current) then return end
+    if current ~= target or old ~= target then
+        npc:SetEnemy(NULL)
+        if IsValid(current) then
+            neutral(npc, current)
+            npc:ClearEnemyMemory(current)
+        end
+        if old and old ~= current and IsValid(old) then
+            neutral(npc, old)
+            npc:ClearEnemyMemory(old)
+        end
+        inst.AILock, inst.AIPending = target, nil
+        if target then
+            npc:AddEntityRelationship(target, D_HT, 99)
+            npc:SetEnemy(target)
+        end
+        if inst.AIFlight and old ~= target then npc:Input(target and "GunOn" or "GunOff") end
+    end
+    if target then npc:UpdateEnemyMemory(target, target:GetPos()) end
 end
 
 ---@param inst PW.StreakInstance
----@param owner Player
----@param prop Entity
+---@param npc NPC
 ---@param plan PW.AIPlan
-local function control(inst, owner, prop, plan)
-    local cursor, nextFire = 1, 0
-    local started = CurTime()
-    local travel = math.Clamp(plan.start:Distance(plan.station) / 700, 3, 12)
-    local approaching = inst.AIFlight == true
+local function control(inst, npc, plan)
+    local cursor, nextScan = 1, 0
+    local best, progress, checkRoute = plan.start:Distance(plan.station), CurTime(), CurTime() + 2
+    ---@param now number
+    local function onStation(now)
+        local position = npc:GetPos()
+        local distance = position:Distance(plan.station)
+        if distance < best - 40 then best, progress = distance, now end
+        if ai.Arrived(position, plan.station) then inst.AIReady = true end
+        if inst.AIReady then
+            if distance > 1400 then inst:Remove() return false end
+            return true
+        end
+        if now - progress > 6 then inst:Remove() return false end
+        if now >= checkRoute then
+            checkRoute = now + 2
+            local track = assert(inst.AITrack)
+            if npc:GetInternalVariable("m_pCurrentPathTarget") ~= track then
+                npc:Fire("FlyToSpecificTrackViaPath", track:GetName())
+            end
+        end
+        if IsValid(npc:GetEnemy()) then lock(inst, npc) end
+        return false
+    end
     local range = assert(inst.AIRange)
-    local offset = Vector(0, 0, approaching and -60 or 46)
-    ---@type Player?
-    local locked
-    inst:Timer(approaching and 0.05 or 0.25, 0, function()
-        if not IsValid(prop) or not IsValid(owner) or owner:Team() ~= plan.team
-            or not assert(PW.Modules.GetStored("streaks")):IsValid()
-            or assert(PW.Match).GetPhase() ~= "LIVE" or PW.Ask("PW_CanUseLoadoutKind", owner, "streaks") == false then
-            inst:Remove()
-            return
-        end
+    ---@param candidate Player
+    local function visible(candidate)
+        if not ai.Opponent(inst._Owner, candidate) or ai.Protected(candidate) then return false end
+        local center = candidate:WorldSpaceCenter()
+        local origin = inst.AIFlight and npc:GetPos() - Vector(0, 0, 60) or npc:EyePos()
+        if origin:DistToSqr(center) > range * range then return false end
+        if inst.AIFlight and plan.station:DistToSqr(center) > range * range then return false end
+        if not inst.AIFlight and npc:GetForward():Dot((center - origin):GetNormalized()) < 0.4 then return false end
+        local tr = util.TraceLine({ start = origin, endpos = center, mask = MASK_SHOT, filter = npc })
+        return not tr.StartSolid and tr.Entity == candidate
+    end
+    inst:Timer(0, 0, function()
+        if inst.AIPending then ai.Flush(inst, engine.TickCount()) end
         local now = CurTime()
-        if approaching then
-            local point, ready = ai.Approach(plan.start, plan.station, (now - started) / travel)
-            if not ai.Corridor(prop:GetPos(), point, prop) then inst:Remove() return end
-            prop:SetPos(point)
-            approaching = not ready
-            if approaching then return end
+        if now < nextScan then return end
+        nextScan = now + 0.15
+        if not ai.Live(inst) then inst:Remove() return end
+        if inst.AIResume and now >= inst.AIResume then
+            inst.AIResume = nil
+            npc:Input("RestoreAmmo")
         end
-        if now < nextFire then return end
-        nextFire = now + 0.25
-        local origin = prop:GetPos() + offset
-        if locked == nil or not clearShot(owner, locked, prop, origin, range) then
+        if inst.AIFlight and not onStation(now) then return end
+        local target = inst.AILock
+        if not target or not visible(target) then
             local players = player.GetAll()
             local found
-            found, cursor = ai.Choose(#players, cursor, function(index)
-                return clearShot(owner, players[index], prop, origin, range)
-            end)
-            locked = found ~= nil and players[found] or nil
+            found, cursor = ai.Choose(#players, cursor, function(index) return visible(players[index]) end)
+            target = found and players[found] or nil
         end
-        if locked ~= nil then shoot(inst, owner, prop, locked, origin) end
+        lock(inst, npc, target)
     end)
+end
+
+---@param inst PW.StreakInstance
+---@param npc NPC
+---@param plan PW.AIPlan
+---@return boolean
+local function route(inst, npc, plan)
+    local track = ents.Create("path_track")
+    if not IsValid(track) then return false end
+    inst.AITrack = track
+    local name = "pw_air_" .. npc:GetCreationID()
+    npc:SetName(name)
+    track:SetName(name .. "_station")
+    track:SetPos(plan.station)
+    track:Spawn()
+    if not IsValid(track) then return false end
+    track:Activate()
+    npc:SetKeyValue("target", track:GetName())
+    npc:SetKeyValue("PatrolSpeed", tostring(plan.speed or 950))
+    npc:SetKeyValue("GracePeriod", "1")
+    return true
 end
 
 function ai.Deploy(inst, owner)
     local plan = inst.Activation --[[@as PW.AIPlan?]]
     if plan == nil or not capacity(owner, inst) then inst:Remove() return end
-    local prop = ents.Create("prop_dynamic_override")
-    if not IsValid(prop) then inst:Remove() return end
-    inst.AIProp = prop
-    prop:SetModel(assert(inst.AIModel))
-    prop:SetPos(plan.start)
-    prop:SetAngles(plan.facing)
-    prop:SetKeyValue("solid", "0")
-    prop:Spawn()
-    if not IsValid(prop) then inst:Remove() return end
-    prop:SetMoveType(MOVETYPE_NONE)
-    prop:SetSolid(SOLID_NONE)
-    prop:Activate()
-    prop:Fire("SetDefaultAnimation", inst.AIFlight and "deploy" or "idlealert", 0)
-    prop:Fire("SetAnimation", "deploy", 0)
-    if inst.AIFlight then prop:EmitSound("npc/attack_helicopter/aheli_rotor_loop1.wav", 95) end
-    control(inst, owner, prop, plan)
+    local npc = ents.Create(inst.AIFlight and "npc_helicopter" or "npc_turret_floor") --[[@as NPC]]
+    if not IsValid(npc) then inst:Remove() return end
+    inst.AINPC, inst.AIReady = npc, not inst.AIFlight
+    inst.AIExpires = CurTime() + assert(inst.Duration)
+    ai.Guard(inst)
+    inst:Hook("PW_EntityDisabled", function(_, kind, id)
+        if kind == "modules" and id == "streaks" then inst:Remove() end
+    end)
+    if inst.AIFlight and not route(inst, npc, plan) then inst:Remove() return end
+    npc:SetPos(plan.start)
+    npc:SetAngles(plan.facing)
+    npc:SetKeyValue("spawnflags", inst.AIFlight and "96" or "320")
+    npc:Spawn()
+    if not IsValid(npc) or npc:IsMarkedForDeletion() then inst:Remove() return end
+    npc:Activate()
+    inst.AIHP = assert(inst.AIHealth)
+    npc:SetMaxHealth(inst.AIHP)
+    npc:SetHealth(inst.AIHP)
+    for _, entity in ipairs(ents.GetAll()) do neutral(npc, entity) end
+    inst:Hook("OnEntityCreated", function(_, entity)
+        if IsValid(npc) then neutral(npc, entity) end
+    end)
+    npc:SetEnemy(NULL)
+    if inst.AIFlight then
+        npc:Input("GunOff")
+        npc:Input("MissileOff")
+        npc:Input("StopCarpetBombing")
+        npc:Fire("DropBombDelay", tostring(assert(inst.Duration) + 20))
+        npc:SetSaveValue("m_bBombingSuppressed", true)
+        npc:Fire("Activate", "", 0.2)
+        -- Map paths can override the target keyvalue at activation. Reassert our isolated node afterwards.
+        npc:Fire("FlyToSpecificTrackViaPath", assert(inst.AITrack):GetName(), 0.7)
+    else
+        local phys = npc:GetPhysicsObject()
+        if not IsValid(phys) then inst:Remove() return end
+        phys:EnableMotion(false)
+        npc:Input("Enable")
+        npc:Input("RestoreAmmo")
+    end
+    control(inst, npc, plan)
 end
 
----@param inst PW.StreakInstance
 function ai.Retire(inst)
-    local prop = inst.AIProp
-    inst.AIProp = nil
-    if prop == nil or not IsValid(prop) then return end
-    if inst.AIFlight then prop:StopSound("npc/attack_helicopter/aheli_rotor_loop1.wav") end
-    prop:Remove()
+    local npc, track = inst.AINPC, inst.AITrack
+    inst.AINPC, inst.AITrack, inst.AILock, inst.AIPending = nil, nil, nil, nil
+    assert(lib._Instances)[inst] = nil
+    if npc and IsValid(npc) then npc:Remove() end
+    if track and IsValid(track) then track:Remove() end
 end

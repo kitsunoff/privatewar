@@ -35,12 +35,10 @@ return {
                 expect(attempts <= 8).to.beTrue()
                 expect(ai().Edge(station, function() return nil end) == nil).to.beTrue()
                 expect(ai().Edge(station, function() return station end) == nil).to.beTrue()
-                local at, ready = ai().Approach(begin, station, 0)
-                expect(at == begin and not ready).to.beTrue()
-                at, ready = ai().Approach(begin, station, 0.5)
-                expect(at:Distance(station) < begin:Distance(station) and at ~= station and not ready).to.beTrue()
-                at, ready = ai().Approach(begin, station, 1.2)
-                expect(at == station and ready).to.beTrue()
+                -- Elapsed time is not proof of arrival; use the native NPC's actual position.
+                expect(ai().Arrived(begin, station)).to.beFalse()
+                expect(ai().Arrived((begin + station) / 2, station)).to.beFalse()
+                expect(ai().Arrived(station, station)).to.beTrue()
             end
         }
     }

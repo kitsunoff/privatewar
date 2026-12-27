@@ -7,7 +7,8 @@ STREAK.Unlock = 1
 STREAK.AIModel = "models/combine_helicopter.mdl"
 STREAK.AIFlight = true
 STREAK.AIRange = 1750
-STREAK.AIDamage = 16
+STREAK.AIDamage = 8
+STREAK.AIHealth = 550
 
 if SERVER then
     local ai = assert(assert(PW.Streaks)._AI)

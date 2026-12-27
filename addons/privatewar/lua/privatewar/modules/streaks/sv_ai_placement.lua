@@ -16,7 +16,7 @@ function ai.Sentry(owner)
     end
     local pos = floor.HitPos + Vector(0, 0, 1)
     local hull = util.TraceHull({ start = Vector(start.x, start.y, pos.z), endpos = pos,
-        mins = Vector(-30, -30, 0), maxs = Vector(30, 30, 65), mask = MASK_SOLID, filter = owner })
+        mins = Vector(-30, -30, 0), maxs = Vector(30, 30, 84), mask = MASK_SOLID, filter = owner })
     if hull.Hit or hull.StartSolid or hull.AllSolid then return nil end
     for _, offset in ipairs({ Vector(-15, -15, 0), Vector(-15, 15, 0), Vector(15, -15, 0), Vector(15, 15, 0) }) do
         local foot = pos + offset
@@ -28,7 +28,7 @@ function ai.Sentry(owner)
 end
 
 -- Reserve room for the stock helicopter including its rotors while it turns at the station.
-local mins, maxs = Vector(-416, -416, -104), Vector(416, 416, 192)
+local mins, maxs = Vector(-416, -416, -192), Vector(416, 416, 192)
 
 function ai.Corridor(start, finish, prop)
     local tr = util.TraceHull({ start = start, endpos = finish, mins = mins, maxs = maxs,
@@ -45,7 +45,7 @@ local function boundary(start, direction)
     local tr = util.TraceHull({ start = start, endpos = start + direction * 32768, mins = mins, maxs = maxs,
         mask = MASK_SOLID })
     if tr.StartSolid or tr.AllSolid or not tr.HitWorld or tr.HitPos:DistToSqr(start) < 1300 * 1300 then return nil end
-    local edge = tr.HitPos - direction * 32
+    local edge = tr.HitPos - direction * 96
     if util.IsInWorld(edge) and ai.Corridor(edge, start) then return edge end
     return nil
 end
@@ -61,9 +61,8 @@ function ai.Edge(station, probe)
     return best
 end
 
-function ai.Approach(start, station, fraction)
-    if fraction >= 1 then return station, true end
-    return start + (station - start) * math.max(0, fraction), false
+function ai.Arrived(position, station)
+    return position:DistToSqr(station) <= 240 * 240
 end
 
 function ai.Flight(owner)
@@ -78,5 +77,10 @@ function ai.Flight(owner)
     if vertical.Hit or vertical.StartSolid then return nil end
     local edge = ai.Edge(station, boundary)
     if edge == nil then return nil end
-    return { start = edge, station = station, facing = (station - edge):Angle(), team = owner:Team() }
+    -- Native flight can overshoot by about 1000 units at patrol speed before returning to the node.
+    local direction = (station - edge):GetNormalized()
+    local speed = ai.Corridor(station, station + direction * 1200) and 950 or 500
+    if speed == 500 and not ai.Corridor(station, station + direction * 400) then return nil end
+    if edge:Distance(station) > speed * 23 then return nil end
+    return { start = edge, station = station, facing = direction:Angle(), team = owner:Team(), speed = speed }
 end

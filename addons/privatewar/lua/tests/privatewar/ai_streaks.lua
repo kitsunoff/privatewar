@@ -9,6 +9,12 @@ local function definition(id)
     return assert(PW.Registries.streaks.Get(id)) --[[@as PW.Streak]]
 end
 
+---@param fields table
+---@return PW.StreakInstance
+local function fixture(fields)
+    return fields --[[@as PW.StreakInstance]]
+end
+
 ---@type PW.StreaksStore?
 local previous
 ---@type table<PW.StreakInstance, true>?
@@ -114,18 +120,118 @@ return {
             func = function()
                 local lib = assert(PW.Streaks)
                 local observed = ""
-                local target = { TakeDamage = function(_, amount, attacker, inflictor)
-                    if amount == 12 and attacker == owner and inflictor ~= owner and assert(lib.IsDamage)() then
+                local shot = { Src = Vector(1, 2, 3), Dir = Vector(1, 0, 0), Spread = Vector(0.05, 0.05, 0) }
+                local inst = fixture({ ClassName = "sentry", AIDamage = 12, _Owner = owner })
+                local npc = { FireBullets = function(self, bullet)
+                    if bullet.Damage == 12 and bullet.Attacker == owner and bullet.Inflictor == self
+                        and bullet.Src == shot.Src and bullet.Dir == shot.Dir and bullet.Spread == shot.Spread
+                        and ai().Intercept(inst, self, bullet) == nil and assert(lib.IsDamage)() then
                         observed = assert(lib.DamageStreakId)() or ""
                     end
-                end } --[[@as Player]]
-                ai().Hit("sentry", 12, owner, {} --[[@as Entity]], target)
+                end } --[[@as NPC]]
+                inst.AINPC = npc
+                stub(ai(), "CanFire").returns(true)
+                expect(ai().Intercept(inst, owner, shot) == nil).to.beTrue()
+                expect(ai().Intercept(inst, npc, shot)).to.beFalse()
+                expect(observed).to.equal("")
+                ai().Flush(inst, engine.TickCount())
+                expect(observed).to.equal("")
+                ai().Flush(inst, engine.TickCount() + 1)
                 expect(observed).to.equal("sentry")
                 expect(assert(lib.IsDamage)()).to.beFalse()
             end
         },
         {
-            name = "AI cleanup: end and abort retire the actual deployed props and their instance owners",
+            name = "AI fire: recheck retained lock, native enemy, Cold Blooded, sight and actual bore",
+            func = function()
+                local enemy = { WorldSpaceCenter = function() return Vector(300, 0, 0) end } --[[@as Player]]
+                local current, protected, obstacle = enemy, false, 0
+                local npc = { GetEnemy = function() return current end } --[[@as NPC]]
+                local inst = fixture({ AINPC = npc, AILock = enemy, _Owner = owner,
+                    AIRange = 1200, AIReady = false })
+                local shot = { Src = Vector(), Dir = Vector(1, 0, 0) }
+                stub(ai(), "Live").returns(true)
+                stub(ai(), "Opponent").returns(true)
+                stub(ai(), "Protected").with(function() return protected end)
+                local probes = 0
+                stub(util, "TraceLine").with(function()
+                    probes = probes + 1
+                    return { Hit = true, Entity = probes == obstacle and owner or enemy }
+                end)
+                expect(ai().CanFire(inst, shot)).to.beFalse()
+                inst.AIReady, current = true, owner
+                expect(ai().CanFire(inst, shot)).to.beFalse()
+                current, protected = enemy, true
+                expect(ai().CanFire(inst, shot)).to.beFalse()
+                expect(probes).to.equal(0)
+                protected, obstacle = false, 1
+                expect(ai().CanFire(inst, shot)).to.beFalse()
+                probes, obstacle = 0, 2
+                expect(ai().CanFire(inst, shot)).to.beFalse()
+                expect(ai().CanFire(inst, shot)).to.beTrue()
+                shot.Dir = Vector(-1, 0, 0)
+                expect(ai().CanFire(inst, shot)).to.beFalse()
+            end
+        },
+        {
+            name = "AI replay: lost authorization cancels a queued shot and cannot resurrect it",
+            func = function()
+                local fired = false
+                local npc = { FireBullets = function() fired = true end } --[[@as NPC]]
+                local inst = fixture({ AINPC = npc, _Owner = owner,
+                    ClassName = "sentry", AIDamage = 12 })
+                local allowed = true
+                stub(ai(), "CanFire").with(function() return allowed end)
+                local shot = { Src = Vector(), Dir = Vector(1, 0, 0), Spread = Vector() }
+                expect(ai().Intercept(inst, npc, shot)).to.beFalse()
+                allowed = false
+                ai().Flush(inst, engine.TickCount() + 1)
+                allowed = true
+                ai().Flush(inst, engine.TickCount() + 2)
+                expect(fired).to.beFalse()
+            end
+        },
+        {
+            name = "AI impact: allies and owner are safe; incidental enemy hits do not consult Cold Blooded",
+            func = function()
+                local enemy = { IsValid = function() return true end, IsPlayer = function() return true end,
+                    Alive = function() return true end,
+                    GetObserverMode = function() return OBS_MODE_NONE end } --[[@as Player]]
+                local hostile = true
+                stub(PW, "IsEnemy").with(function(a, b) return hostile and a == owner and b == enemy end)
+                stub(ai(), "Protected").returns(true)
+                expect(ai().Opponent(owner, owner)).to.beFalse()
+                expect(ai().Opponent(owner, enemy)).to.beTrue()
+                hostile = false
+                expect(ai().Opponent(owner, enemy)).to.beFalse()
+            end
+        },
+        {
+            name = "AI armor: only enemy damage counts, contact is suppressed, lethal damage retires the NPC",
+            func = function()
+                local hp, removed = 70, false
+                local npc = { SetHealth = function(_, n) hp = n end } --[[@as NPC]]
+                local inst = fixture({ AINPC = npc, AIHP = hp, _Owner = owner,
+                    Remove = function() removed = true end })
+                local attacker = owner
+                local damage = { GetAttacker = function() return attacker end,
+                    GetInflictor = function() return attacker end,
+                    GetDamage = function() return 40 end, SetDamage = function() end } --[[@as CTakeDamageInfo]]
+                stub(ai(), "Opponent").with(function(_, other) return other ~= owner end)
+                expect(ai().Damage(inst, npc, damage)).to.beTrue()
+                expect(hp).to.equal(70)
+                attacker = npc
+                expect(ai().Damage(inst, owner, damage)).to.beTrue()
+                attacker = {} --[[@as Player]]
+                expect(ai().Damage(inst, npc, damage)).to.beTrue()
+                expect(hp).to.equal(30)
+                expect(removed).to.beFalse()
+                expect(ai().Damage(inst, npc, damage)).to.beTrue()
+                expect(removed).to.beTrue()
+            end
+        },
+        {
+            name = "AI cleanup: end and abort retire native NPCs, tracks and their instance owners",
             func = function()
                 local lib = assert(PW.Streaks)
                 local module = assert(PW.Modules.GetStored("streaks"))
@@ -134,19 +240,34 @@ return {
                 local start = Vector(0, 0, 300)
                 local plan = { start = start, station = start, facing = Angle(), team = 1 }
                 stub(ai(), "Sentry").returns(plan)
-                stub(ai(), "Flight").returns(plan)
+                stub(ai(), "Flight").returns({ start = start, station = start + Vector(2400, 0, 0),
+                    facing = Angle(), team = 1 })
                 for _, id in ipairs({ "sentry", "attack_helicopter" }) do
                     expect(assert(lib.Give)(owner, id)).to.beTrue()
                     expect(assert(lib.Use)(owner, id)).to.beTrue()
                     local inst = assert(next(assert(lib._Instances)))
-                    local prop = assert(inst.AIProp)
-                    expect(IsValid(prop)).to.beTrue()
+                    local npc, track = assert(inst.AINPC), inst.AITrack
+                    expect(IsValid(npc)).to.beTrue()
+                    expect(npc:IsNPC()).to.beTrue()
+                    expect(npc:Health()).to.equal(assert(inst.AIHealth))
+                    expect(ai().Intercept(inst, npc, { Src = start, Dir = Vector(1, 0, 0) })).to.beFalse()
+                    expect(inst.AIPending == nil).to.beTrue()
+                    if id == "sentry" then
+                        expect(npc:GetClass()).to.equal("npc_turret_floor")
+                        expect(npc:GetPhysicsObject():IsMotionEnabled()).to.beFalse()
+                    else
+                        expect(npc:GetClass()).to.equal("npc_helicopter")
+                        expect(assert(track):GetClass()).to.equal("path_track")
+                        expect(assert(track):GetPos():Distance(npc:GetPos()) > 1200).to.beTrue()
+                        expect(npc:GetInternalVariable("m_bBombingSuppressed")).to.beTrue()
+                    end
                     if id == "sentry" then PW.Call(module, "PW_MatchEnd", {})
                     else PW.Call(module, "PW_MatchEnd", nil) end
                     expect(inst:IsValid()).to.beFalse()
                     expect(next(assert(lib._Instances)) == nil).to.beTrue()
                     inst:Remove()
-                    expect(not IsValid(prop) or prop:IsMarkedForDeletion()).to.beTrue()
+                    expect(not IsValid(npc) or npc:IsMarkedForDeletion()).to.beTrue()
+                    if track then expect(not IsValid(track) or track:IsMarkedForDeletion()).to.beTrue() end
                 end
             end
         }

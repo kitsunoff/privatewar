@@ -5,8 +5,9 @@ STREAK.Score = 500
 STREAK.Duration = 30
 STREAK.Unlock = 1
 STREAK.AIModel = "models/combine_turrets/floor_turret.mdl"
-STREAK.AIRange = 1300
-STREAK.AIDamage = 12
+STREAK.AIRange = 1200
+STREAK.AIDamage = 9
+STREAK.AIHealth = 180
 
 if SERVER then
     local ai = assert(assert(PW.Streaks)._AI)
