@@ -14,10 +14,17 @@ local function profile(class, model)
     if p.BurstRounds ~= nil and p.BurstRounds ~= 1 then return nil end
     local stats = PW.MwBase._StatsFrom(s)
     if stats.rangeNear == nil or stats.rangeFar == nil then return nil end
+    local automatic = p.Automatic
+    local modes = s.Firemodes
+    if istable(modes) and istable(modes[1]) then
+        local first = modes[1] --[[@as table<string, any>]]
+        if first.Name == "Full Auto" then automatic = true end
+        if first.Name == "Semi Auto" then automatic = false end
+    end
     local pistol = model == "pist_deagle"
     return {
         source = class, name = s.PrintName, world = "models/weapons/w_" .. model .. ".mdl",
-        sound = p.Sound, hold = pistol and "pistol" or "ar2", ammo = p.Ammo, automatic = p.Automatic,
+        sound = p.Sound, hold = pistol and "pistol" or "ar2", ammo = p.Ammo, automatic = automatic,
         rpm = p.RPM, magazine = p.ClipSize, pellets = stats.pellets or 1,
         near = stats.damageNear, far = stats.damageFar, start = stats.rangeNear / 0.0254,
         finish = stats.rangeFar / 0.0254, spread = pistol and 0.025 or 0.035,

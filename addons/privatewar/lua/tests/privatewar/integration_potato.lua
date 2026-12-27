@@ -38,15 +38,18 @@ return {
             func = function()
                 stub(weapons, "GetStored").with(function(class)
                     if class ~= "mg_mpapa7" then return end
-                    return { Spawnable = true, PrintName = "MP7", Primary = { Ammo = "SMG1", ClipSize = 33,
-                        RPM = 900, Automatic = true, Sound = "Test.MW" },
-                        Bullet = { Damage = { 23, 12 }, NumBullets = 1,
+                    return { Spawnable = true, PrintName = "MP7", Firemodes = { { Name = "Full Auto" } },
+                        Primary = { Ammo = "SMG1", ClipSize = 40, RPM = 950, Sound = "weap_mpapa7_fire_plr_lfe" },
+                        Bullet = { Damage = { 22, 12 }, NumBullets = 1,
                             DropOffStartRange = 25.4, EffectiveRange = 50.8 } }
                 end)
                 local row = profile("mwbase", "mg_mpapa7")
                 expect(row.world).to.equal("models/weapons/w_smg_mp5.mdl")
-                expect(row.sound).to.equal("Test.MW")
-                expect(row.near).to.equal(23)
+                expect(row.sound).to.equal("weap_mpapa7_fire_plr_lfe")
+                expect(row.automatic).to.beTrue()
+                expect(row.rpm).to.equal(950)
+                expect(row.magazine).to.equal(40)
+                expect(row.near).to.equal(22)
                 expect(row.far).to.equal(12)
                 expect(math.Round(row.start)).to.equal(1000)
                 expect(math.Round(row.finish)).to.equal(3000)

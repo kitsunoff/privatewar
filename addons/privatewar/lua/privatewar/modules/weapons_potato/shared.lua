@@ -51,6 +51,10 @@ function lib._Ready(peers, humans, token)
     return true
 end
 
+function lib._NoticeSource(sources, runtime)
+    return sources[runtime]
+end
+
 function lib._Issue(ply, source, alternate, give)
     if alternate ~= nil then
         local wep = give(ply, alternate)
@@ -83,8 +87,7 @@ local function register(adapter, row)
     if game.GetAmmoID(row.ammo) < 0 then return end
     if not sound.GetProperties(row.sound) and not file.Exists("sound/" .. row.sound, "GAME") then return end
     if CLIENT then
-        if not killicon.Exists(row.source) then return end
-        killicon.AddAlias(class, row.source)
+        if killicon.Exists(row.source) then killicon.AddAlias(class, row.source) end
         language.Add(class, row.name)
     end
     local token = util.CRC(table.concat({ row.source, row.world, row.sound, row.ammo }, "|"))

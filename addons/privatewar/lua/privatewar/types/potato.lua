@@ -37,6 +37,7 @@
 ---@field _Issue fun(ply: Player, source: string, alternate: string?, give: PW.PotatoGive): Weapon?, string
 ---@field _Resolve fun(ply: Player, source: string, build: any): string?
 ---@field _Report fun()
+---@field _NoticeSource fun(sources: table<string, string>, runtime: string): string?
 
 ---@class PW
 ---@field Potato PW.PotatoLib

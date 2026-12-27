@@ -1,7 +1,7 @@
 -- Deliberately limited to conventional, magazine-fed stock guns. ARC9's DamageMax/Min are per pellet
 -- and its raw range is in Hammer units (unlike the converted Gunsmith display stats).
 local models = {
-    arc9_go_ak47 = "rif_ak47", arc9_go_deagle = "pist_deagle", arc9_go_galilar = "rif_ak47",
+    arc9_go_ak47 = "rif_ak47", arc9_go_deagle = "pist_deagle", arc9_go_galilar = "rif_m4a1",
     arc9_fas_m4a1 = "rif_m4a1"
 }
 

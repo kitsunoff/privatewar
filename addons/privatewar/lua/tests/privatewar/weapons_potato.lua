@@ -64,7 +64,18 @@ return {
             end
         },
         {
-            name = "Client support: all listeners must have the model, firing sound and native kill icon",
+            name = "Native death notice: resolve only registered substitutes even before a source icon exists",
+            func = function()
+                local runtime = "weapon_pw_potato_arc9_go_ak47"
+                local map = { [runtime] = "arc9_go_ak47" }
+                expect(PW.Potato._NoticeSource(map, runtime)).to.equal("arc9_go_ak47")
+                expect(PW.Potato._NoticeSource(map, "arc9_go_ak47")).to.beNil()
+                expect(PW.Potato._NoticeSource(map, "weapon_pw_potato_fake")).to.beNil()
+                expect(PW.Potato._NoticeSource(map, "suicide")).to.beNil()
+            end
+        },
+        {
+            name = "Client support: all listeners must have the model and firing sound",
             func = function()
                 local ready = PW.Potato._Ready
                 local peers = { a = { test = true }, b = { other = true } }
