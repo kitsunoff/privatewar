@@ -9,6 +9,7 @@
 ---@class PW.StreakInstance
 ---@field AINPC? NPC
 ---@field AITrack? Entity
+---@field AIProxy? NPC sentry-only native aim marker, never the player used for damage authorization
 ---@field AIHP? number
 ---@field AILock? Player
 ---@field AIReady? boolean
@@ -43,6 +44,8 @@
 ---@field Choose fun(count: integer, cursor: integer, visible: fun(index: integer): boolean): integer?, integer
 ---@field Opponent fun(owner: Player, candidate: Entity): boolean
 ---@field Live fun(inst: PW.StreakInstance): boolean
+---@field AimPoint fun(origin: Vector, center: Vector): Vector
+---@field Lock fun(inst: PW.StreakInstance, npc: NPC, target?: Player)
 ---@field CanFire fun(inst: PW.StreakInstance, bullet: PW.AIBullet): boolean
 ---@field Intercept fun(inst: PW.StreakInstance, source: Entity, bullet: PW.AIBullet): boolean?
 ---@field Flush fun(inst: PW.StreakInstance, tick: integer)

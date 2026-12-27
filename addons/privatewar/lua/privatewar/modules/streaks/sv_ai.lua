@@ -63,9 +63,10 @@ function ai.Live(inst)
     local plan = inst.Activation --[[@as PW.AIPlan]]
     local owner, npc = inst._Owner, inst.AINPC
     local module = PW.Modules.GetStored("streaks")
+    local support = inst.AIFlight and inst.AITrack or inst.AIProxy
     return inst:IsValid() and enabled() and CurTime() < assert(inst.AIExpires)
         and npc ~= nil and IsValid(npc) and not npc:IsMarkedForDeletion()
-        and (not inst.AIFlight or IsValid(inst.AITrack))
+        and support ~= nil and IsValid(support) and not support:IsMarkedForDeletion()
         and IsValid(owner) and owner:Team() == plan.team and module ~= nil and module:IsValid()
         and PW.Match ~= nil and PW.Match.GetPhase() == "LIVE"
         and PW.Ask("PW_CanUseLoadoutKind", owner, "streaks") ~= false
@@ -79,30 +80,44 @@ local function neutral(npc, entity)
     end
 end
 
----@param inst PW.StreakInstance
----@param npc NPC
----@param target? Player
-local function lock(inst, npc, target)
-    local current, old = npc:GetEnemy(), inst.AILock
+-- A floor turret reselects its enemy during native aim and can discard even a visible player bot.
+-- Keep the real player lock for PW checks and expose only its sightline to the turret's native senses.
+function ai.AimPoint(origin, center)
+    local delta = center - origin
+    return center - delta:GetNormalized() * math.min(40, delta:Length() / 2)
+end
+
+function ai.Lock(inst, npc, target)
+    local current, old, proxy = npc:GetEnemy(), inst.AILock, inst.AIProxy
     if not target and not old and not IsValid(current) then return end
-    if current ~= target or old ~= target then
-        npc:SetEnemy(NULL)
+    local previous = old and (proxy or old) or nil
+    local enemy = target and (proxy or target) or nil
+    if old ~= target or current ~= enemy then
+        inst.AIPending = nil
         if IsValid(current) then
+            npc:SetEnemy(NULL)
             neutral(npc, current)
             npc:ClearEnemyMemory(current)
         end
-        if old and old ~= current and IsValid(old) then
-            neutral(npc, old)
-            npc:ClearEnemyMemory(old)
-        end
-        inst.AILock, inst.AIPending = target, nil
-        if target then
-            npc:AddEntityRelationship(target, D_HT, 99)
-            npc:SetEnemy(target)
+        if old ~= target and previous and previous ~= current and IsValid(previous) then
+            neutral(npc, previous)
+            npc:ClearEnemyMemory(previous)
         end
         if inst.AIFlight and old ~= target then npc:Input(target and "GunOn" or "GunOff") end
     end
-    if target then npc:UpdateEnemyMemory(target, target:GetPos()) end
+    inst.AILock = target
+    if not target or not enemy then
+        if proxy then proxy:AddFlags(FL_NOTARGET) end
+        return
+    end
+    if proxy then
+        local muzzle = npc:GetAttachment(npc:LookupAttachment("eyes"))
+        proxy:SetPos(ai.AimPoint(muzzle and muzzle.Pos or npc:EyePos(), target:WorldSpaceCenter()))
+        if old ~= target then proxy:RemoveFlags(FL_NOTARGET) end
+    end
+    if old ~= target or current ~= enemy then npc:AddEntityRelationship(enemy, D_HT, 99) end
+    npc:UpdateEnemyMemory(enemy, enemy:GetPos())
+    if old ~= target or current ~= enemy then npc:SetEnemy(enemy) end
 end
 
 ---@param inst PW.StreakInstance
@@ -129,7 +144,7 @@ local function control(inst, npc, plan)
                 npc:Fire("FlyToSpecificTrackViaPath", track:GetName())
             end
         end
-        if IsValid(npc:GetEnemy()) then lock(inst, npc) end
+        if IsValid(npc:GetEnemy()) then ai.Lock(inst, npc) end
         return false
     end
     local range = assert(inst.AIRange)
@@ -148,7 +163,7 @@ local function control(inst, npc, plan)
         if inst.AIPending then ai.Flush(inst, engine.TickCount()) end
         local now = CurTime()
         if now < nextScan then return end
-        nextScan = now + 0.15
+        nextScan = now + (inst.AILock and not inst.AIFlight and 0.075 or 0.15)
         if not ai.Live(inst) then inst:Remove() return end
         if inst.AIResume and now >= inst.AIResume then
             inst.AIResume = nil
@@ -162,7 +177,7 @@ local function control(inst, npc, plan)
             found, cursor = ai.Choose(#players, cursor, function(index) return visible(players[index]) end)
             target = found and players[found] or nil
         end
-        lock(inst, npc, target)
+        ai.Lock(inst, npc, target)
     end)
 end
 
@@ -184,6 +199,28 @@ local function route(inst, npc, plan)
     npc:SetKeyValue("target", track:GetName())
     npc:SetKeyValue("PatrolSpeed", tostring(plan.speed or 950))
     npc:SetKeyValue("GracePeriod", "1")
+    return true
+end
+
+---@param inst PW.StreakInstance
+---@param npc NPC
+---@return boolean
+local function marker(inst, npc)
+    local proxy = ents.Create("npc_bullseye") --[[@as NPC]]
+    if not IsValid(proxy) then return false end
+    inst.AIProxy = proxy
+    npc:DeleteOnRemove(proxy)
+    proxy:SetPos(npc:EyePos())
+    proxy:SetKeyValue("spawnflags", "65536")
+    proxy:Spawn()
+    if not IsValid(proxy) or proxy:IsMarkedForDeletion() then return false end
+    proxy:Activate()
+    proxy:SetNotSolid(true)
+    proxy:SetNoDraw(true)
+    proxy:SetMoveType(MOVETYPE_NONE)
+    proxy:AddFlags(FL_NOTARGET)
+    proxy:AddEntityRelationship(npc, D_NU, 99)
+    npc:AddEntityRelationship(proxy, D_NU, 99)
     return true
 end
 
@@ -224,7 +261,7 @@ function ai.Deploy(inst, owner)
         npc:Fire("FlyToSpecificTrackViaPath", assert(inst.AITrack):GetName(), 0.7)
     else
         local phys = npc:GetPhysicsObject()
-        if not IsValid(phys) then inst:Remove() return end
+        if not IsValid(phys) or not marker(inst, npc) then inst:Remove() return end
         phys:EnableMotion(false)
         npc:Input("Enable")
         npc:Input("RestoreAmmo")
@@ -233,9 +270,11 @@ function ai.Deploy(inst, owner)
 end
 
 function ai.Retire(inst)
-    local npc, track = inst.AINPC, inst.AITrack
+    local npc, track, proxy = inst.AINPC, inst.AITrack, inst.AIProxy
+    inst.AIProxy = nil
     inst.AINPC, inst.AITrack, inst.AILock, inst.AIPending = nil, nil, nil, nil
     assert(lib._Instances)[inst] = nil
     if npc and IsValid(npc) then npc:Remove() end
     if track and IsValid(track) then track:Remove() end
+    if proxy and IsValid(proxy) and not proxy:IsMarkedForDeletion() then proxy:Remove() end
 end

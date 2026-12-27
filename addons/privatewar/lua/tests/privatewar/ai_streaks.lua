@@ -148,7 +148,7 @@ return {
                 local current, protected, obstacle = enemy, false, 0
                 local npc = { GetEnemy = function() return current end } --[[@as NPC]]
                 local inst = fixture({ AINPC = npc, AILock = enemy, _Owner = owner,
-                    AIRange = 1200, AIReady = false })
+                    AIRange = 1200, AIReady = false, AIFlight = true })
                 local shot = { Src = Vector(), Dir = Vector(1, 0, 0) }
                 stub(ai(), "Live").returns(true)
                 stub(ai(), "Opponent").returns(true)
@@ -170,6 +170,19 @@ return {
                 expect(ai().CanFire(inst, shot)).to.beFalse()
                 expect(ai().CanFire(inst, shot)).to.beTrue()
                 shot.Dir = Vector(-1, 0, 0)
+                expect(ai().CanFire(inst, shot)).to.beFalse()
+                shot.Dir, inst.AIFlight = Vector(1, 0, 0), false
+                local proxy = { IsValid = function() return true end,
+                    IsMarkedForDeletion = function() return false end } --[[@as NPC]]
+                inst.AIProxy = proxy
+                expect(ai().CanFire(inst, shot)).to.beFalse()
+                current = proxy
+                expect(ai().CanFire(inst, shot)).to.beTrue()
+                protected = true
+                expect(ai().CanFire(inst, shot)).to.beFalse()
+                protected, inst.AILock = false, nil
+                expect(ai().CanFire(inst, shot)).to.beFalse()
+                inst.AILock, inst.AIProxy = enemy, nil
                 expect(ai().CanFire(inst, shot)).to.beFalse()
             end
         },
@@ -246,7 +259,7 @@ return {
                     expect(assert(lib.Give)(owner, id)).to.beTrue()
                     expect(assert(lib.Use)(owner, id)).to.beTrue()
                     local inst = assert(next(assert(lib._Instances)))
-                    local npc, track = assert(inst.AINPC), inst.AITrack
+                    local npc, track, proxy = assert(inst.AINPC), inst.AITrack, inst.AIProxy
                     expect(IsValid(npc)).to.beTrue()
                     expect(npc:IsNPC()).to.beTrue()
                     expect(npc:Health()).to.equal(assert(inst.AIHealth))
@@ -255,7 +268,28 @@ return {
                     if id == "sentry" then
                         expect(npc:GetClass()).to.equal("npc_turret_floor")
                         expect(npc:GetPhysicsObject():IsMotionEnabled()).to.beFalse()
+                        local marker = assert(proxy)
+                        expect(marker:GetClass()).to.equal("npc_bullseye")
+                        expect(marker:GetNoDraw()).to.beTrue()
+                        expect(marker:IsSolid()).to.beFalse()
+                        expect(marker:IsFlagSet(FL_NOTARGET)).to.beTrue()
+                        expect(npc:Disposition(marker)).to.equal(D_NU)
+                        local center = start + Vector(350, 0, 40)
+                        local enemy = { WorldSpaceCenter = function() return center end } --[[@as Player]]
+                        ai().Lock(inst, npc, enemy)
+                        expect(npc:GetEnemy() == marker and inst.AILock == enemy).to.beTrue()
+                        expect(npc:Disposition(marker)).to.equal(D_HT)
+                        expect(marker:IsFlagSet(FL_NOTARGET)).to.beFalse()
+                        local previousPoint = marker:GetPos()
+                        center = center + Vector(0, 100, 0)
+                        ai().Lock(inst, npc, enemy)
+                        expect(marker == inst.AIProxy and previousPoint ~= marker:GetPos()).to.beTrue()
+                        ai().Lock(inst, npc, nil)
+                        expect(not IsValid(npc:GetEnemy()) and inst.AILock == nil).to.beTrue()
+                        expect(npc:Disposition(marker)).to.equal(D_NU)
+                        expect(marker:IsFlagSet(FL_NOTARGET)).to.beTrue()
                     else
+                        expect(proxy == nil).to.beTrue()
                         expect(npc:GetClass()).to.equal("npc_helicopter")
                         expect(assert(track):GetClass()).to.equal("path_track")
                         expect(assert(track):GetPos():Distance(npc:GetPos()) > 1200).to.beTrue()
@@ -268,6 +302,7 @@ return {
                     inst:Remove()
                     expect(not IsValid(npc) or npc:IsMarkedForDeletion()).to.beTrue()
                     if track then expect(not IsValid(track) or track:IsMarkedForDeletion()).to.beTrue() end
+                    if proxy then expect(not IsValid(proxy) or proxy:IsMarkedForDeletion()).to.beTrue() end
                 end
             end
         }

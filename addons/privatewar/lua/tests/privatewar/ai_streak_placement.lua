@@ -21,6 +21,18 @@ return {
             end
         },
         {
+            name = "Sentry: marker stays on the muzzle-to-center ray and never crosses a nearby muzzle",
+            func = function()
+                local origin = Vector(35, -120, 150)
+                local toward = Vector(1, -1, -1):GetNormalized()
+                for _, distance in ipairs({ 0, 10, 40, 64, 300, 1150 }) do
+                    local center = origin + toward * distance
+                    local marker = ai().AimPoint(origin, center)
+                    expect(marker:Distance(origin + toward * math.max(distance / 2, distance - 40)) < 0.01).to.beTrue()
+                end
+            end
+        },
+        {
             name = "Attack Helicopter: choose a clear edge corridor or reject, never appear on station",
             func = function()
                 local station = Vector(300, 100, 700)

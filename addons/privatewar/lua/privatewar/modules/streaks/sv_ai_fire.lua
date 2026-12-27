@@ -12,9 +12,12 @@ end
 function ai.CanFire(inst, bullet)
     local npc, target = inst.AINPC, inst.AILock
     if not inst.AIReady or not npc or not target or inst.AIResume or not ai.Live(inst)
-        or npc:GetEnemy() ~= target or not ai.Opponent(inst._Owner, target) or ai.Protected(target) then
+        or not ai.Opponent(inst._Owner, target) or ai.Protected(target) then
         return false
     end
+    local proxy = inst.AIProxy
+    if not inst.AIFlight and (not proxy or not IsValid(proxy) or proxy:IsMarkedForDeletion()) then return false end
+    if npc:GetEnemy() ~= (proxy or target) then return false end
     local src, dir, center = bullet.Src, bullet.Dir, target:WorldSpaceCenter()
     local distance = src:Distance(center)
     if distance > assert(inst.AIRange) or dir:Dot((center - src):GetNormalized()) < 0.94 then return false end
@@ -69,6 +72,7 @@ end
 function ai.Damage(inst, victim, dmg)
     local npc, owner = inst.AINPC, inst._Owner
     local attacker, inflictor = dmg:GetAttacker(), dmg:GetInflictor()
+    if victim == inst.AIProxy then dmg:SetDamage(0) return true end
     if victim == npc then
         -- Own health, not HL2's tip-over and helicopter crash scripts. Never deliver a lethal native hit.
         local amount = dmg:GetDamage()
