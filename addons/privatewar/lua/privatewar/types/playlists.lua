@@ -15,6 +15,7 @@
 ---@field Weapons? PW.PlaylistWeapons
 ---@field Classes? PW.PlaylistClasses
 ---@field _BorrowPresetLevels? boolean private opt-in for official generated Only presets
+---@field _ReducedRules? boolean private opt-in to shared reduced health, sprint and HUD rules
 ---@field _RotationData? PW.PlaylistData author-owned copied startup content for shipped definitions
 
 ---Copied and validated startup data; no functions or availability state.
