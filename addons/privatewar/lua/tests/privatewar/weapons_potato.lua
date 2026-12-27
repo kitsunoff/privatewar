@@ -50,7 +50,7 @@ return {
             end
         },
         {
-            name = "Stock: humans, restricted matches and any explicit build always retain native weapons",
+            name = "Replacement: bot builds qualify; disabled, human, restricted and malformed requests stay native",
             func = function()
                 local allowed = PW.Potato._StockAllowed
                 expect(allowed(true, true, false, nil)).to.beTrue()
@@ -58,8 +58,11 @@ return {
                 expect(allowed(true, false, false, nil)).to.beFalse()
                 expect(allowed(false, true, false, nil)).to.beFalse()
                 expect(allowed(true, true, true, nil)).to.beFalse()
-                expect(allowed(true, true, false, { optic = "scope" })).to.beFalse()
-                expect(allowed(true, true, false, { optic = false })).to.beFalse()
+                expect(allowed(true, true, false, { optic = "scope" })).to.beTrue()
+                expect(allowed(true, true, false, { optic = false })).to.beTrue()
+                expect(allowed(true, false, false, { optic = "scope" })).to.beFalse()
+                expect(allowed(true, true, true, { optic = "scope" })).to.beFalse()
+                expect(allowed(false, true, false, { optic = "scope" })).to.beFalse()
                 expect(allowed(true, true, false, 1)).to.beFalse()
             end
         },

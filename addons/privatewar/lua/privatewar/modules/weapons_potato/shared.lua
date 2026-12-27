@@ -1,12 +1,33 @@
--- Stock-only, opt-in bot weapons. The adapter owns its source data; neither the substitute model nor
+-- Opt-in bot replacements ignore attachments without changing the saved build. Neither the substitute model nor
 -- the runtime SWEP is a loadout item. Never install a different class on top of a living one on reload.
 MODULE.Name = "Potato Guns"
 MODULE.Settings = {
-    enabled = { type = "bool", default = false, label = "Lightweight stock guns for bots" }
+    enabled = { type = "bool", default = false, label = "Replace supported bot guns with lightweight versions" }
 }
 
 local lib = (rawget(PW, "Potato") or { active = {}, peers = {}, sources = {} }) --[[@as PW.PotatoLib]]
 PW.Potato = lib
+lib.catalogReady = false
+
+if SERVER then AddCSLuaFile("privatewar/modules/weapons_potato/sh_profiles.lua") end
+lib._Profiles = include("privatewar/modules/weapons_potato/sh_profiles.lua")
+
+-- Only the presentation and rough handling are shared. Ballistics and sound always come from the adapter.
+---@type table<string, PW.PotatoCategory>
+local categories = {
+    ar = { model = "models/weapons/w_rif_m4a1.mdl", hold = "ar2", spread = 0.03, reload = 2 },
+    smg = { model = "models/weapons/w_smg_mp5.mdl", hold = "smg", spread = 0.035, reload = 2 },
+    pistol = { model = "models/weapons/w_pist_deagle.mdl", hold = "pistol", spread = 0.025, reload = 1.5 },
+    dmr = { model = "models/weapons/w_snip_awp.mdl", hold = "ar2", spread = 0.015, reload = 2.5 },
+    lmg = { model = "models/weapons/w_rif_ak47.mdl", hold = "ar2", spread = 0.04, reload = 5 },
+    sniper = { model = "models/weapons/w_snip_awp.mdl", hold = "ar2", spread = 0.01, reload = 3 },
+    shotgun = { model = "models/weapons/w_shot_m3super90.mdl", hold = "shotgun", spread = 0.08, reload = 4 }
+}
+
+function lib._Category(category)
+    if category == nil then return nil end
+    return categories[category]
+end
 
 ---@param n any
 ---@param limit number
@@ -14,19 +35,25 @@ local function positive(n, limit)
     return isnumber(n) and n > 0 and n <= limit
 end
 
-function lib._Definition(row)
-    if not istable(row) then return nil end
+function lib._ValidProfile(row)
+    if not istable(row) then return false end
     ---@cast row PW.PotatoProfile
     for _, text in ipairs({ "source", "name", "world", "hold", "ammo", "sound" }) do
         local value = (row --[[@as table<string, any>]])[text]
-        if not isstring(value) or value == "" then return nil end
+        if not isstring(value) or value == "" then return false end
     end
     if not string.match(row.source, "^[a-z0-9_]+$") or #row.source > 45 or row.source == "base"
         or not isbool(row.automatic) or not positive(row.rpm, 3000) or not positive(row.reload, 15)
         or not positive(row.magazine, 500) or row.magazine % 1 ~= 0
         or not positive(row.pellets, 64) or row.pellets % 1 ~= 0 or not positive(row.spread, 1)
         or not positive(row.near, 1000) or not positive(row.far, 1000) or not positive(row.finish, 1000000)
-        or not isnumber(row.start) or not (row.start >= 0 and row.start < row.finish) then return nil end
+        or not isnumber(row.start) or not (row.start >= 0 and row.start < row.finish) then return false end
+    return true
+end
+
+function lib._Definition(row)
+    if not lib._ValidProfile(row) then return nil end
+    ---@cast row PW.PotatoProfile
     return {
         Base = "weapon_pw_potato_base", PWPotato = table.Copy(row), PrintName = row.name,
         WorldModel = row.world, HoldType = row.hold, Spawnable = false, AdminOnly = true,
@@ -41,7 +68,7 @@ function lib._Damage(row, distance)
 end
 
 function lib._StockAllowed(enabled, bot, restricted, build)
-    return enabled and bot and not restricted and (build == nil or (istable(build) and next(build) == nil))
+    return enabled and bot and not restricted and (build == nil or istable(build))
 end
 
 function lib._Ready(peers, humans, token)
@@ -49,6 +76,44 @@ function lib._Ready(peers, humans, token)
         if peers[peer] == nil or not peers[peer][token] then return false end
     end
     return true
+end
+
+-- One reliable snapshot, including an explicit empty report. Above the wire budget only the omitted
+-- profiles fall back to native weapons; sorting keeps that subset stable across reloads.
+lib._ReportLimit = 1024
+
+function lib._ReportDelay(ready, last, now)
+    if not ready then return nil end
+    if last == nil then return 0 end
+    return math.max(0, last + 0.6 - now)
+end
+
+function lib._Tokens(active)
+    ---@type integer[]
+    local tokens = {}
+    for _, row in pairs(active) do tokens[#tokens + 1] = assert(tonumber(row.token)) end
+    table.sort(tokens)
+    while #tokens > lib._ReportLimit do tokens[#tokens] = nil end
+    return tokens
+end
+
+function lib._ReadReport(active, bits, read)
+    if bits < 16 or bits > 16 + 32 * lib._ReportLimit or (bits - 16) % 32 ~= 0 then return {} end
+    local count = read(16)
+    if bits ~= 16 + count * 32 then return {} end
+    ---@type table<string, boolean>
+    local reported = {}
+    for _ = 1, count do
+        local token = tostring(read(32))
+        if reported[token] then return {} end
+        reported[token] = true
+    end
+    ---@type table<string, boolean>
+    local received = {}
+    for _, row in pairs(active) do
+        if reported[row.token] then received[row.token] = true end
+    end
+    return received
 end
 
 function lib._NoticeSource(sources, runtime)
@@ -94,8 +159,7 @@ local function register(adapter, row)
     lib.active[row.source] = { class = class, adapter = adapter.ClassName, stored = stored, token = token }
 end
 
-function MODULE:PW_WeaponsLoaded()
-    lib.active = {}
+local function registerProfiles()
     if weapons.GetStored("weapon_pw_potato_base") == nil then return end
     for _, entry in ipairs(PW.WeaponAdapters.GetEnabledList()) do
         local adapter = entry --[[@as PW.Adapter]]
@@ -105,5 +169,17 @@ function MODULE:PW_WeaponsLoaded()
         if rows == nil or not istable(rows) then continue end
         for _, row in ipairs(rows) do register(adapter, row) end
     end
-    if CLIENT then lib._Report() end
+end
+
+function MODULE:PW_WeaponsLoaded()
+    lib.active, lib.peers = {}, {}
+    registerProfiles()
+    lib.catalogReady = true
+    if CLIENT then
+        lib._Report()
+    elseif #player.GetHumans() > 0 then
+        -- A server-only auto refresh also needs new acknowledgements from connected clients.
+        net.Start("pw_potato_ready")
+        net.Broadcast()
+    end
 end
