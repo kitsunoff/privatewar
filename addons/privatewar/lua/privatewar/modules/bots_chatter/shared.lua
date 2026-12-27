@@ -2,7 +2,7 @@
 MODULE.Name = "Installed Lambda chatter"
 MODULE.Settings = {
     enabled = { scope = "server", type = "bool", default = false, label = "Use installed Lambda names and chatter" },
-    voice = { scope = "server", type = "bool", default = true, label = "Bot spatial voice" },
+    voice = { scope = "server", type = "bool", default = true, label = "Bot voice" },
     chat = { scope = "server", type = "bool", default = true, label = "Bot global text chat" },
     interval = { scope = "server", type = "float", default = 20, min = 5, max = 120,
         label = "Minimum bot chatter interval (seconds)" },

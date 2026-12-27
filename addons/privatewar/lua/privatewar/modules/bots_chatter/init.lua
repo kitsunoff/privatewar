@@ -8,6 +8,10 @@ local states = setmetatable({}, { __mode = "k" })
 local nextGlobal, nextTick = 0, 0
 local roundActive = true
 local playbackPending = false
+---@type table<Player, {at: number, path: string, dead: boolean, sent: table<Player, boolean>}>
+local proximity = {}
+local nextRangeCheck = 0
+local previousAll = false
 local definition = MODULE
 
 ---@return boolean
@@ -43,6 +47,40 @@ local function activeCount(now)
 end
 
 ---@param ply Player
+---@param path string
+---@param dead boolean
+---@param elapsed number
+local function packet(ply, path, dead, elapsed)
+    net.Start("pw_bot_voice")
+    net.WriteEntity(ply)
+    net.WriteString(path)
+    net.WriteBool(dead)
+    net.WriteFloat(elapsed)
+end
+
+---@param ply Player
+---@param now number
+local function sendNearby(ply, now)
+    local event = proximity[ply]
+    local routing = PW.Voice
+    if routing == nil or not IsValid(ply) or now - event.at >= 12 or (not event.dead and not ply:Alive()) then
+        proximity[ply] = nil
+        return
+    end
+    ---@type Player[]
+    local listeners = {}
+    for _, listener in ipairs(player.GetHumans()) do
+        if not event.sent[listener] and routing.InRange(listener, ply, false) then
+            listeners[#listeners + 1] = listener
+            event.sent[listener] = true
+        end
+    end
+    if #listeners == 0 then return end
+    packet(ply, event.path, event.dead, now - event.at)
+    net.Send(listeners)
+end
+
+---@param ply Player
 ---@param event string
 ---@param target Player?
 local function speak(ply, event, target)
@@ -60,11 +98,14 @@ local function speak(ply, event, target)
         -- No duration feedback from clients. Both realms enforce a hard 12-second playback lease.
         state.speaking = now + 12
         playbackPending = true
-        net.Start("pw_bot_voice")
-        net.WriteEntity(ply)
-        net.WriteString(voice)
-        net.WriteBool(event == "death")
-        net.SendPAS(ply:GetPos())
+        previousAll = PW.Voice ~= nil and PW.Voice.All()
+        if PW.Voice == nil or previousAll then
+            packet(ply, voice, event == "death", 0)
+            if previousAll then net.Broadcast() else net.SendPAS(ply:GetPos()) end
+        else
+            proximity[ply] = { at = now, path = voice, dead = event == "death", sent = {} }
+            sendNearby(ply, now)
+        end
         sent = true
     end
     if text ~= nil and PW.Setting("bots_chatter.chat") == true then
@@ -93,6 +134,7 @@ function MODULE:PW_PlayerKilled(victim, attacker)
 end
 
 PW.HookFor(MODULE, "PlayerSpawn", function(_, ply)
+    proximity[ply] = nil
     local state = states[ply]
     if state == nil then return end
     state.death, state.seen, state.speaking = false, false, 0
@@ -104,6 +146,7 @@ end)
 
 local function stop()
     playbackPending = false
+    proximity, nextRangeCheck = {}, 0
     nextGlobal = 0
     for _, state in pairs(states) do state.speaking, state.seen = 0, false end
     net.Start("pw_bot_voice_stop")
@@ -130,8 +173,13 @@ end)
 
 PW.HookFor(MODULE, "Think", function()
     -- Setting changes must retire playing and opening client streams before the low-rate chatter scan.
-    if playbackPending and not enabled() then stop() end
+    if playbackPending and (not enabled() or PW.Setting("bots_chatter.voice") ~= true
+        or previousAll ~= (PW.Voice ~= nil and PW.Voice.All())) then stop() end
     local now = CurTime()
+    if next(proximity) ~= nil and now >= nextRangeCheck then
+        nextRangeCheck = now + 0.2
+        for ply in pairs(proximity) do sendNearby(ply, now) end
+    end
     if now < nextTick then return end
     nextTick = now + 1
     if not enabled() then return end

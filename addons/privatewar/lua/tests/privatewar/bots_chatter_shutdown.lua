@@ -15,6 +15,8 @@ local savedModule
 local savedPlayFile
 ---@type any
 local savedStop
+---@type any
+local savedListener
 local clientLoaded = false
 
 ---@param human? boolean
@@ -25,6 +27,7 @@ local function bot(human)
         IsBot = function() return not human end, Alive = function() return true end,
         GetNW2Bool = function() return false end, GetObserverMode = function() return OBS_MODE_NONE end,
         GetPos = function() return Vector() end, WorldSpaceCenter = function() return Vector() end,
+        IsMuted = function() return false end, GetVoiceVolumeScale = function() return 1 end,
         Nick = function() return "Bot" end, Say = function() end
     } --[[@as Player]]
 end
@@ -38,6 +41,8 @@ local function client(stubber)
     local world = { receivers = {}, callbacks = {}, speaker = bot(), now = 0, all = true }
     savedModule, savedPlayFile = rawget(_G, "MODULE"), rawget(sound, "PlayFile")
     savedStop = rawget(PW, "_StopBotChatter")
+    savedListener = rawget(_G, "LocalPlayer")
+    rawset(_G, "LocalPlayer", function() return bot(true) end)
     rawset(PW, "_StopBotChatter", nil)
     rawset(_G, "MODULE", { IsValid = function() return true end })
     rawset(sound, "PlayFile", function(_, _, callback) world.callbacks[#world.callbacks + 1] = callback end)
@@ -46,6 +51,7 @@ local function client(stubber)
     stubber(net, "ReadEntity").with(function() return world.speaker end)
     stubber(net, "ReadString").with(function() return "lambdaplayers/vo/idle/test.mp3" end)
     stubber(net, "ReadBool").with(function() return world.all end)
+    stubber(net, "BytesLeft").with(function() return 0 end)
     stubber(file, "Exists").with(function() return true end)
     stubber(PW, "Setting").with(function() return 1 end)
     stubber(_G, "CurTime").with(function() return world.now end)
@@ -78,6 +84,7 @@ return {
             rawset(sound, "PlayFile", savedPlayFile)
             rawset(_G, "MODULE", savedModule)
             rawset(PW, "_StopBotChatter", savedStop)
+            rawset(_G, "LocalPlayer", savedListener)
             savedPlayFile, savedModule, savedStop = nil, nil, nil
             clientLoaded = false
         end
@@ -89,7 +96,7 @@ return {
                 local module = must(must(PW.Registries.modules).Get("bots_chatter"))
                 local lib = must(PW.BotChatter)
                 local now = CurTime()
-                local messages, stops = 0, 0
+                local messages, stops, joined, elapsed = 0, 0, 0, 0
                 local current = ""
                 local speaker = bot()
                 ---@type PW.ChatterState?
@@ -106,6 +113,10 @@ return {
                 stub(must(PW.Match), "GetPhase").with(function() return "LIVE" end)
                 stub(must(PW.Bot), "Get").with(function() return {} end)
                 stub(player, "GetBots").with(function() return {} end)
+                local near, far = bot(true), bot(true)
+                local distance = 2000
+                far.GetPos = function() return Vector(distance, 0, 0) end
+                stub(player, "GetHumans").with(function() return { near, far } end)
                 stub(PW, "IsEnemy").with(function() return true end)
                 stub(lib, "_Line").with(function() return "lambdaplayers/vo/kill/test.mp3" end)
                 stub(file, "Exists").with(function() return true end)
@@ -116,8 +127,24 @@ return {
                 end)
                 stub(net, "WriteEntity").with(function() end)
                 stub(net, "WriteString").with(function() end)
-                stub(net, "SendPAS").with(function() messages = messages + 1 end)
-                stub(net, "Broadcast").with(function() if current == "pw_bot_voice_stop" then stops = stops + 1 end end)
+                stub(net, "WriteFloat").with(function(value) elapsed = value end)
+                stub(net, "Send").with(function(targets)
+                    if elapsed > 0 then
+                        assert(#targets == 1 and targets[1] == far and math.abs(elapsed - 0.25) < 0.01)
+                        joined = joined + 1
+                        return
+                    end
+                    assert(current == "pw_bot_voice" and #targets == 1 and targets[1] == near)
+                    assert(messages == 0, "All Lobby must reach every listener")
+                    messages = messages + 1
+                end)
+                stub(net, "Broadcast").with(function()
+                    if current == "pw_bot_voice_stop" then stops = stops + 1
+                    elseif current == "pw_bot_voice" then
+                        assert(messages == 1, "Proximity must not broadcast")
+                        messages = messages + 1
+                    end
+                end)
                 ---@param states table<any, PW.ChatterState>
                 ---@param ply any
                 local function identity(states, ply)
@@ -135,6 +162,13 @@ return {
                 module:PW_PlayerKilled(bot(true), speaker)
                 expect(messages).to.equal(1)
                 expect(must(active).speaking > now).to.beTrue()
+                distance = 100
+                now = now + 0.25
+                think(module)
+                expect(joined).to.equal(1)
+                now = now + 0.25
+                think(module)
+                expect(joined).to.equal(1)
                 stops = 0
                 expect(PW.Settings.Set("bots_chatter.enabled", false)).to.beTrue()
                 now = now + 0.01
@@ -147,6 +181,7 @@ return {
                 expect(stops).to.equal(1)
                 expect(messages).to.equal(1)
                 expect(PW.Settings.Set("bots_chatter.enabled", true)).to.beTrue()
+                expect(PW.Settings.Set("voice.mode", "All Lobby")).to.beTrue()
                 now = now + 60
                 module:PW_PlayerKilled(bot(true), speaker)
                 expect(messages).to.equal(2)
@@ -154,6 +189,7 @@ return {
                 think(module)
                 expect(stops).to.equal(2)
                 expect(must(active).speaking).to.equal(0)
+                expect(joined).to.equal(1)
             end
         },
         {
