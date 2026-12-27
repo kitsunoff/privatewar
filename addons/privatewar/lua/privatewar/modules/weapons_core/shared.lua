@@ -135,6 +135,11 @@ function lib.Invalidate()
     PW._WeaponAdapters.cache = {}
 end
 
+-- Resolve only runtime classes actually registered by this session; never trust an arbitrary SWEP field.
+function lib.CatalogClass(class)
+    return PW.Potato ~= nil and PW.Potato.sources[class] or class
+end
+
 ---Defaults (docs/api/adapter.md): Defaults.<Method>(adapter, ...) with the arguments of the method. Each is
 ---safe for a plain weapon, one that lacks Primary, an owner, or a clip.
 ---@type table<string, function>

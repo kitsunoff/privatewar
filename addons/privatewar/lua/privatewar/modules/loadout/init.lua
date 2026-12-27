@@ -35,15 +35,23 @@ end
 ---@param given string[]
 ---@param entities Weapon[]
 ---@param scope PW.PlaylistWeaponScope?
+---@param build any
 ---@return Weapon?
-local function giveSlot(ply, items, given, entities, scope)
+local function giveSlot(ply, items, given, entities, scope, build)
     ---@type Weapon?
     local first
     for index, class in ipairs(items) do
-        local wep = giveWeapon(ply, class, scope)
+        local potato, runtime = PW.Potato, class
+        ---@type Weapon?
+        local wep
+        if potato ~= nil and scope == nil and index == 1 then
+            wep, runtime = potato._Issue(ply, class, potato._Resolve(ply, class, build), PW.WeaponAmmo._GiveDeferred)
+        else
+            wep = giveWeapon(ply, class, scope)
+        end
         if wep ~= nil then
-            given[#given + 1], entities[#entities + 1] = class, wep
-            if index == 1 then first = wep end
+            given[#given + 1], entities[#entities + 1] = runtime, wep
+            if index == 1 and runtime == class then first = wep end
         end
     end
     return first
@@ -73,7 +81,10 @@ function lib.Give(ply, loadout)
     for _, id in ipairs(store.order) do
         local slot = store.slots[id]
         local items = slot.kind == "weapons" and lib._Items(applied[id]) or nil
-        if items ~= nil then firsts[id] = giveSlot(ply, items, given, entities, scope) end
+        if items ~= nil then
+            local build = istable(applied.builds) and applied.builds[id] or nil
+            firsts[id] = giveSlot(ply, items, given, entities, scope, build)
+        end
     end
     if scope ~= nil and not assert(PW.Playlist)._BorrowScopeLive(scope) then return {} end
     -- The gunsmith identifies a normal selected class by the original loadout reference.

@@ -14,6 +14,9 @@ if not PW or PW.API ~= 1 then return end
 ADAPTER.Priority = 100
 ADAPTER.Short = "ARC9"
 
+if SERVER then AddCSLuaFile("privatewar/weapon_adapters/arc9/sh_potato.lua") end
+include("privatewar/weapon_adapters/arc9/sh_potato.lua")
+
 local metresPerUnit = 0.0254
 
 ---@return ARC9Lib

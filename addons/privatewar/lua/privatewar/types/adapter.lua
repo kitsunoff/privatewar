@@ -73,6 +73,7 @@
 ---@field IsAvailable fun(self: PW.Adapter): boolean
 ---@field Claims fun(self: PW.Adapter, class: string, swep: table?): boolean
 ---@field ListWeapons fun(self: PW.Adapter): PW.WeaponInfo[]
+---@field ListPotatoWeapons? fun(self: PW.Adapter): PW.PotatoProfile[]
 ---@field GetBaseStats? fun(self: PW.Adapter, class: string): PW.Stats
 ---@field GetLiveStats? fun(self: PW.Adapter, wep: Weapon): PW.Stats
 ---@field PreviewBuildStats? fun(self: PW.Adapter, class: string, build: PW.Build): PW.Stats?
@@ -124,6 +125,7 @@ ADAPTER = nil
 ---IsAvailable() is not false and whose Claims(class, swepTable) is true, the highest Priority wins; equal
 ---Priority: the lowest id. nil when none claims. Cached per class; see Invalidate.
 ---@field For fun(weaponOrClass: Weapon|string): PW.Adapter?
+---@field CatalogClass fun(class: string): string
 ---Calls an adapter method through PW.Call; a method the adapter lacks (or whose call failed and disabled it) is
 ---answered by PW.Adapters.Defaults[method].
 ---@field Call fun(adapter: PW.Adapter, method: string, ...: any): any
