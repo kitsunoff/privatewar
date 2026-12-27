@@ -59,6 +59,23 @@ local function currentSlot(view)
     return model.slots[1]
 end
 
+-- Only the focused candidate needs a pair of previews. Never scan a whole pack or run an adapter in Paint.
+---@param view PWLoadoutGunsmithView
+---@param input PW.LoadoutUIGunsmithInput
+---@param option PW.LoadoutUIGunsmithOption
+---@return string?
+local function effectLine(view, input, option)
+    local adapters, slot = PW.Adapters, view.slotId
+    if adapters == nil or slot == nil or option.selected then return nil end
+    local width = view.info:GetWide() - 2 * kit().Draw.Px(20)
+    return ui().AttachmentEffect(input.build, slot, option.id, function(build)
+        return adapters.CallFor(input.weaponId, "PreviewBuildStats", input.weaponId, build)
+    end, function(line)
+        surface.SetFont(kit().FontName("body"))
+        return surface.GetTextSize(line) <= width
+    end)
+end
+
 ---@param view PWLoadoutGunsmithView
 ---@param option? PW.LoadoutUIGunsmithOption
 local function showInfo(view, option)
@@ -70,6 +87,8 @@ local function showInfo(view, option)
     if input ~= nil then
         rows[1] = { "WEAPON", input.weaponName }
         rows[2] = { "WEAPON LEVEL", input.unlockAll and "everything unlocked" or tostring(input.weaponLevel) }
+        local effect = option ~= nil and effectLine(view, input, option) or nil
+        if effect ~= nil then rows[3] = { "", effect } end
     end
     view.info:SetRows(rows)
     local lines = result ~= nil and result.lines or {}

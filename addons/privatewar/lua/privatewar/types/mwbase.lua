@@ -101,6 +101,9 @@ MW_ATTS = nil
 ---@field _AnimLength fun(animations: table<string, any>?, name: string): number?
 ---Pure: PW.Stats from an MW Base weapon table.
 ---@field _StatsFrom fun(t: table<string, any>): PW.Stats
+---Static build stats on isolated copies. No result for a failed or unsupported build.
+---@field _PreviewStats fun(base: table<string, any>, customization: table<any, any>,
+---atts: table<string, MwAttachment>, build: PW.Build): PW.Stats?
 ---Pure (T-11.7): option stats of a changed copy of a class table against the class table; nil when nothing
 ---numeric changes.
 ---@field _OptionStats fun(base: table<string, any>, changed: table<string, any>): PW.OptionStats?

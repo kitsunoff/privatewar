@@ -279,3 +279,53 @@ function lib.SetOption(build, slotId, option)
     if option == nil or option == "" then copy[slotId] = nil else copy[slotId] = option end
     return copy
 end
+
+-- Stable priority and labels: never expose a pack key, option id or unlock-ranking weight.
+local effectStats = {
+    { "recoil", "recoil" }, { "adsTime", "ADS time" }, { "magazine", "magazine" },
+    { "spread", "spread" }, { "rpm", "fire rate" }, { "sprintToFire", "sprint to fire" },
+    { "damageNear", "close damage" }, { "damageFar", "far damage" }, { "pellets", "pellets" },
+    { "rangeNear", "falloff start" }, { "rangeFar", "falloff end" }, { "moveMult", "move speed" }
+}
+
+---@param a any
+---@param b any
+---@return string?
+local function change(a, b)
+    if not isnumber(a) or not isnumber(b) or not (a >= 0 and a < math.huge and b >= 0 and b < math.huge) then
+        return nil
+    end
+    ---@cast a number
+    ---@cast b number
+    if a == b then return nil end
+    local sign = b < a and "−" or "+"
+    if a == 0 then return sign end
+    local distance = math.abs(b - a) / a
+    if distance < 1e-9 then return nil end -- floating point noise
+    local tenths = math.floor(distance * 1000 + 0.5)
+    if tenths == 0 or tenths == math.huge then return sign end
+    return sign .. tostring(tenths / 10) .. "%"
+end
+
+function lib.AttachmentEffect(build, slot, option, previewStats, fits)
+    if (build[slot] or "") == option then return nil end
+    local before = previewStats(table.Copy(build))
+    if before == nil or not istable(before) then return nil end
+    local after = previewStats(lib.SetOption(build, slot, option))
+    if after == nil or not istable(after) then return nil end
+    ---@type string?
+    local line = nil
+    local count = 0
+    for _, stat in ipairs(effectStats) do
+        local key = stat[1]
+        local delta = change(before[key], after[key])
+        if delta ~= nil then
+            local nextLine = (line ~= nil and line .. " · " or "") .. delta .. " " .. stat[2]
+            if fits == nil or fits(nextLine) then
+                line, count = nextLine, count + 1
+            end
+        end
+        if count == 2 then break end
+    end
+    return line
+end
