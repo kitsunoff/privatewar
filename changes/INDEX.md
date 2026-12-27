@@ -23,6 +23,7 @@ historical test result into a current pass. Maintain one record per change and l
 - [Hardcore](planned/hardcore-ruleset.md): the same health, movement and HUD rules without a restricted weapon pool.
 - [AI killstreaks and counter perk](planned/ai-killstreaks.md): HL2 turret, incoming helicopter and a tier-three counter.
 - [Pick 10 budget research](planned/pick-10-budget-research.md): audit real loadouts and attachment trade-offs before tuning.
+- [Gunsmith attachment effects](planned/gunsmith-attachment-effects.md): one-line impact on the current build.
 - [Playlist rotation and defaults](planned/playlist-rotation-defaults.md): separate Only windows, Veteran bots and Ground War 24.
 - [Missing Crossfire operator skins](planned/crossfire-missing-operators.md): diagnose mounting, rewards and previews.
 - [TFA CoD4 playlist](planned/tfa-cod4-playlist.md): pack-specific presets.
@@ -32,6 +33,8 @@ historical test result into a current pass. Maintain one record per change and l
 - [Search & Destroy rework research](planned/snd-rework-research.md): code audit and decomposition before implementation.
 - [Lobby voice modes and speaker HUD](planned/lobby-voice-and-speaker-hud.md): proximity or all-lobby voice for humans
   and bots, with audible-speaker indicators.
+- [December batch integration playtest](planned/december-batch-integration-playtest.md): combine ready changes on a
+  separate branch, then stop for maintainer playtest and approval.
 
 The remaining gameplay/social records below separate the user-approved 2026-11-11 design/API revision from
 unresolved choices and unimplemented work. [Approved contracts](../docs/api/feature-contracts.md) are not gate or
