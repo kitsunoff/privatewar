@@ -22,13 +22,19 @@ historical test result into a current pass. Maintain one record per change and l
 - [Realism ruleset](planned/realism-ruleset.md): objective playlist for ARC9 Firearms: Source.
 - [TFA CoD4 playlist](planned/tfa-cod4-playlist.md): pack-specific presets.
 - [Postmatch pass progress](planned/postmatch-pass-progress.md): separate pass stage.
+- [Bot yielding in narrow passages](planned/bot-narrow-passage-yielding.md): prevent mutual blocking in transit.
+- [Bot combat position spacing](planned/bot-combat-position-spacing.md): distinct usable positions during firefights.
+- [Search & Destroy rework research](planned/snd-rework-research.md): code audit and decomposition before implementation.
+- [Lobby voice modes and speaker HUD](planned/lobby-voice-and-speaker-hud.md): proximity or all-lobby voice for humans
+  and bots, with audible-speaker indicators.
 
 The remaining gameplay/social records below separate the user-approved 2026-11-11 design/API revision from
 unresolved choices and unimplemented work. [Approved contracts](../docs/api/feature-contracts.md) are not gate or
 human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
-- [Bot-only simplified weapons ("potato weapons")](planned/potato-bot-weapons.md): undecided idea
+- [Bot-only simplified weapons ("potato weapons")](planned/potato-bot-weapons.md): model policy and source identity;
+  runtime plan pending.
 - [Starter classes per installed weapon base](planned/starter-loadouts-per-base.md): deterministic, labelled per
   base ("ARC9 Run and Gun"); open questions on unlocks, visibility and bots
 - [In-game hint when no weapon base is installed](planned/no-weapon-base-hint.md): open questions on placement and
@@ -70,8 +76,8 @@ None.
 - [Weapon-base playlists](done/weapon-base-playlists.md): ARC9 Only, TFA Only and MW Base Only; pack-specific and
   Realism variants are separate work.
 - [Deck performance: frame drops while shooting with bots](done/deck-perf-frame-drops.md): bot-death stall fix
-  merged into `main` (PR #19) and accepted after the 2026-11-29 playtest; the remaining ARC9 cost stays in the
-  undecided bot-only simplified weapons idea.
+  merged into `main` (PR #19) and accepted after the 2026-11-29 playtest; see the
+  [Potato weapons follow-up](planned/potato-bot-weapons.md) for the remaining ARC9 cost.
 - [Research: "Random Integration Pack 1" content from the Steam Workshop](done/random-integration-pack-research.md):
   shortlist and proposed playlists delivered in notes/40; the pack contents remain the maintainer's choice.
 - [Disappearing hands with ARC9 weapons while bots carry MW Base weapons](done/stim-hands-arc9.md): root cause
