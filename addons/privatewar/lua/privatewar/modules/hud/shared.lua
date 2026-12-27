@@ -103,7 +103,7 @@ function lib._Select(elements, phase, flags, out)
     if flags == nil or not flags.hidden then
         for i = 1, #elements do
             local element = elements[i] --[[@as PW.HudElement]]
-            if inPhase(element, phase) then
+            if inPhase(element, phase) and (flags == nil or not flags.reduced or element.Reduced) then
                 insert(out, count, element)
                 count = count + 1
             end
@@ -133,7 +133,9 @@ end
 
 function lib._Paint(state, registry, phase, flags)
     if flags ~= nil and flags.hidden then return end
-    if state.dirty or state.registry ~= registry or state.phase ~= phase then
+    local reduced = flags ~= nil and flags.reduced == true
+    if state.dirty or state.registry ~= registry or state.phase ~= phase or state.reduced ~= reduced then
+        state.reduced = reduced
         refresh(state, registry, phase, flags)
     end
     local list = state.list

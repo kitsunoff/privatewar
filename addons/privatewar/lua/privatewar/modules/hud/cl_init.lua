@@ -72,12 +72,15 @@ PW.HookFor(module, "HUDPaint", function()
     if registry == nil then return end
     lib.Refresh()
     flags.hidden = not hudVar:GetBool()
+    flags.reduced = PW.RulesOverrides ~= nil and PW.RulesOverrides._Active()
     lib._Paint(state, registry, PW.Phase.GetPhase(), flags)
 end)
 
 PW.HookFor(module, "HUDShouldDraw", function(_, name)
-    if not hudVar:GetBool() then return end
-    if lib._NativeHidden(name, PW.Hud, PW.Phase.GetPhase(), true) or lib.Hidden[name] then return false end
+    local active = hudVar:GetBool()
+    local reduced = PW.RulesOverrides ~= nil and PW.RulesOverrides._Active()
+    if lib._NativeHidden(name, PW.Hud, PW.Phase.GetPhase(), active, reduced)
+        or (active and lib.Hidden[name]) then return false end
 end)
 
 function lib.PlayerVisible()

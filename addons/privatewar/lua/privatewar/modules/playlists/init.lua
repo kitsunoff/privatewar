@@ -347,7 +347,10 @@ end
 -- Apply only to an accepted match, never to the host's pending Custom values or the changelevel file.
 ---@param snapshot PW.SettingValues
 function lib._ApplyMatchDefaults(snapshot)
-    local attempt = store().pendingAttempt
+    local st = store()
+    local attempt = st.pendingAttempt
+    local def = attempt and st.definitions and st.definitions[attempt.id]
+    if PW.RulesOverrides ~= nil then PW.RulesOverrides._Set(def ~= nil and def._ReducedRules == true) end
     if attempt == nil or snapshot["bots.difficulty"] == nil then return end
     local entry = lib.Get(attempt.id)
     if entry ~= nil and entry.Settings["bots.difficulty"] == nil then snapshot["bots.difficulty"] = "veteran" end

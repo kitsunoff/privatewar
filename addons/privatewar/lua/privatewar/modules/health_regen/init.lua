@@ -13,6 +13,7 @@ end
 ---@param ply Player
 ---@return boolean
 local function eligible(ply)
+    if PW.RulesOverrides ~= nil and PW.RulesOverrides._Active() then return false end
     return IsValid(ply) and ply:Alive() and ply:Team() ~= TEAM_SPECTATOR and ply:Team() ~= TEAM_UNASSIGNED
         and ply:GetObserverMode() == OBS_MODE_NONE and not ply:GetNW2Bool("pw_spectating", false)
 end

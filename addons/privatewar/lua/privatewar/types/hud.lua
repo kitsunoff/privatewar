@@ -10,6 +10,7 @@
 ---@field Draw fun(self: PW.HudElement)
 ---Draw order, ascending; ties are broken by id. Default 100.
 ---@field Order? number
+---@field Reduced? boolean retained in reduced playlist HUD
 ---Phases in which the element is drawn. Default (nil): every phase.
 ---@field Phases? PW.PhaseName[]
 ---Optional extra visibility check, run through PW.Call every frame the phase matches. A falsy result hides the
@@ -19,6 +20,7 @@
 ---Switches of one selection.
 ---@class PW.HudFlags
 ---@field hidden? boolean nothing is visible (the player turned the overlay off)
+---@field reduced? boolean playlist visibility
 
 ---State of one paint loop: the visible elements in draw order, cached until the phase, the registry or an
 ---element's validity changes.
@@ -28,6 +30,7 @@
 ---@field phase? PW.PhaseName
 ---@field registry? PW.Registry
 ---@field dirty boolean
+---@field reduced? boolean cached playlist visibility
 
 ---One row of the score bars (T-11.5): a team, or a player in FFA (index into the score list).
 ---@class PW.ScoreRow

@@ -7,6 +7,7 @@
 -- draws it larger, with a pop-in scale and its own sound. POSTMATCH is drawn too, so a level-up from the last award of
 -- a match shows before the match ends instead of waiting for the next one.
 HUDELEMENT.Order = 30
+HUDELEMENT.Reduced = true
 HUDELEMENT.Phases = { "PREMATCH", "LIVE", "POSTMATCH" }
 
 local hud = PW.HUD --[[@as PW.HudLib]]
@@ -68,6 +69,7 @@ end
 ---@param id string
 ---@param points number
 local function receive(id, points)
+    if PW.RulesOverrides ~= nil and PW.RulesOverrides._Active() then return end
     local event = eventOf(id)
     local text = hud._PopupText(event ~= nil and event.Name or nil, id, language.GetPhrase)
     local ids = PW.Medals ~= nil and PW.Medals.Ids or {}
@@ -175,6 +177,7 @@ end
 local function drawMedal(now, phase)
     local medal = hud._PopupForPhase(medals, now, phase)
     if medal == nil then return end
+    if medal.kind ~= "unlock" and PW.RulesOverrides ~= nil and PW.RulesOverrides._Active() then return end
     local levelUp = medal.kind == "levelup"
     if not medal.played then
         medal.played = true

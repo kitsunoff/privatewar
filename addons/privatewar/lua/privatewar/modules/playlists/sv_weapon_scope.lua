@@ -282,10 +282,16 @@ end
 function lib._CheckWeaponStart(mode, map)
     local store = PW._Playlist
     local attempt = store.attempt or store.restoreAttempt
-    local id = attempt ~= nil and attempt.id or (store.phase() == "VOTE" and store.getActive() or "")
+    -- As in _AcceptStart, ordinary changelevel continuations carry no weapon restoreAttempt.
+    local continuing = store.restoring or store.phase() == "VOTE"
+    local id = attempt ~= nil and attempt.id or (continuing and store.getActive() or "")
     if id == "" then return true end
     local entry = lib.Get(id)
     if entry == nil then return false, "Selected playlist is no longer available" end
+    local def = store.definitions and store.definitions[id]
+    if def and def._ReducedRules and (PW.RulesOverrides == nil or not PW.RulesOverrides._Ready()) then
+        return false, "Playlist needs enabled reduced rules, player overrides and HUD"
+    end
     if entry.Weapons == nil then
         if store.restoreAttempt ~= nil then return false, "Accepted weapon playlist is no longer restricted" end
         return true
