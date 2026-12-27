@@ -21,7 +21,10 @@ local function snapshotFor(mode)
 end
 
 function settingsLib._NewMatch(mode)
-    PW._Settings.snapshot = snapshotFor(mode)
+    local snapshot = snapshotFor(mode)
+    local playlists = PW.Playlist
+    if playlists ~= nil and playlists._ApplyMatchDefaults ~= nil then playlists._ApplyMatchDefaults(snapshot) end
+    PW._Settings.snapshot = snapshot
 end
 
 function settingsLib._EndMatch()

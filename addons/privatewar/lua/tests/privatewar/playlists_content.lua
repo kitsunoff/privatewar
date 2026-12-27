@@ -121,7 +121,7 @@ return {
                 local objective = assert(lib()._BuildRotation("objective_chaos", content))
                 expect(objective.Modes).to.deepEqual({ dom = 1 })
                 expect(objective.Maps).to.deepEqual({ "gm_construct" })
-                expect(assert(lib()._BuildRotation("ground_war", facts())).Settings["bots.fill"]).to.equal(32)
+                expect(assert(lib()._BuildRotation("ground_war", facts())).Settings["bots.fill"]).to.equal(24)
             end
         },
         {
@@ -131,7 +131,10 @@ return {
                 local manager = assert(PW.BotsManager)
                 expect(manager._Quota({ fill = fill, maxPlayers = 1, humans = 1 })).to.equal(0)
                 expect(manager._Quota({ fill = fill, maxPlayers = 12, humans = 1 })).to.equal(10)
-                expect(manager._Quota({ fill = fill, maxPlayers = 40, humans = 1 })).to.equal(31)
+                expect(manager._Quota({ fill = fill, maxPlayers = 40, humans = 1 })).to.equal(23)
+                expect(manager._Quota({ fill = fill, maxPlayers = 40, humans = 6 })).to.equal(18)
+                expect(manager._Quota({ fill = fill, maxPlayers = 24, humans = 6 })).to.equal(17)
+                expect(manager._Quota({ fill = fill, maxPlayers = 40, humans = 24 })).to.equal(0)
                 expect(manager._Quota({ fill = fill, maxPlayers = 12, humans = 12 })).to.equal(0)
             end
         },

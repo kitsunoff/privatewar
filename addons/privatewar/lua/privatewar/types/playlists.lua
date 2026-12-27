@@ -233,6 +233,7 @@
 ---@field _Poll fun()
 ---@field _RotationAllowed fun(refresh: boolean): boolean
 ---@field _AcceptStart fun(mode: string, map: string, weapons?: PW.PlaylistWeaponScope)
+---@field _ApplyMatchDefaults fun(snapshot: PW.SettingValues)
 ---@field _ResolvePool fun(spec: any, catalog: PW.PlaylistWeaponFact[]): table<string, true>?, string?
 ---@field _GeneratePresets fun(members: table<string, true>, catalog: PW.PlaylistWeaponFact[],
 ---check: fun(loadout: PW.Loadout): boolean): PW.PlaylistPreset[]?, string?

@@ -48,8 +48,24 @@ return {
     end,
     cases = {
         {
+            name = "Same-map playlist PREMATCH uses Veteran and abort leaves Custom at the host difficulty",
+            func = function(state)
+                state.map = "gm_b"
+                assert(PW.Settings.Set("bots.difficulty", "mix"))
+                expect(assert(playlists().Start)("event")).to.beTrue()
+                expect(match().GetPhase()).to.equal("PREMATCH")
+                expect(PW.Setting("bots.difficulty")).to.equal("veteran")
+                match().Abort("fixture cancellation")
+                expect(match().GetPhase()).to.equal("LOBBY")
+                expect(assert(playlists().SetActive)("")).to.beTrue()
+                expect(match().Start(state.mode)).to.beTrue()
+                expect(PW.Setting("bots.difficulty")).to.equal("mix")
+            end
+        },
+        {
             name = "Expired accepted start continues once with zero restored PREMATCH predicate calls",
             func = function(state)
+                assert(PW.Settings.Set("bots.difficulty", "recruit"))
                 expect(assert(playlists().SetActive)("event")).to.beTrue()
                 state.utc = 1100
                 expect(assert(playlists().Start)("event")).to.beTrue()
@@ -61,6 +77,8 @@ return {
                 PW._MapChange.changing = nil
                 expect(changer()._Apply()).to.beTrue()
                 expect(match().GetPhase()).to.equal("PREMATCH")
+                expect(PW.Setting("bots.difficulty")).to.equal("veteran")
+                expect(PW._Settings.pending["bots.difficulty"]).to.equal("recruit")
                 playlists()._Poll()
                 expect(state.calls).to.equal(calls)
                 expect(changer()._Apply()).to.beFalse()

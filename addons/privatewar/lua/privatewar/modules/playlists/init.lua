@@ -331,16 +331,26 @@ end
 function lib._AcceptStart(mode, map, weaponsScope)
     local st = store()
     local attempt = st.attempt or st.restoreAttempt
-    st.restoring, st.restoreAttempt = nil, nil
-    if attempt == nil and st.phase() == "VOTE" and lib.GetActive() ~= "" then
+    -- Ordinary continuations have no weapon restoreAttempt. Carry their accepted identity into PREMATCH too.
+    if attempt == nil and (st.restoring or st.phase() == "VOTE") and lib.GetActive() ~= "" then
         attempt = { id = lib.GetActive(), mode = mode, map = map }
     end
+    st.restoring, st.restoreAttempt = nil, nil
     st.activeWeapons, st.pendingAttempt = nil, nil
     if attempt == nil or attempt.mode ~= mode or attempt.map ~= map then return end
     attempt.accepted = true
     st.pendingAttempt = table.Copy(attempt)
     st.pendingAttempt.weapons = weaponsScope ~= nil and weaponsScope.presetLevels
         and table.Copy(weaponsScope) or weaponsScope
+end
+
+-- Apply only to an accepted match, never to the host's pending Custom values or the changelevel file.
+---@param snapshot PW.SettingValues
+function lib._ApplyMatchDefaults(snapshot)
+    local attempt = store().pendingAttempt
+    if attempt == nil or snapshot["bots.difficulty"] == nil then return end
+    local entry = lib.Get(attempt.id)
+    if entry ~= nil and entry.Settings["bots.difficulty"] == nil then snapshot["bots.difficulty"] = "veteran" end
 end
 
 function lib._PendingStart(mode, map)
