@@ -6,6 +6,7 @@ return {
     groupName = "PW voice playback",
     afterEach = function()
         if not loaded then return end
+        rawset(_G.hook, "Add", saved.add)
         rawset(_G, "MODULE", saved.module)
         rawset(_G, "LocalPlayer", saved.localPlayer)
         rawset(sound, "PlayFile", saved.open)
@@ -18,7 +19,7 @@ return {
             name = "Voice: missing file, failed open and silent channels have no row; range resumes without replay",
             func = function()
                 local voice = assert(PW.Voice)
-                saved = { module = rawget(_G, "MODULE"), localPlayer = rawget(_G, "LocalPlayer"),
+                saved = { add = _G.hook.Add, module = rawget(_G, "MODULE"), localPlayer = rawget(_G, "LocalPlayer"),
                     open = rawget(sound, "PlayFile"), stop = rawget(PW, "_StopBotChatter"), playing = voice.Playing }
                 loaded = true
                 voice.Playing = {}
@@ -56,9 +57,13 @@ return {
                 stub(_G, "CurTime").with(function() return 100 end)
                 stub(net, "ReadString").with(function() return "lambdaplayers/vo/idle/test.wav" end)
                 stub(file, "Exists").with(function() return exists end)
-                stub(hook, "Add").with(function(_, _, fn) callbacks.tick = fn end)
+                -- The case's hook proxy reads a wrapper but writes to the real library. Restoring that
+                -- wrapper into the library makes its call to _G.hook.Add recurse on every later hook.
+                local capture = stub(_G.hook, "Add").with(function(_, _, fn) callbacks.tick = fn end)
                 stub(PW, "Setting").with(function(key) return key == "voice.mode" and mode or volume end)
                 include("privatewar/modules/bots_chatter/cl_init.lua")
+                capture:Restore()
+                expect(_G.hook.Add == saved.add).to.beTrue()
                 callbacks.pw_bot_voice()
                 expect(callbacks.open == nil).to.beTrue()
                 exists = true
