@@ -243,7 +243,7 @@ local function searchCover(bot, teamId, pos, threatPos)
         traces = traces + (hidden and 2 or 1)
         traced[#traced + 1] = cand
     end
-    if #traced == 0 then return nil end
+    if #traced == 0 then return lib.PickCover(traced, threatPos, CurTime()) end
     return lib._CoverChoice(traced, threatPos, CurTime(), assert(lib._CombatMates)(bot, teamId))
 end
 
