@@ -158,7 +158,11 @@ function lib.CoverFor(ctx, threatPos)
     if cover.threatPos:Distance(threatPos) > lib.Config.coverThreatSlack then return nil end
     -- 07-bots.md d.17: the S&D bomb carrier takes only cover near its way to the site (sh_carrier.lua).
     local site = lib.CarrierOf(ctx)
-    if site ~= nil and not lib.CarrierCover(cover, lib.FactsOf(ctx).pos, site) then return nil end
+    if site ~= nil and not lib.CarrierCover(cover, lib.FactsOf(ctx).pos, site) then
+        local fallback = cover._fallback
+        if fallback == nil or not lib.CarrierCover(fallback, lib.FactsOf(ctx).pos, site) then return nil end
+        return fallback
+    end
     return cover
 end
 
@@ -208,6 +212,40 @@ function lib.PickCover(cands, threatPos, now)
         end
     end
     return best
+end
+
+-- Soft occupancy only: a small gap between two standing hulls, not a mandatory formation radius.
+---@param point Vector
+---@param mates Vector[]
+---@return boolean
+local function occupied(point, mates)
+    for _, mate in ipairs(mates) do
+        if point:DistToSqr(mate) < 72 * 72 then return true end
+    end
+    return false
+end
+
+function lib._SpacingRoll(left, right, mates, roll)
+    local busyLeft, busyRight = occupied(left, mates), occupied(right, mates)
+    if busyLeft == busyRight then return roll end
+    return busyLeft and 1 or 0
+end
+
+-- Reuse the same traced shortlist, including open neighbours. A free hide is not useful if the peek
+-- still stacks on a teammate. Never trade a proven shot for a guess or a large drop in cover quality.
+function lib._CoverChoice(cands, threatPos, now, mates)
+    local best = lib.PickCover(cands, threatPos, now)
+    if best == nil or #mates == 0 then return best end
+    if not occupied(best.pos, mates) and not occupied(best.peek or best.pos, mates) then return best end
+    ---@type PW.BotCoverCandidate[]
+    local free = {}
+    for _, cand in ipairs(cands) do
+        if not occupied(cand.pos, mates) then free[#free + 1] = cand end
+    end
+    local other = lib.PickCover(free, threatPos, now)
+    if other == nil or other.guessed or other.score < best.score - 0.1 then return best end
+    other._fallback = best
+    return other
 end
 
 ---The flat unit direction from a to b and its right-hand side (Source: yaw 0 looks along +x, right is -y).

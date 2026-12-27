@@ -41,6 +41,8 @@ function MODULE:Plan(bot, ctx, previous, contact)
         nav = nav, speed = bot:GetRunSpeed(), left = false, right = false, sliding = false }
     local getSliding = (bot --[[@as table<string, any>]]).GetSliding
     if isfunction(getSliding) then f.sliding = getSliding(bot) == true end
+    local tactics = assert(PW.BotTactics)
+    local sideRoll = tactics.Random()
     if f.visible and grounded and not nav and (not f.sliding or (previous ~= nil and previous.slideAt ~= nil)) then
         local distance = math.Clamp(bot:GetVelocity():Length2D() * 0.2, 48, 96)
         if previous ~= nil and previous.slideAt ~= nil then
@@ -51,10 +53,15 @@ function MODULE:Plan(bot, ctx, previous, contact)
             f.left, f.right = previous.side == -1 and safe, previous.side == 1 and safe
         else
             f.left, f.right = assert(lib.Safe)(bot, -1, distance), assert(lib.Safe)(bot, 1, distance)
+            -- Bias only a new leg with two checked options. Held legs and slides keep their owner and direction.
+            if f.left and f.right and ctx.board.team ~= nil and (previous == nil or ctx.now >= previous.untilAt) then
+                local mates = assert(tactics._CombatMates)(bot, ctx.board.team)
+                local pos, step = bot:GetPos(), Angle(0, bot:EyeAngles().y, 0):Right() * distance
+                sideRoll = tactics._SpacingRoll(pos - step, pos + step, mates, sideRoll)
+            end
         end
     end
-    local tactics = assert(PW.BotTactics)
-    local plan = lib.Plan(f, previous, tactics.Random(), tactics.Random())
+    local plan = lib.Plan(f, previous, sideRoll, tactics.Random())
     if roam and f.visible and grounded and not f.sliding then plan.releaseGoal = goal end
     if plan.side == 0 or plan.slideAt ~= nil or f.sliding or bot:Crouching() then return plan end
     if bot:GetVelocity():Length2D() <= bot:GetRunSpeed() * 0.5 then return plan end

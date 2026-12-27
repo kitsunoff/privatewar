@@ -24,6 +24,7 @@
 ---@field at number CurTime() of the search
 ---@field score number
 ---@field guessed? boolean the peek is a side step the search did not trace (T-11.6)
+---@field _fallback? PW.BotCover original winner if the spaced alternative violates the carrier route
 
 ---A cover candidate. The glue fills hidden and open with traces against the threat.
 ---@class PW.BotCoverCandidate
@@ -151,6 +152,9 @@
 ---@field PreScore fun(cand: PW.BotCoverCandidate, botPos: Vector, threatPos: Vector): number?
 ---Pure: the best traced candidate as a cover with its peek point; nil when no candidate is hidden.
 ---@field PickCover fun(cands: PW.BotCoverCandidate[], threatPos: Vector, now: number): PW.BotCover?
+---@field _CoverChoice fun(cands: PW.BotCoverCandidate[], threatPos: Vector, now: number, mates: Vector[]): PW.BotCover?
+---@field _SpacingRoll fun(left: Vector, right: Vector, mates: Vector[], roll: number): number
+---@field _CombatMates? fun(bot: Player, teamId: integer?): Vector[] server only
 ---Pure: a point on the way from `from` to `to`, offset sideways by radius (side +1 right, -1 left).
 ---@field FlankPoint fun(from: Vector, to: Vector, side: integer, radius: number): Vector
 ---Pure: a point dist units sideways of pos, across the line to the threat (side +1 right, -1 left).
