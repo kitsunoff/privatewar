@@ -19,7 +19,12 @@ historical test result into a current pass. Maintain one record per change and l
 
 - [Party modes addon](planned/party-modes-addon.md): four new modes and migration of Infection.
 - [Lambda Players behaviour research](planned/lambda-bot-behaviour-research.md): movement, aggression and weapons.
-- [Realism ruleset](planned/realism-ruleset.md): objective playlist for ARC9 Firearms: Source.
+- [GMOD REALISM](planned/realism-ruleset.md): ARC9 Firearms: Source only, with curated classes and harsher shared rules.
+- [Hardcore](planned/hardcore-ruleset.md): the same health, movement and HUD rules without a restricted weapon pool.
+- [AI killstreaks and counter perk](planned/ai-killstreaks.md): HL2 turret, incoming helicopter and a tier-three counter.
+- [Pick 10 budget research](planned/pick-10-budget-research.md): audit real loadouts and attachment trade-offs before tuning.
+- [Playlist rotation and defaults](planned/playlist-rotation-defaults.md): separate Only windows, Veteran bots and Ground War 24.
+- [Missing Crossfire operator skins](planned/crossfire-missing-operators.md): diagnose mounting, rewards and previews.
 - [TFA CoD4 playlist](planned/tfa-cod4-playlist.md): pack-specific presets.
 - [Postmatch pass progress](planned/postmatch-pass-progress.md): separate pass stage.
 - [Bot yielding in narrow passages](planned/bot-narrow-passage-yielding.md): prevent mutual blocking in transit.
