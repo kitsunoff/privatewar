@@ -27,14 +27,19 @@ Back to [Extending Private War](../extending.md).
 | `Modes` | `table<string, number>` or `function(self)` returning one | Mode id to weight (above 0); required after resolution |
 | `Maps` | `string[]`, `function(self)`, or `nil` | Map pool; `nil` means every map of the curated map list that fits the modes |
 | `Settings` | `table<string, any>`, `function(self)`, or `nil` | `match` settings by full id (`"tdm.scorelimit"`, `"bots.fill"`); `server` and `client` settings are rejected |
+| `RequiredModules` | `string[]` or `nil` | Additional modules the playlist needs, for example `{ "match_rules" }`. Missing requirements prevent a start, even after calendar expiry |
 | `IsActive(self, now)` | method, optional | `now` is the host's UTC Unix time in seconds. Return `active` (boolean) and optionally the next change time (end when active, start when inactive). Absent: always active |
 
 - `Modes`, `Maps` and `Settings` functions run once per definition at startup on the server, in that order; the
   result is validated like a static table. An error or an invalid result rejects only that playlist, with a log line.
 - Only enabled modes and installed maps are used; a mode with `MapData = true` only on maps where it fits. A playlist
   with no fitting mode/map pair is not listed.
-- Settings apply as the host's pending values when the playlist starts; unmentioned settings keep the host's values.
+- `Settings` applies only to the accepted match. It never edits the host's pending Custom Game values.
+  Omit `bots.difficulty` for Veteran or set it explicitly to choose another difficulty. Other omitted fields use
+  the normal host values or mode defaults.
 - The vote after a playlist match samples the next mode and map from the same playlist.
+- With a restricted weapon pool, only [explicitly opted-in match settings](../../api/modes.md#weapon-pools-and-scoped-presets)
+  can be overridden. The module that declares each such field is automatically required when you use it.
 
 ## Example 1: a static playlist
 

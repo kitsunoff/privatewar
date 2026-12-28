@@ -10,7 +10,7 @@ Generic optional module `player_overrides`; types `lua/privatewar/types/player_o
   multiply already-modified speeds. A living refresh never heals or refills current health.
 - `PW.PlayerOverrides.Release(ply) -> boolean`: restore baseline maximum and walk/run; clamp living
   current health down to restored maximum, never increase it. Dead release never revives. Returns
-  false when no override was held. Missing provider releases any held override.
+  false when no override was held. With no provider, match override or speed modifier, the baseline is restored.
 - `PW_PlayerSpawned(ply)` is a synchronous notification from `PW.MatchRules.Spawn`, **after** ordinary
   engine spawn initialization/loadout, before that public spawn call returns. Capture ordinary
   maximum/current health and walk/run once per new life before overrides; apply spawnHealth once.
@@ -26,6 +26,27 @@ The Infection provider supplies max/spawn health 400, walk/run multipliers 1.15 
 Jump and stock `weapon_fists` damage remain unchanged. These are role rules, never bot-only bonuses.
 Tests: `player_overrides.lua`, `infection_presentation.lua`; no runtime/model availability pass is implied.
 
+## Match health and movement
+
+These are independent `match` settings, editable in Custom Game and opted in for weapon playlists:
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `player_overrides.maxhealth` | `0` | Integer 0–1000. Zero keeps mode health. A positive value sets both maximum and spawn health for a new life |
+| `player_overrides.speedscale` | `1` | Multiplies ordinary walk and run speeds by 0.1–3, alongside role, perk and temporary multipliers |
+| `health_regen.enabled` | `true` | Allows passive recovery. Turning this off does not disable a stim |
+| `movement.stamina` | `false` | Enables the LIVE sprint limit for humans and bots |
+
+Health and speed settings are captured after base spawn in `PREMATCH` or `LIVE`. A refresh after release cannot
+reacquire the outgoing match settings. Playlist authors relying on the post-spawn signal should include
+`match_rules` in `RequiredModules`.
+
+The movement module allows three seconds of sprint. After a one-second pause it recovers one second of sprint
+per second, up to three. An exhausted runner needs one second of reserve to resume. Jumping blocks sprint until
+half a second after landing. The server accounts for input in `SetupMove`; the client uses `pw_sprint_blocked`
+for prediction without spending stamina again. A block removes `IN_SPEED` and caps both movement speeds without
+raising a tighter cap.
+
 ## Ordinary perk movement and falls
 
 The cached `PW.Stat(ply, "move_speed", 1)` composes with the role's walk/run multipliers,
@@ -34,8 +55,8 @@ after perk recompute/removal; it never applies spawn health again or multiplies 
 `PW.PlayerOverrides.MoveSource(ply, id, mult?)` sets or removes an owner-local temporary walk/run multiplier
 and calls `Refresh`. Sources are weak-keyed by player and dropped on `PlayerSpawn`, disconnect and match end.
 `_SpeedFactor(sources)` multiplies the finite positive values in sorted id order; missing or empty sources give 1.
-Ordinary baseline, role modifier, cached stat and temporary factor multiply together. With no role and both
-movement multipliers at 1, release restores the ordinary baseline. Refreshing a source cannot reapply spawn health.
+Ordinary baseline, role modifier, match scale, cached stat and temporary factor multiply together.
+Refreshing a source cannot reapply spawn health.
 Jump, crouch, slide and special ADS movement are not independently modified.
 
 Spawn ordering is synchronous: the owner's `PlayerSpawn` engine hook releases any prior-life

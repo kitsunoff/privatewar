@@ -53,9 +53,19 @@ function match._DependencyEntities()
 end
 
 ---@param store PW.MatchStore
+---@param ids? string[]
 ---@return boolean
-function match._BindDependencies(store)
+function match._BindDependencies(store, ids)
     local snapshot, reason = match._CheckDependencies(store.mode or {}, PW.Registries or {})
+    if snapshot ~= nil and ids ~= nil then
+        local required, problem = match._CheckDependencies({ Dependencies = { modules = ids } }, PW.Registries or {})
+        if required == nil then
+            match.Abort("playlist dependency failed: " .. tostring(problem))
+            return false
+        end
+        snapshot.modules = snapshot.modules or {}
+        for id, definition in pairs(required.modules) do snapshot.modules[id] = definition end
+    end
     store.dependencies = snapshot
     if snapshot ~= nil then return true end
     match.Abort("mode dependency failed: " .. tostring(reason))

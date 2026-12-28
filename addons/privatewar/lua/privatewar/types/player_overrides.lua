@@ -15,6 +15,8 @@
 ---@field max number ordinary maximum for this life
 ---@field walk number ordinary walk speed for this life
 ---@field run number ordinary run speed for this life
+---@field matchHealth? number explicit spawn and maximum health for this life
+---@field matchSpeed? number match multiplier for this life
 
 ---@class PW.PlayerOverridesLib
 ---Validate the complete profile before mutation. Repeated refresh never heals or compounds speed.

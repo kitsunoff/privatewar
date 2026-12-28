@@ -1,5 +1,11 @@
 -- Temporary role stats; ordinary player initialization remains owned by the base spawn path.
 MODULE.Name = "Player overrides"
+MODULE.Settings = {
+    maxhealth = { scope = "match", weaponPlaylist = true, type = "int", default = 0, min = 0, max = 1000,
+        label = "Spawn and maximum health", description = "0 keeps the mode's health rules." },
+    speedscale = { scope = "match", weaponPlaylist = true, type = "float", default = 1, min = 0.1, max = 3,
+        label = "Walk and run speed multiplier" }
+}
 local lib = (rawget(PW, "PlayerOverrides") or {}) --[[@as PW.PlayerOverridesLib]]
 PW.PlayerOverrides = lib
 

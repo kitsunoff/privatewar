@@ -61,19 +61,11 @@ local function hasPair(data, facts)
     return false
 end
 
--- Only calendars do not own the optional addons' modes, maps or weapon admission.
----@type table<string, {start: number, duration: number, period?: number}>
-local only = {
-    tfa_only = { start = 0, duration = 2 * day },
-    mwbase_only = { start = 2 * day, duration = 2 * day },
-    arc9_only = { start = 4 * day, duration = 3 * day }
-}
-
 ---@param id string
 ---@param now number
 ---@return boolean, number
 function lib._RotationWindow(id, now)
-    local spec = assert(only[id] or specs[id], "unknown shipped rotation")
+    local spec = assert(specs[id], "unknown shipped rotation")
     local period = spec.period or week
     -- Unix epoch was Thursday. This Monday anchor uses arithmetic, never local-time date conversion/DST.
     local anchor = period == day and 0 or -3 * day

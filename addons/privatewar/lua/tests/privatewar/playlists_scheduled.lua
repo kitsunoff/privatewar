@@ -26,8 +26,7 @@ local function install(state, entries)
             state.starts = (state.starts or 0) + 1
             return state.accept ~= false
         end,
-        broadcast = function() end,
-        setSetting = function() return true end
+        broadcast = function() end
     })
 end
 
