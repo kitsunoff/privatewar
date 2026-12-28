@@ -9,12 +9,13 @@ STREAK.AIRange = 1200
 STREAK.AIDamage = 9
 STREAK.AIHealth = 180
 
+function STREAK:OnEquip() end
 if SERVER then
-    local ai = assert(assert(PW.Streaks)._AI)
-    STREAK.Prepare = ai.Prepare
-    STREAK.OnEquip = ai.Deploy
-    STREAK.OnUnequip = ai.Retire
-    STREAK.BotShouldUse = ai.BotReady
-else
-    function STREAK:OnEquip() end
+    local bind = PW.Streaks and PW.Streaks.BindAI
+    if bind ~= nil and isfunction(bind) then
+        bind(STREAK)
+    else
+        function STREAK:Prepare() return false end
+        function STREAK:BotShouldUse() return false end
+    end
 end

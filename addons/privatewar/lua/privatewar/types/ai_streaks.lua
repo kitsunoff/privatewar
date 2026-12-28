@@ -36,12 +36,16 @@
 ---@field speed? number
 
 ---@class PW.StreaksLib
+---@field BindAI? fun(def: PW.Streak) server-only: bind native AI callbacks before registration
 ---@field _AI? PW.StreakAI server-only activation and selection
+
+---@alias PW.AISightProbe fun(index: integer): boolean
 
 ---@class PW.StreakAI
 ---@field Protected fun(ply: Player): boolean
 ---@field Eligible fun(owner: Player, candidate: Player, alive: boolean, hostile: boolean, protected: boolean): boolean
----@field Choose fun(count: integer, cursor: integer, visible: fun(index: integer): boolean): integer?, integer
+---@field Choose fun(count: integer, cursor: integer, visible: PW.AISightProbe, budget?: integer): integer?, integer
+---@field Scan fun(inst: PW.StreakInstance, npc: NPC, plan: PW.AIPlan, cursor: integer): Player?, integer
 ---@field Opponent fun(owner: Player, candidate: Entity): boolean
 ---@field Live fun(inst: PW.StreakInstance): boolean
 ---@field AimPoint fun(origin: Vector, center: Vector): Vector

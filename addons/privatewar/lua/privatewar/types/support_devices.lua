@@ -148,7 +148,7 @@
 ---@field fire? PW.FireInfo
 
 ---@class PW.Streak
----@field Prepare? fun(self: PW.Streak, owner: Player): table?
+---@field Prepare? fun(self: PW.Streak, owner: Player): table|false|nil
 
 ---@class PW.StreakInstance
 ---@field Activation? table server-only prepared data, installed before OnEquip

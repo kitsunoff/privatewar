@@ -9,6 +9,17 @@ local function definition(id)
     return assert(PW.Registries.streaks.Get(id)) --[[@as PW.Streak]]
 end
 
+---@param id string
+---@param server boolean
+---@param lib? table
+---@return PW.Streak
+local function loadDefinition(id, server, lib)
+    local def = { ClassName = id }
+    local chunk = assert(CompileFile("privatewar/streaks/" .. id .. ".lua"))
+    setfenv(chunk, setmetatable({ STREAK = def, SERVER = server, PW = { Streaks = lib } }, { __index = _G }))()
+    return def --[[@as PW.Streak]]
+end
+
 ---@param fields table
 ---@return PW.StreakInstance
 local function fixture(fields)
@@ -85,6 +96,98 @@ return {
                 expect(found).to.equal(7)
                 expect(choose(0, 1, visible) == nil).to.beTrue()
                 expect(attempts).to.equal(7)
+            end
+        },
+        {
+            name = "AI targeting: retained LOS spends one of four probes; cover and Cold Blooded allow reacquisition",
+            func = function()
+                ---@type Player[]
+                local players = {}
+                for i = 1, 6 do
+                    local center = Vector(100 * i, 0, 0)
+                    players[i] = { WorldSpaceCenter = function() return center end } --[[@as Player]]
+                end
+                local npc = { EyePos = function() return Vector() end,
+                    GetForward = function() return Vector(1, 0, 0) end } --[[@as NPC]]
+                local inst = fixture({ _Owner = owner, AILock = players[1], AIRange = 1200 })
+                local plan = { start = Vector(), station = Vector(), facing = Angle(), team = 1 }
+                local seen, protected, probes, retainedProbes = 1, false, 0, 0
+                stub(player, "GetAll").returns(players)
+                stub(ai(), "Opponent").returns(true)
+                stub(ai(), "Protected").with(function(ply) return protected and ply == players[1] end)
+                stub(util, "TraceLine").with(function(trace)
+                    probes = probes + 1
+                    if trace.endpos.x == 100 then retainedProbes = retainedProbes + 1 end
+                    return { Entity = trace.endpos.x == 100 * seen and players[seen] or nil }
+                end)
+                local target, cursor = ai().Scan(inst, npc, plan, 2)
+                expect(target == players[1]).to.beTrue()
+                expect(cursor).to.equal(2)
+                expect(probes).to.equal(1)
+
+                seen, probes = 5, 0
+                target, cursor = ai().Scan(inst, npc, plan, cursor)
+                expect(target == nil).to.beTrue()
+                expect(cursor).to.equal(5)
+                expect(probes).to.equal(4)
+                inst.AILock, probes = nil, 0
+                target = ai().Scan(inst, npc, plan, cursor)
+                expect(target == players[5]).to.beTrue()
+                expect(probes).to.equal(1)
+
+                inst.AILock, probes, retainedProbes = players[1], 0, 0
+                target = ai().Scan(inst, npc, plan, 1)
+                expect(target == nil).to.beTrue()
+                expect(probes <= 4).to.beTrue()
+                expect(retainedProbes).to.equal(1)
+
+                inst.AILock, protected, probes = players[1], true, 0
+                target = ai().Scan(inst, npc, plan, 2)
+                expect(target == players[5]).to.beTrue()
+                expect(probes).to.equal(4)
+            end
+        },
+        {
+            name = "AI registration: absent provider preserves both definitions and refuses use without spending",
+            func = function()
+                local lib = assert(PW.Streaks)
+                local defs = { sentry = loadDefinition("sentry", true, {}),
+                    attack_helicopter = loadDefinition("attack_helicopter", true) }
+                local required = { Name = "string", Kills = "number", OnEquip = "function" }
+                PW._Streaks = assert(lib._NewStore)({ lookup = function(id) return defs[id] end,
+                    phase = function() return "LIVE" end, alive = function() return true end,
+                    publish = function() end })
+                for _, id in ipairs({ "sentry", "attack_helicopter" }) do
+                    local def = defs[id]
+                    local valid = PW.Registry.ValidateRequired(def, required)
+                    expect(valid).to.beTrue()
+                    expect(assert(def.Prepare)(def, owner)).to.beFalse()
+                    expect(assert(def.BotShouldUse)(def, owner)).to.beFalse()
+                    expect(pcall(def.OnEquip, fixture({}), owner)).to.beTrue()
+                    expect(assert(lib.Give)(owner, id)).to.beTrue()
+                    expect(assert(lib.Use)(owner, id)).to.beFalse()
+                end
+                expect(lib.Inventory(owner)).to.deepEqual({ "sentry", "attack_helicopter" })
+                expect(next(assert(lib._Instances)) == nil).to.beTrue()
+            end
+        },
+        {
+            name = "AI registration: the server capability binds callbacks without returning runtime state",
+            func = function()
+                local bind = assert(assert(PW.Streaks).BindAI)
+                for _, id in ipairs({ "sentry", "attack_helicopter" }) do
+                    ---@type PW.Streak?
+                    local bound
+                    ---@param candidate PW.Streak
+                    local function provide(candidate)
+                        bound = candidate
+                        expect(bind(candidate) == nil).to.beTrue()
+                    end
+                    local def = loadDefinition(id, true, { BindAI = provide })
+                    expect(bound == def).to.beTrue()
+                    expect(def.Prepare == ai().Prepare and def.OnEquip == ai().Deploy).to.beTrue()
+                    expect(def.OnUnequip == ai().Retire and def.BotShouldUse == ai().BotReady).to.beTrue()
+                end
             end
         },
         {

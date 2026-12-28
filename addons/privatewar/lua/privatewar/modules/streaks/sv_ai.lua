@@ -2,6 +2,7 @@
 local lib = assert(PW.Streaks)
 local ai = (lib._AI or {}) --[[@as PW.StreakAI]]
 lib._AI = ai
+local probesPerScan = 4
 
 function ai.Protected(ply)
     if PW.Perks == nil then return false end
@@ -15,10 +16,10 @@ function ai.Eligible(owner, candidate, alive, hostile, protected)
     return candidate ~= owner and alive and hostile and not protected
 end
 
--- Advance even across solid cover. Four probes per acquisition cycle.
-function ai.Choose(count, cursor, visible)
+-- Advance even across solid cover, without visiting more candidates than the remaining budget.
+function ai.Choose(count, cursor, visible, budget)
     if count == 0 then return nil, 1 end
-    local limit = math.min(count, 4)
+    local limit = math.min(count, budget or probesPerScan)
     for step = 0, limit - 1 do
         local index = (cursor - 1 + step) % count + 1
         if visible(index) then return index, index % count + 1 end
@@ -123,6 +124,39 @@ end
 ---@param inst PW.StreakInstance
 ---@param npc NPC
 ---@param plan PW.AIPlan
+---@param candidate Player
+---@return boolean visible
+---@return boolean traced
+local function visible(inst, npc, plan, candidate)
+    if not ai.Opponent(inst._Owner, candidate) or ai.Protected(candidate) then return false, false end
+    local range = assert(inst.AIRange)
+    local center = candidate:WorldSpaceCenter()
+    local origin = inst.AIFlight and npc:GetPos() - Vector(0, 0, 60) or npc:EyePos()
+    if origin:DistToSqr(center) > range * range then return false, false end
+    if inst.AIFlight and plan.station:DistToSqr(center) > range * range then return false, false end
+    if not inst.AIFlight and npc:GetForward():Dot((center - origin):GetNormalized()) < 0.4 then return false, false end
+    local tr = util.TraceLine({ start = origin, endpos = center, mask = MASK_SHOT, filter = npc })
+    return not tr.StartSolid and tr.Entity == candidate, true
+end
+
+function ai.Scan(inst, npc, plan, cursor)
+    local retained, budget = inst.AILock, probesPerScan
+    if retained then
+        local keep, traced = visible(inst, npc, plan, retained)
+        if keep then return retained, cursor end
+        if traced then budget = budget - 1 end
+    end
+    local players = player.GetAll()
+    local found, nextCursor = ai.Choose(#players, cursor, function(index)
+        local candidate = players[index]
+        return candidate ~= retained and visible(inst, npc, plan, candidate)
+    end, budget)
+    return found and players[found] or nil, nextCursor
+end
+
+---@param inst PW.StreakInstance
+---@param npc NPC
+---@param plan PW.AIPlan
 local function control(inst, npc, plan)
     local cursor, nextScan = 1, 0
     local best, progress, checkRoute = plan.start:Distance(plan.station), CurTime(), CurTime() + 2
@@ -148,18 +182,6 @@ local function control(inst, npc, plan)
         if IsValid(npc:GetEnemy()) then ai.Lock(inst, npc) end
         return false
     end
-    local range = assert(inst.AIRange)
-    ---@param candidate Player
-    local function visible(candidate)
-        if not ai.Opponent(inst._Owner, candidate) or ai.Protected(candidate) then return false end
-        local center = candidate:WorldSpaceCenter()
-        local origin = inst.AIFlight and npc:GetPos() - Vector(0, 0, 60) or npc:EyePos()
-        if origin:DistToSqr(center) > range * range then return false end
-        if inst.AIFlight and plan.station:DistToSqr(center) > range * range then return false end
-        if not inst.AIFlight and npc:GetForward():Dot((center - origin):GetNormalized()) < 0.4 then return false end
-        local tr = util.TraceLine({ start = origin, endpos = center, mask = MASK_SHOT, filter = npc })
-        return not tr.StartSolid and tr.Entity == candidate
-    end
     inst:Timer(0, 0, function()
         if inst.AIPending then ai.Flush(inst, engine.TickCount()) end
         local now = CurTime()
@@ -171,13 +193,8 @@ local function control(inst, npc, plan)
             npc:Input("RestoreAmmo")
         end
         if inst.AIFlight and not onStation(now) then return end
-        local target = inst.AILock
-        if not target or not visible(target) then
-            local players = player.GetAll()
-            local found
-            found, cursor = ai.Choose(#players, cursor, function(index) return visible(players[index]) end)
-            target = found and players[found] or nil
-        end
+        local target
+        target, cursor = ai.Scan(inst, npc, plan, cursor)
         ai.Lock(inst, npc, target)
     end)
 end
@@ -280,4 +297,13 @@ function ai.Retire(inst)
     if npc and IsValid(npc) then npc:Remove() end
     if track and IsValid(track) then track:Remove() end
     if proxy and IsValid(proxy) and not proxy:IsMarkedForDeletion() then proxy:Remove() end
+end
+
+---Bind the native AI streak callbacks on a server definition before registration.
+---@param def PW.Streak
+function lib.BindAI(def)
+    def.Prepare = ai.Prepare
+    def.OnEquip = ai.Deploy
+    def.OnUnequip = ai.Retire
+    def.BotShouldUse = ai.BotReady
 end
