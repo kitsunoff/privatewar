@@ -12,6 +12,10 @@
 ---@field CosmeticChange boolean?
 ---@field Icon any IMaterial on the client
 ---@field Index integer? the index in its slot, on an attachment in use (1 is the slot default)
+---@field ExcludedAttachments string[]?
+---@field ExcludedByAttachments string[]?
+---@field ExcludedCategories string[]?
+---@field ExcludedByCategories string[]?
 ---@field Stats fun(self: MwAttachment, weapon: table<string, any>)?
 
 ---MW Base's attachment registry by attachment class name (MW Base's own global).

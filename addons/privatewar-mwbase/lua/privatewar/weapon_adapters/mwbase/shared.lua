@@ -84,8 +84,8 @@ local function contains(list, value)
     return istable(list) and value ~= nil and table.HasValue(list --[[@as table]], value)
 end
 
--- A blocker would cause a live slot to revert to stock. Do not show the impossible combination.
----@param selected table<string, table<string, any>>
+-- A blocker may cause a live slot to revert to stock. Either direction makes the preview unsafe.
+---@param selected table<string, MwAttachment>
 ---@return boolean
 local function conflict(selected)
     for id, a in pairs(selected) do
@@ -104,21 +104,36 @@ function PW.MwBase._PreviewStats(base, customization, atts, build)
     local lib = PW.MwBase
     local clean, rejected = lib._Validate(customization, atts, build)
     if next(rejected) ~= nil then return nil end
-    ---@type table<string, table<string, any>>
+    ---@type table<string, MwAttachment>
     local selected = {}
-    ---@type table<string, any>[]
+    ---@type string[]
     local ordered = {}
     local slots = lib._SlotsFrom(customization, atts)
     for _, slot in ipairs(slots) do
-        local id = clean[slot.id] or slot.default
+        local id = slot.default
         if id == nil or not istable(atts[id]) or selected[id] ~= nil then return nil end
-        selected[id] = atts[id] --[[@as table<string, any>]]
-        ordered[#ordered + 1] = selected[id]
-        clean[slot.id] = nil
+        selected[id] = atts[id]
+        ordered[#ordered + 1] = id
     end
-    if next(clean) ~= nil or conflict(selected) then return nil end
+    if conflict(selected) then return nil end
+
+    -- Apply starts at stock and attempts picks in numeric slot order, without retrying a reverted pick.
+    -- Decline the whole preview if any step might revert a slot, even if the final pair is compatible.
+    for i, slot in ipairs(slots) do
+        local id = clean[slot.id]
+        clean[slot.id] = nil
+        if id then
+            if not istable(atts[id]) or selected[id] ~= nil then return nil end
+            selected[ordered[i]] = nil
+            selected[id] = atts[id]
+            ordered[i] = id
+            if conflict(selected) then return nil end
+        end
+    end
+    if next(clean) ~= nil then return nil end
     local changed = table.Copy(base) --[[@as table<string, any>]]
-    for _, att in ipairs(ordered) do
+    for _, id in ipairs(ordered) do
+        local att = selected[id]
         if att.Stats ~= nil and (not isfunction(att.Stats) or not pcall(att.Stats, table.Copy(att), changed)) then
             return nil
         end

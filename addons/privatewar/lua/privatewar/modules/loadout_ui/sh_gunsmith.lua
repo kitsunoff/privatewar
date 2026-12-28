@@ -281,6 +281,7 @@ function lib.SetOption(build, slotId, option)
 end
 
 -- Stable priority and labels: never expose a pack key, option id or unlock-ranking weight.
+---@type [string, string][]
 local effectStats = {
     { "recoil", "recoil" }, { "adsTime", "ADS time" }, { "magazine", "magazine" },
     { "spread", "spread" }, { "rpm", "fire rate" }, { "sprintToFire", "sprint to fire" },
@@ -320,6 +321,7 @@ function lib.AttachmentEffect(build, slot, option, previewStats, fits)
         local key = stat[1]
         local delta = change(before[key], after[key])
         if delta ~= nil then
+            ---@type string
             local nextLine = (line ~= nil and line .. " · " or "") .. delta .. " " .. stat[2]
             if fits == nil or fits(nextLine) then
                 line, count = nextLine, count + 1

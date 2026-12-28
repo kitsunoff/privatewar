@@ -81,10 +81,70 @@ return {
                 local preview = PW.MwBase._PreviewStats
                 local old = assert(preview(base, slots, atts, { ["2"] = "double" }))
                 local new = assert(preview(base, slots, atts, { ["1"] = "extended", ["2"] = "double" }))
+                local cleared = assert(preview(base, slots, atts, { ["1"] = false, ["2"] = "double" }))
                 expect(old.magazine).to.equal(70)
                 expect(new.magazine).to.equal(100)
+                expect(cleared.magazine).to.equal(old.magazine)
                 expect(base.Primary.ClipSize).to.equal(30)
                 expect(atts.extended.Index).to.beNil()
+            end
+        },
+        {
+            name = "MW hides the effect if slot 1 cannot install before slot 2 replaces its blocker",
+            skip = noAddon,
+            func = function()
+                local base = { Primary = { ClipSize = 30 } }
+                local slots = { { "stock", "a" }, { "default", "b" } }
+                ---@type table<string, MwAttachment>
+                local atts = {
+                    stock = {}, default = { Category = "slot2" }, b = {},
+                    a = { Category = "slot1", Stats = function(_, t) t.Primary.ClipSize = 45 end }
+                }
+                local draft = { ["2"] = "b" }
+                local function preview(build) return PW.MwBase._PreviewStats(base, slots, atts, build) end
+                local function effect() return ui().AttachmentEffect(draft, "1", "a", preview) end
+
+                -- The same A+B build is only safe to preview when the intermediate pair is also compatible.
+                expect(effect()).to.equal("+50% magazine")
+                atts.default.ExcludedAttachments = { "a" }
+                expect(effect()).to.beNil()
+                atts.default.ExcludedAttachments = nil
+                atts.a.ExcludedByAttachments = { "default" }
+                expect(effect()).to.beNil()
+                atts.a.ExcludedByAttachments = nil
+                atts.default.ExcludedCategories = { "slot1" }
+                expect(effect()).to.beNil()
+                atts.default.ExcludedCategories = nil
+                atts.a.ExcludedByCategories = { "slot2" }
+                expect(effect()).to.beNil()
+                atts.a.ExcludedByCategories = nil
+                expect(effect()).to.equal("+50% magazine")
+                expect(draft).to.deepEqual({ ["2"] = "b" })
+            end
+        },
+        {
+            name = "MW previews a later pick unlocked by an earlier replacement",
+            skip = noAddon,
+            func = function()
+                local base = { Primary = { ClipSize = 30 } }
+                local slots = { [10] = { "default", "b" }, [2] = { "stock", "a" } }
+                ---@type table<string, MwAttachment>
+                local atts = {
+                    stock = { ExcludedAttachments = { "b" } }, default = {}, a = {},
+                    b = { Stats = function(_, t) t.Primary.ClipSize = 45 end }
+                }
+                local stats = assert(PW.MwBase._PreviewStats(base, slots, atts, { ["2"] = "a", ["10"] = "b" }))
+                expect(stats.magazine).to.equal(45)
+            end
+        },
+        {
+            name = "MW checks the entire intermediate build, including stock after an earlier pick",
+            skip = noAddon,
+            func = function()
+                local slots = { { "stock", "a" }, { "default", "b" } }
+                local atts = { stock = {}, default = {}, a = { ExcludedAttachments = { "default" } }, b = {} }
+                local preview = PW.MwBase._PreviewStats
+                expect(preview({}, slots, atts, { ["1"] = "a", ["2"] = "b" })).to.beNil()
             end
         },
         {
