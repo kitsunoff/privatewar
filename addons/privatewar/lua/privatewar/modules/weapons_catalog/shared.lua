@@ -102,6 +102,7 @@ end
 ---@param adapters PW.Adapter[]
 ---@param call PW.AdapterCallFn
 ---@return PW.WeaponInfo[][]
+---@return table<PW.Adapter, PW.WeaponInfo[]>
 function lib._Lists(adapters, call)
     ---@type PW.Adapter[]
     local sorted = {}
@@ -109,11 +110,16 @@ function lib._Lists(adapters, call)
     table.sort(sorted, before)
     ---@type PW.WeaponInfo[][]
     local lists = {}
+    ---@type table<PW.Adapter, PW.WeaponInfo[]>
+    local sources = {}
     for _, adapter in ipairs(sorted) do
         local list = listOf(adapter, call)
-        if list ~= nil then lists[#lists + 1] = list end
+        if list ~= nil then
+            sources[adapter] = table.Copy(list)
+            lists[#lists + 1] = sources[adapter]
+        end
     end
-    return lists
+    return lists, sources
 end
 
 ---@param adapter PW.Adapter
@@ -137,7 +143,9 @@ end
 ---@param call? PW.AdapterCallFn default: PW.Call
 ---@return integer registered
 function lib.Populate(reg, adapters, call)
-    local entries = lib._Entries(lib._Lists(adapters or enabledAdapters(), call or coreCall))
+    local lists, sources = lib._Lists(adapters or enabledAdapters(), call or coreCall)
+    PW._WeaponsCatalog.sources = sources
+    local entries = lib._Entries(lists)
     PW._WeaponsCatalog.fills = entries
     ---@type string[]
     local classes = table.GetKeys(entries) --[[@as string[] ]]
@@ -146,6 +154,13 @@ function lib.Populate(reg, adapters, call)
         reg.Register(table.Copy(entries[class]), class, { soft = true })
     end
     return #classes
+end
+
+-- Unlike fills, this snapshot survives PW_WeaponsLoaded in either hook order, until the next population.
+function lib.SourceRows(adapter)
+    local sources = PW._WeaponsCatalog.sources
+    local rows = sources and sources[adapter]
+    if rows then return table.Copy(rows) end
 end
 
 ---Forgets the fills (end of the phase, tests).
