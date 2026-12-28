@@ -23,9 +23,72 @@ local function decode(active, tokens, bits)
     end)
 end
 
+---@type PW.AdapterStore, PW.PotatoActive, table<any, table<string, boolean>>
+local savedAdapters, savedActive, savedPeers
+---@type table<string, string>, boolean, PW.WeaponsCatalogStore
+local savedSources, savedReady, savedCatalog
 return {
     groupName = "PW Potato Guns: readiness",
+    beforeEach = function()
+        savedAdapters, PW._WeaponAdapters = PW._WeaponAdapters, PW.Adapters._NewStore()
+        savedCatalog, PW._WeaponsCatalog = PW._WeaponsCatalog, { fills = {} }
+        local lib = PW.Potato
+        savedActive, savedPeers, savedSources, savedReady = lib.active, lib.peers, lib.sources, lib.catalogReady
+        lib.sources = {}
+    end,
+    afterEach = function()
+        PW._WeaponAdapters = savedAdapters
+        PW._WeaponsCatalog = savedCatalog
+        local lib = PW.Potato
+        lib.active, lib.peers, lib.sources, lib.catalogReady = savedActive, savedPeers, savedSources, savedReady
+    end,
     cases = {
+        {
+            name = "Refresh: lost assets and conflicting runtime definitions never grant or overwrite a weapon",
+            func = function()
+                local module = assert(PW.Modules.Get("weapons_potato")) --[[@as table<string, any>]]
+                local row = { source = "fixture", name = "Test", world = "models/test.mdl", sound = "Test.Shot",
+                    hold = "ar2", ammo = "AR2", rpm = 720, automatic = true, magazine = 30, pellets = 1,
+                    near = 12, far = 6, start = 100, finish = 1100, spread = 0.03, reload = 2 }
+                local adapter = { ClassName = "fixture", PotatoVersion = 1, IsAvailable = function() return true end,
+                    ListPotatoWeapons = function() return { row } end }
+                local runtime, stored, model, audio, registrations = "weapon_pw_potato_fixture", {}, true, true, 0
+                stub(PW.WeaponAdapters, "GetEnabledList").returns({ adapter })
+                stub(PW.Adapters, "Call").with(function(owner, method, ...) return owner[method](owner, ...) end)
+                stub(PW.Adapters, "For").returns(adapter)
+                PW._WeaponsCatalog.sources = { [adapter --[[@as PW.Adapter]]] = {} }
+                stub(PW.Weapons, "Get").returns({})
+                stub(PW.Weapons, "GetStored").with(function() return nil end)
+                stub(player, "GetHumans").returns({})
+                stub(weapons, "GetStored").with(function(class)
+                    if class == runtime then return stored end
+                    return {}
+                end)
+                stub(weapons, "Register").with(function(def) stored, registrations = def, registrations + 1 end)
+                stub(file, "Exists").with(function(path) return path == row.world and model end)
+                stub(util, "IsValidModel").returns(true)
+                stub(game, "GetAmmoID").returns(1)
+                stub(sound, "GetProperties").with(function() if audio then return {} end end)
+                module:PW_WeaponsLoaded()
+                expect(registrations).to.equal(0)
+                stored = nil
+                module:PW_WeaponsLoaded()
+                expect(PW.Potato.active.fixture.class).to.equal(runtime)
+                model = false
+                module:PW_WeaponsLoaded()
+                expect(PW.Potato.active.fixture).to.beNil()
+                model, audio = true, false
+                module:PW_WeaponsLoaded()
+                expect(PW.Potato.active.fixture).to.beNil()
+                audio = true
+                module:PW_WeaponsLoaded()
+                expect(PW.Potato.active.fixture.class).to.equal(runtime)
+                stored = table.Copy(assert(stored))
+                module:PW_WeaponsLoaded()
+                expect(PW.Potato.active.fixture).to.beNil()
+                expect(registrations).to.equal(1)
+            end
+        },
         {
             name = "Report requests wait for the catalogue and coalesce bursts below the receive rate",
             func = function()

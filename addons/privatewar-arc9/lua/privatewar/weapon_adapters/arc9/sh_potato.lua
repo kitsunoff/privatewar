@@ -19,6 +19,8 @@ local function profile(class, s, defaults, soundOf)
     }
 end
 
-function ADAPTER:ListPotatoWeapons()
-    return PW.Potato._Profiles(self, profile)
+ADAPTER.PotatoVersion = 1
+function ADAPTER:ListPotatoWeapons(rows, readProfiles)
+    if not istable(rows) or not isfunction(readProfiles) then return {} end
+    return readProfiles(rows, profile)
 end

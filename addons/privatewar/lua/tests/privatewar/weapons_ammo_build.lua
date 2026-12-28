@@ -29,6 +29,61 @@ return {
     groupName = "PW attachment-aware loadout ammo",
     cases = {
         {
+            name = "Loadout: a throwing bot replacement provider still leaves the original gun built and supplied",
+            func = function()
+                local loadout, source = assert(PW.Loadout), "weapon_smg1"
+                local ply, guns, pools = fixture(true, { weapon_smg1 = 30 }, { weapon_smg1 = 1 })
+                local gun = guns[source]
+                ---@type string[]
+                local events = {}
+                ---@type string?, integer
+                local held, attempts = "weapon_pistol", 0
+                ply.StripWeapons = function()
+                    events[#events + 1] = "strip"
+                    held = nil
+                end
+                ply.HasWeapon = function(_, class) return held == class end
+                ply.Give = function(_, class, noAmmo)
+                    events[#events + 1] = "give:" .. class
+                    expect(noAmmo).to.beTrue()
+                    held = class
+                    return guns[class]
+                end
+                ply.SelectWeapon = function(_, class) events[#events + 1] = "select:" .. class end
+                stub(assert(PW.Playlist), "_WeaponScope").with(function() return nil end)
+                stub(PW, "Ask").with(function(name, owner, class, build)
+                    if name ~= "PW_BotWeaponSubstitute" then return end
+                    if owner == ply and class == source and build.mag == "extended" then attempts = attempts + 1 end
+                    build.mag = "tampered"
+                    error("replacement provider failed")
+                end)
+                stub(loadout, "_HasGunsmith").returns(true)
+                stub(PW.Adapters, "CallFor").with(function(wep, method, target, arg)
+                    expect(wep == gun).to.beTrue()
+                    events[#events + 1] = method
+                    if method == "Apply" then
+                        expect(target == gun).to.beTrue()
+                        expect(arg).to.deepEqual({ mag = "extended" })
+                        gun.capacity = 45
+                        return arg
+                    end
+                    if method == "PrepareForBot" then expect(target == ply and arg == gun).to.beTrue() end
+                    if method == "GetClip" then return gun.clip, gun.capacity end
+                    if method == "GetAmmoType" then return gun.ammo end
+                end)
+                stub(PW.WeaponAmmo, "_Magazines").returns(3)
+                stub(PW, "Notify").with(function() end)
+                local given = loadout.Give(ply, { primary = source, builds = { primary = { mag = "extended" } } })
+                expect(attempts).to.equal(1)
+                expect(given).to.deepEqual({ source })
+                expect(held).to.equal(source)
+                expect(events).to.deepEqual({ "strip", "give:" .. source, "SuppressDefaultAmmo", "Apply",
+                    "PrepareForBot", "GetClip", "GetAmmoType", "select:" .. source })
+                expect(gun.clip).to.equal(45)
+                expect(pools[1]).to.equal(135)
+            end
+        },
+        {
             name = "Loadout provisions actual expanded and reduced clips after build and bot preparation",
             func = function()
                 local ammo, loadout = PW.WeaponAmmo, assert(PW.Loadout)

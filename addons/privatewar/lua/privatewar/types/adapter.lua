@@ -73,7 +73,8 @@
 ---@field IsAvailable fun(self: PW.Adapter): boolean
 ---@field Claims fun(self: PW.Adapter, class: string, swep: table?): boolean
 ---@field ListWeapons fun(self: PW.Adapter): PW.WeaponInfo[]
----@field ListPotatoWeapons? fun(self: PW.Adapter): PW.PotatoProfile[]
+---@field PotatoVersion? integer
+---@field ListPotatoWeapons? PW.PotatoList
 ---@field GetBaseStats? fun(self: PW.Adapter, class: string): PW.Stats
 ---@field GetLiveStats? fun(self: PW.Adapter, wep: Weapon): PW.Stats
 ---@field PreviewBuildStats? fun(self: PW.Adapter, class: string, build: PW.Build): PW.Stats?
@@ -113,6 +114,8 @@ ADAPTER = nil
 ---@class PW.AdapterStore
 ---@field registry? PW.Registry the registry the cache was built for
 ---@field cache table<string, PW.Adapter|false> adapter by class, false = no adapter claims the class
+---@field runtime? table<string, { source: string, stored: table }> session bindings, independent of lookup cache
+---@field runtimeSources? table<string, true> sources reserved against chains across catalogue reloads
 ---@field logged table<string, true> adapter ids that already got their one "default used" log line
 ---@field log PW.LogFn
 
@@ -125,6 +128,7 @@ ADAPTER = nil
 ---IsAvailable() is not false and whose Claims(class, swepTable) is true, the highest Priority wins; equal
 ---Priority: the lowest id. nil when none claims. Cached per class; see Invalidate.
 ---@field For fun(weaponOrClass: Weapon|string): PW.Adapter?
+---@field RegisterRuntimeClass fun(runtime: string, originalClass: string): boolean
 ---@field CatalogClass fun(class: string): string
 ---Calls an adapter method through PW.Call; a method the adapter lacks (or whose call failed and disabled it) is
 ---answered by PW.Adapters.Defaults[method].

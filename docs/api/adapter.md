@@ -79,7 +79,13 @@ decisions:
 | `PW.Adapters.CallFor(weaponOrClass, method, ...) -> any` | `For`, then `Call`; when no adapter is found the defaults answer (with a stand-in adapter whose `ClassName` is `"none"`) |
 | `PW.Adapters.Defaults` | The table of default implementations, `Defaults.<Method>(adapter, ...)`: see "Defaults" |
 | `PW.Adapters.Invalidate()` | Drops the lookup cache |
+| `PW.Adapters.RegisterRuntimeClass(runtime, originalClass) -> boolean` | Binds a registered runtime SWEP to its source class for this session. A mapping is not a catalogue entry, unlock or permission to give a weapon |
+| `PW.Adapters.CatalogClass(class) -> string` | Returns the source class of a registered runtime weapon, otherwise the input class. Use this for catalogue identity, not to choose the adapter driving the runtime SWEP |
 
+- Register the runtime SWEP before binding it. Its class must match `^[a-z0-9_]+$` (at most 63 bytes), be outside
+  the catalogue and have `Spawnable = false`. The source must be a catalogue class. Bindings cannot chain or
+  change source. A replaced SWEP definition needs a fresh registration for the same source. Register on each
+  realm that needs to resolve the class. For bot grants, see [substitution](loadout.md#bot-weapon-substitution).
 - `Claims` is called as `adapter:Claims(class, swep)`: the second argument is `weapons.GetStored(class)`, `nil` for an
   engine weapon. An adapter without `IsAvailable` counts as available.
 - Tie rule: the same `Priority` is decided by the lowest adapter id (`ClassName`), independent of load order.
@@ -484,6 +490,31 @@ Types: `lua/privatewar/types/weapons_statmods.lua`.
 - The module `weapons_statmods` hosts `PW.SetStatMods` and the refresh loop. The perks module of the loadout lane
   calls `PW.SetStatMods` (`05-loadout.md` d.8: weapon stats go through it).
 
+### Optional bot weapon profiles
+
+An adapter opts in on both realms with `ADAPTER.PotatoVersion = 1` and
+`ADAPTER:ListPotatoWeapons(rows, readProfiles) -> PW.PotatoProfile[]`. `rows` is a copy of that adapter's
+discovery results, not the merged catalogue. Return `readProfiles(rows, reader, lookup?)` with a base-specific
+`reader(class, swep, defaults, soundOf)` that returns one profile or `nil`. `lookup` defaults to `weapons.GetStored`;
+TFA supplies its own lookup to resolve inherited fields. A bad weapon row does not invalidate the entire list.
+Do not call `ListWeapons` again. If the core does not supply the inputs, return an empty list. A core that does
+not recognize the adapter's profile version skips its optional profiles without disabling native discovery.
+
+The Potato module reads profiles on `PW_WeaponsLoaded`. A profile names the source class, display name, world model, sound, hold type and
+ammo; it supplies `automatic`, `rpm`, `magazine`, `pellets`, `spread`, `reload` and a damage curve (`near` and
+`far` per pellet, `start` and `finish` in Hammer units). Apply an optional `minimum` to each pellet **after**
+interpolation. For example, a shot falling from 120 to 4 over eight pellets deals 62 total at the midpoint,
+not 64. TFA uses its range modifier for legacy falloff and also supports metric falloff and linear two-point
+tables in metres or Hammer units. Unsupported curves stay native. See `lua/privatewar/types/potato.lua` for
+the field names.
+
+The source adapter must win lookup for the original class and `pw_potato` must win for the replacement at issue
+time. A profile does not grant the weapon. The module proposes a class only when enabled and every connected
+human has reported readiness for that profile. `pw_potato_ready` carries a 16-bit count and up to 1,024 32-bit
+tokens. Each report replaces the sender's previous set, including an empty one. A server reload clears all
+reports and asks connected clients to resend. Missing support leaves the native weapon usable. The host controls substitutions with the
+archived `server` setting `weapons_potato.enabled` (off by default); this is not a playlist override.
+
 ## Ammo module
 
 Module `weapons_ammo` (T-3.4), namespace `PW.WeaponAmmo` (`PW.Weapons` is the registry). Ammo is owned by the core:
@@ -499,7 +530,10 @@ Do not use `Player:Give` to probe whether a classname exists.
 
 | Function | Realm | Contract |
 | --- | --- | --- |
-| `PW.WeaponAmmo.Give(ply, class, opts?) -> Weapon?` | server | Gives the weapon to the player: `ply:Give(class, true)` (no default ammo), then `ADAPTER:SuppressDefaultAmmo`, the clip is filled to the capacity of `ADAPTER:GetClip` (when above 0), and the reserve of `ADAPTER:GetAmmoType` is set (absolute, replacing what the base left) to `magazines * floor(clip size)`. A weapon without a clip gets one round per magazine. `opts.magazines` overrides the setting. Returns the weapon, or `nil` when nothing was given (an invalid player, an unsupported class, the player already holds the weapon, or `Give` failed). The loadout lane calls it |
+| `PW.WeaponAmmo.Give(ply, class, opts?) -> Weapon?` | server | Gives the weapon to the player: `ply:Give(class, true)` (no default ammo), then `ADAPTER:SuppressDefaultAmmo`, the clip is filled to the capacity of `ADAPTER:GetClip` (when above 0), and the reserve of `ADAPTER:GetAmmoType` is set (absolute, replacing what the base left) to `magazines * floor(clip size)`. A weapon without a clip gets one round per magazine. `opts.magazines` overrides the setting. Returns the weapon, or `nil` when nothing was given (an invalid player, an unsupported class, the player already holds the weapon, or `Give` failed) |
+
+[Loadout issuance](loadout.md#giving-on-spawn-server) splits this operation: it suppresses default ammo at give
+time but waits until after attachments and bot preparation to provision weapons still owned by the recipient.
 
 Setting (full id `weapons_ammo.magazines`, scope `match`, the default scope):
 
@@ -653,6 +687,7 @@ Module `weapons_catalog`, namespace `PW.WeaponsCatalog` (lane agent decisions; t
 | --- | --- |
 | `PW.WeaponsCatalog.Populate(reg, adapters?, call?) -> integer` | Does the above for `reg`; `adapters` defaults to the enabled `weapon_adapters`, `call` to `PW.Call`. Returns the number of classes registered; replaces the stored fills. The module calls it itself in `PW_RegisterWeapons` |
 | `PW.WeaponsCatalog.GetByCategory(category, registry?) -> PW.Weapon[]` | The enabled entries of the weapons registry (default `PW.Weapons`) whose `Category` equals `category`, sorted by class |
+| `PW.WeaponsCatalog.SourceRows(adapter) -> PW.WeaponInfo[]?` | Copy of the latest discovery rows for that adapter instance before soft registration or curation; `nil` if not collected. Replaced on the next population, independent of the temporary fills |
 
 ### One integration = one addon (`04 d.4`)
 

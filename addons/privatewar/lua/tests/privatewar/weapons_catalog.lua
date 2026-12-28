@@ -126,12 +126,76 @@ local function safeCall(adapter, method, ...)
     return nil
 end
 
+---@type PW.WeaponsCatalogStore, PW.PotatoActive, table<any, table<string, boolean>>, boolean
+local savedCatalog, savedActive, savedPeers, savedReady
 return {
     groupName = "PW weapon catalogue",
+    beforeEach = function()
+        savedCatalog, PW._WeaponsCatalog = PW._WeaponsCatalog, { fills = {} }
+        savedActive, savedPeers, savedReady = PW.Potato.active, PW.Potato.peers, PW.Potato.catalogReady
+    end,
     afterEach = function()
         catalogue()._Release()
+        PW._WeaponsCatalog = savedCatalog
+        PW.Potato.active, PW.Potato.peers, PW.Potato.catalogReady = savedActive, savedPeers, savedReady
     end,
     cases = {
+        {
+            name = "Catalogue: one discovery, private uncurated copies and no stale rows in either loaded-hook order",
+            func = function()
+                local registry = loadWeapons({ pwt_decl = { Category = "ar" } })
+                local source = info("pwt_decl", { category = "smg" })
+                local scans, reports, polls, legacy = 0, 0, 0, 0
+                local adapters = adapterList({
+                    pwt_new = adapterTable(1, {}, {
+                        PotatoVersion = 1,
+                        ListWeapons = function() scans = scans + 1 return { source } end,
+                        ---@param rows PW.WeaponInfo[]
+                        ListPotatoWeapons = function(_, rows, read)
+                            if rows[1].category == "smg" and isfunction(read) then reports = reports + 1 end
+                            rows[1].category = "pistol"
+                            return {}
+                        end
+                    }),
+                    pwt_old = adapterTable(0, { info("pwt_old_gun") }, {
+                        ListPotatoWeapons = function() legacy = legacy + 1 error("requires an old core") end
+                    })
+                })
+                local module = assert(PW.Modules.Get("weapons_potato")) --[[@as table<string, any>]]
+                stub(weapons, "GetStored").returns({})
+                stub(PW.WeaponAdapters, "GetEnabledList").returns(adapters)
+                stub(player, "GetHumans").returns({ {} })
+                stub(net, "Start").with(function(name) if name == "pw_potato_ready" then polls = polls + 1 end end)
+                stub(net, "Broadcast").with(function() end)
+                local catalog = catalogue()
+                for pass = 1, 2 do
+                    catalog.Populate(registry, adapters)
+                    source.category = "mutated"
+                    if pass == 1 then catalog._Release() end
+                    PW.Potato.peers = { old = { token = true } }
+                    module:PW_WeaponsLoaded()
+                    if pass == 2 then catalog._Release() end
+                    expect(next(PW.Potato.peers)).to.beNil()
+                    expect(scans).to.equal(pass)
+                    expect(polls).to.equal(pass)
+                    expect(reports).to.equal(pass)
+                    expect(legacy).to.equal(0)
+                    expect(must(registry.Get("pwt_decl")).Category).to.equal("ar")
+                    expect(must(registry.Get("pwt_old_gun")).Name).to.equal("Listed pwt_old_gun")
+                    for _, adapter in ipairs(adapters) do
+                        expect(adapter:IsValid()).to.beTrue()
+                        if adapter.ClassName == "pwt_new" then
+                            expect(must(catalog.SourceRows(adapter))[1].category).to.equal("smg")
+                        end
+                    end
+                    source.category = "smg"
+                end
+                catalog.Populate(registry, {})
+                for _, adapter in ipairs(adapters) do expect(catalog.SourceRows(adapter)).to.beNil() end
+                module:PW_WeaponsLoaded()
+                expect(reports).to.equal(2)
+            end
+        },
         {
             name = "Catalogue: a declarative entry beats a programmatic soft entry per field; soft fills the rest",
             func = function()

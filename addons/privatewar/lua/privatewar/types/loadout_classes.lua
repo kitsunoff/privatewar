@@ -123,7 +123,9 @@
 ---preset: PW.PlaylistPreset): PW.LoadoutClassStatus
 ---@field _ScopedRawAvailable fun(ply: Player, loadout: PW.Loadout): boolean
 ---@field _AuthorizeScopedGive fun(ply: Player, loadout: PW.Loadout): boolean, PW.PlaylistWeaponScope?
----@field _GivingScopedWeapon fun(ply: Player, class: string): PW.PlaylistWeaponScope?
+---@field _GivingScopedWeapon fun(ply: Player, class: string): PW.PlaylistWeaponScope?, string?, boolean?
+---@field _ScopedBotAllowed fun(ply: Player, scope: PW.PlaylistWeaponScope, snapshot: PW.Loadout,
+---ticket?: PW.Loadout): boolean
 ---@field _SelectBotPreset fun(ply: Player, scope: PW.PlaylistWeaponScope?, ref: string?)
 ---Server: registers pw_loadout_classes and pw_loadout_pick through PW.Net.Receive (owner: the module).
 ---@field _RegisterClassNet fun(owner?: table)

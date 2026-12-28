@@ -135,9 +135,33 @@ function lib.Invalidate()
     PW._WeaponAdapters.cache = {}
 end
 
--- Resolve only runtime classes actually registered by this session; never trust an arbitrary SWEP field.
+-- Trusted integrations bind a private SWEP to one catalogue class. Keep bindings across cache flushes
+-- and hot reloads, but never apply an old binding to a replaced definition or a new catalogue item.
+function lib.RegisterRuntimeClass(runtime, originalClass)
+    if not isstring(runtime) or not string.match(runtime, "^[a-z0-9_]+$") or #runtime > 63
+        or not isstring(originalClass) or originalClass == "" or runtime == originalClass then return false end
+    local catalog = PW.Weapons
+    if catalog == nil or catalog.GetStored(runtime) ~= nil or catalog.Get(originalClass) == nil then return false end
+    local stored = weapons.GetStored(runtime)
+    if stored == nil or stored.Spawnable ~= false then return false end
+    local store = PW._WeaponAdapters
+    store.runtime = store.runtime or {}
+    store.runtimeSources = store.runtimeSources or {}
+    local previous = store.runtime[runtime]
+    if store.runtime[originalClass] ~= nil or store.runtimeSources[runtime] then return false end
+    if previous ~= nil and previous.source ~= originalClass then return false end
+    store.runtime[runtime] = { source = originalClass, stored = stored }
+    store.runtimeSources[originalClass] = true
+    store.cache[runtime] = nil
+    return true
+end
+
 function lib.CatalogClass(class)
-    return PW.Potato ~= nil and PW.Potato.sources[class] or class
+    local bindings = PW._WeaponAdapters.runtime
+    local binding = bindings and bindings[class]
+    if binding == nil or PW.Weapons == nil or PW.Weapons.GetStored(class) ~= nil then return class end
+    if binding.stored.Spawnable ~= false or not rawequal(weapons.GetStored(class), binding.stored) then return class end
+    return binding.source
 end
 
 ---Defaults (docs/api/adapter.md): Defaults.<Method>(adapter, ...) with the arguments of the method. Each is

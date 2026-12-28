@@ -2,7 +2,10 @@
 -- the runtime SWEP is a loadout item. Never install a different class on top of a living one on reload.
 MODULE.Name = "Potato Guns"
 MODULE.Settings = {
-    enabled = { type = "bool", default = false, label = "Replace supported bot guns with lightweight versions" }
+    enabled = {
+        scope = "server", type = "bool", default = false, label = "Potato Guns",
+        description = "Use lightweight versions of supported bot guns without attachments. Applies on the next loadout."
+    }
 }
 
 local lib = (rawget(PW, "Potato") or { active = {}, peers = {}, sources = {} }) --[[@as PW.PotatoLib]]
@@ -10,7 +13,7 @@ PW.Potato = lib
 lib.catalogReady = false
 
 if SERVER then AddCSLuaFile("privatewar/modules/weapons_potato/sh_profiles.lua") end
-lib._Profiles = include("privatewar/modules/weapons_potato/sh_profiles.lua")
+lib._ReadProfiles = include("privatewar/modules/weapons_potato/sh_profiles.lua")
 
 -- Only the presentation and rough handling are shared. Ballistics and sound always come from the adapter.
 ---@type table<string, PW.PotatoCategory>
@@ -47,6 +50,7 @@ function lib._ValidProfile(row)
         or not positive(row.magazine, 500) or row.magazine % 1 ~= 0
         or not positive(row.pellets, 64) or row.pellets % 1 ~= 0 or not positive(row.spread, 1)
         or not positive(row.near, 1000) or not positive(row.far, 1000) or not positive(row.finish, 1000000)
+        or (row.minimum ~= nil and not positive(row.minimum, 1000))
         or not isnumber(row.start) or not (row.start >= 0 and row.start < row.finish) then return false end
     return true
 end
@@ -64,11 +68,12 @@ function lib._Definition(row)
 end
 
 function lib._Damage(row, distance)
-    return Lerp(math.Clamp((distance - row.start) / (row.finish - row.start), 0, 1), row.near, row.far)
+    local fraction = math.Clamp((distance - row.start) / (row.finish - row.start), 0, 1)
+    return math.max(row.minimum or 0, Lerp(fraction, row.near, row.far))
 end
 
-function lib._StockAllowed(enabled, bot, restricted, build)
-    return enabled and bot and not restricted and (build == nil or istable(build))
+function lib._StockAllowed(enabled, bot, build)
+    return enabled and bot and (build == nil or istable(build))
 end
 
 function lib._Ready(peers, humans, token)
@@ -120,33 +125,29 @@ function lib._NoticeSource(sources, runtime)
     return sources[runtime]
 end
 
-function lib._Issue(ply, source, alternate, give)
-    if alternate ~= nil then
-        local wep = give(ply, alternate)
-        if wep ~= nil then return wep, alternate end
-    end
-    return give(ply, source), source
-end
-
 ---@param adapter PW.Adapter
 ---@param row PW.PotatoProfile
 local function register(adapter, row)
     local def = lib._Definition(row)
-    if def == nil or PW.Adapters.For(row.source) ~= adapter then return end
+    if def == nil or PW.Weapons.Get(row.source) == nil or PW.Adapters.For(row.source) ~= adapter then return end
     local class = "weapon_pw_potato_" .. row.source
+    if PW.Weapons.GetStored(class) ~= nil then return end
     local stored = weapons.GetStored(class)
-    if stored ~= nil and lib.sources[class] ~= row.source then return end
+    if stored ~= nil and (lib.sources[class] ~= row.source or PW.Adapters.CatalogClass(class) ~= row.source) then
+        return
+    end
     if stored == nil then
         weapons.Register(def, class)
         stored = weapons.GetStored(class)
     end
     if stored == nil or stored.Base ~= def.Base or stored.Spawnable ~= false then return end
     local original = (stored --[[@as table<string, any>]]).PWPotato
-    if not istable(original) then return end
+    if not istable(original) or original.minimum ~= row.minimum then return end
     -- Scalar source fields cannot change under a live weapon. New pack revisions need a fresh map.
     for key, value in pairs(row --[[@as table<string, any>]]) do
         if not istable(value) and original[key] ~= value then return end
     end
+    if not PW.Adapters.RegisterRuntimeClass(class, row.source) then return end
     lib.sources[class] = row.source
     if not file.Exists(row.world, "GAME") or not util.IsValidModel(row.world) then return end
     if game.GetAmmoID(row.ammo) < 0 then return end
@@ -160,12 +161,19 @@ local function register(adapter, row)
 end
 
 local function registerProfiles()
+    if PW.Adapters == nil or not isfunction(PW.Adapters.RegisterRuntimeClass)
+        or not isfunction(PW.Adapters.CatalogClass) or PW.WeaponsCatalog == nil
+        or not isfunction(PW.WeaponsCatalog.SourceRows) or not isfunction(lib._ReadProfiles) then return end
     if weapons.GetStored("weapon_pw_potato_base") == nil then return end
     for _, entry in ipairs(PW.WeaponAdapters.GetEnabledList()) do
         local adapter = entry --[[@as PW.Adapter]]
-        if not isfunction(adapter.ListPotatoWeapons) then continue end
+        -- An older provider may require a now-absent helper. Calling it could disable its native adapter.
+        if adapter.PotatoVersion ~= 1 or not isfunction(adapter.ListPotatoWeapons) then continue end
+        local source = PW.WeaponsCatalog.SourceRows(adapter)
+        if source == nil then continue end
         if PW.Adapters.Call(adapter, "IsAvailable") ~= true then continue end
-        local rows = PW.Adapters.Call(adapter, "ListPotatoWeapons") --[[@as PW.PotatoProfile[]?]]
+        ---@type PW.PotatoProfile[]?
+        local rows = PW.Adapters.Call(adapter, "ListPotatoWeapons", source, lib._ReadProfiles)
         if rows == nil or not istable(rows) then continue end
         for _, row in ipairs(rows) do register(adapter, row) end
     end
@@ -178,7 +186,7 @@ function MODULE:PW_WeaponsLoaded()
     if CLIENT then
         lib._Report()
     elseif #player.GetHumans() > 0 then
-        -- A server-only auto refresh also needs new acknowledgements from connected clients.
+        -- A server-only reload also needs fresh acknowledgements from connected clients.
         net.Start("pw_potato_ready")
         net.Broadcast()
     end

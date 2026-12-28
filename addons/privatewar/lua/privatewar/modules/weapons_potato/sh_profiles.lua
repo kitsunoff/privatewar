@@ -30,15 +30,15 @@ local function read(info, profile, lookup)
     return profile(info.class, s, defaults, soundOf)
 end
 
----@param adapter PW.Adapter
+---@param entries PW.WeaponInfo[]
 ---@param profile PW.PotatoReader
 ---@param lookup? PW.PotatoLookup
 ---@return PW.PotatoProfile[]
-local function profiles(adapter, profile, lookup)
+local function profiles(entries, profile, lookup)
     lookup = lookup or weapons.GetStored --[[@as PW.PotatoLookup]]
     ---@type PW.PotatoProfile[], table<string, boolean>
     local rows, seen = {}, {}
-    for _, info in ipairs(adapter:ListWeapons()) do
+    for _, info in ipairs(entries) do
         if not istable(info) or info.kind ~= "gun" or not isstring(info.class) or seen[info.class] then continue end
         -- A pack's inherited table may throw on lookup. Do not disable an entire adapter for one gun.
         local ok, row = pcall(read, info, profile, lookup)

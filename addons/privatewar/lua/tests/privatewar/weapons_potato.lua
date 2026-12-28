@@ -50,20 +50,74 @@ return {
             end
         },
         {
-            name = "Replacement: bot builds qualify; disabled, human, restricted and malformed requests stay native",
+            name = "Stock: allow bot builds but never humans or malformed input",
             func = function()
                 local allowed = PW.Potato._StockAllowed
-                expect(allowed(true, true, false, nil)).to.beTrue()
-                expect(allowed(true, true, false, {})).to.beTrue()
-                expect(allowed(true, false, false, nil)).to.beFalse()
-                expect(allowed(false, true, false, nil)).to.beFalse()
-                expect(allowed(true, true, true, nil)).to.beFalse()
-                expect(allowed(true, true, false, { optic = "scope" })).to.beTrue()
-                expect(allowed(true, true, false, { optic = false })).to.beTrue()
-                expect(allowed(true, false, false, { optic = "scope" })).to.beFalse()
-                expect(allowed(true, true, true, { optic = "scope" })).to.beFalse()
-                expect(allowed(false, true, false, { optic = "scope" })).to.beFalse()
-                expect(allowed(true, true, false, 1)).to.beFalse()
+                expect(allowed(true, true, nil)).to.beTrue()
+                expect(allowed(true, true, {})).to.beTrue()
+                expect(allowed(true, false, nil)).to.beFalse()
+                expect(allowed(false, true, nil)).to.beFalse()
+                expect(allowed(true, true, { optic = "scope" })).to.beTrue()
+                expect(allowed(true, true, { optic = false })).to.beTrue()
+                expect(allowed(true, false, { optic = "scope" })).to.beFalse()
+                expect(allowed(false, true, { optic = "scope" })).to.beFalse()
+                expect(allowed(true, true, 1)).to.beFalse()
+            end
+        },
+        {
+            name = "Adapter: only a matching registered Potato definition is claimed",
+            func = function()
+                local adapter = assert(PW.WeaponAdapters.Get("pw_potato")) --[[@as PW.Adapter]]
+                local def = assert(PW.Potato._Definition(fixture()))
+                local runtime = "weapon_pw_potato_pw_test_source"
+                stub(weapons, "GetStored").with(function(class)
+                    if class == runtime or class == "other" then return def end
+                end)
+                stub(PW.Weapons, "GetStored").with(function() return nil end)
+                stub(PW.Weapons, "Get").with(function(class) if class == "pw_test_source" then return {} end end)
+                local previous = PW._WeaponAdapters
+                PW._WeaponAdapters = PW.Adapters._NewStore()
+                local ok, err = pcall(function()
+                    expect(adapter:IsAvailable()).to.beTrue()
+                    expect(adapter:Claims(runtime, def)).to.beFalse()
+                    expect(PW.Adapters.RegisterRuntimeClass(runtime, "pw_test_source")).to.beTrue()
+                    expect(PW.Adapters.RegisterRuntimeClass("other", "pw_test_source")).to.beTrue()
+                    expect(adapter:Claims(runtime, def)).to.beTrue()
+                    expect(adapter:Claims("other", def)).to.beFalse()
+                    expect(adapter:Claims(runtime, nil)).to.beFalse()
+                    expect(adapter:Claims(runtime, {})).to.beFalse()
+                    def.PWPotato.source = "foreign"
+                    expect(adapter:Claims(runtime, def)).to.beFalse()
+                end)
+                PW._WeaponAdapters = previous
+                if not ok then error(err, 0) end
+            end
+        },
+        {
+            name = "Question: the provider needs both winning adapters, including the runtime adapter",
+            func = function()
+                local bot = { IsValid = function() return true end, IsBot = function() return true end }
+                local stored, winner, original = {}, "pw_potato", "original"
+                stub(PW, "Setting").with(function(id) return id == "weapons_potato.enabled" end)
+                stub(PW.Weapons, "Get").returns({ IsValid = function() return true end })
+                stub(PW.Adapters, "For").with(function(class)
+                    return { ClassName = class == "pw_test_source" and original or winner }
+                end)
+                stub(weapons, "GetStored").returns(stored)
+                stub(player, "GetHumans").returns({})
+                local previous = PW.Potato.active
+                PW.Potato.active = { pw_test_source = { class = "runtime", stored = stored,
+                    adapter = "original", token = "test" } }
+                local ok, err = pcall(function()
+                    local name = "PW_BotWeaponSubstitute"
+                    expect(PW.Ask(name, bot, "pw_test_source", { optic = "scope" })).to.equal("runtime")
+                    winner = "sweps"
+                    expect(PW.Ask(name, bot, "pw_test_source", {})).to.beNil()
+                    winner, original = "pw_potato", "sweps"
+                    expect(PW.Ask(name, bot, "pw_test_source", {})).to.beNil()
+                end)
+                PW.Potato.active = previous
+                if not ok then error(err, 0) end
             end
         },
         {
@@ -134,25 +188,6 @@ return {
                 expect(clip).to.equal(6)
                 base.Equip(gun, owner)
                 expect(removed).to.beTrue()
-            end
-        },
-        {
-            name = "Issuance: a failed substitution returns to the original deferred give exactly once",
-            func = function()
-                ---@type string[]
-                local attempts = {}
-                local fake = {} --[[@as Weapon]]
-                ---@param class string
-                local function give(_, class)
-                    attempts[#attempts + 1] = class
-                    if class == "source" then return fake end
-                end
-                local result, class = PW.Potato._Issue(player.GetHumans()[1], "source", "alternate", give)
-                expect(result == fake).to.beTrue()
-                expect(class).to.equal("source")
-                expect(#attempts).to.equal(2)
-                expect(attempts[1]).to.equal("alternate")
-                expect(attempts[2]).to.equal("source")
             end
         }
     }

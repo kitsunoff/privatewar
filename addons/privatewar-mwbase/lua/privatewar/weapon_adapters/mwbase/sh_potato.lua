@@ -30,12 +30,14 @@ local function profile(class, s, defaults, soundOf)
         source = class, name = s.PrintName, world = ak and "models/weapons/w_rif_ak47.mdl" or defaults.model,
         sound = shot, hold = defaults.hold, ammo = p.Ammo, automatic = automatic,
         rpm = p.RPM, magazine = p.ClipSize, pellets = pellets,
-        near = math.max(stats.damageNear / pellets, 1), far = math.max(stats.damageFar / pellets, 1),
+        near = stats.damageNear / pellets, far = stats.damageFar / pellets, minimum = 1,
         start = stats.rangeNear / 0.0254, finish = stats.rangeFar / 0.0254, spread = defaults.spread,
         reload = PW.MwBase._AnimLength(s.Animations, "Reload") or defaults.reload
     }
 end
 
-function ADAPTER:ListPotatoWeapons()
-    return PW.Potato._Profiles(self, profile)
+ADAPTER.PotatoVersion = 1
+function ADAPTER:ListPotatoWeapons(rows, readProfiles)
+    if not istable(rows) or not isfunction(readProfiles) then return {} end
+    return readProfiles(rows, profile)
 end
