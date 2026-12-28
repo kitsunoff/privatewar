@@ -2,13 +2,49 @@
 -- use CS:S until their third-person fit has been checked. This never gates firearm admission.
 local substitutes = { iw3_ak47 = "models/weapons/w_rif_ak47.mdl", iw3_ak74u = "models/weapons/w_smg_mp5.mdl" }
 
+-- TFA normally resolves the -1/-1 pair at initialization. Run its detector on a disposable definition,
+-- not on the inherited SWEP cached by Stored and not on a newly spawned weapon.
+---@param source PW.PotatoSWEP
+---@return table<string, any>?
+local function detectedLut(source)
+    if not isfunction(source.AutoDetectRange) then return nil end
+    local copy = table.Copy(source) --[[@as PW.PotatoSWEP]]
+    copy.Primary_TFA = copy.Primary
+    ---@param self PW.PotatoSWEP
+    copy.GetTable = function(self) return self end
+    ---@param self PW.PotatoSWEP
+    ---@param key string
+    ---@param default any
+    copy.GetStatL = function(self, key, default)
+        local field = string.match(key, "^Primary%.([%w_]+)$")
+        local value = self[key]
+        if field then
+            local primary = self.Primary --[[@as table<string, any>]]
+            value = primary[field]
+        end
+        if value == nil then return default end
+        return value
+    end
+    copy.GetStat = copy.GetStatL
+    if not pcall(copy.AutoDetectRange, copy) then return nil end
+    return copy.Primary.RangeFalloffLUT
+end
+
 -- The display stats may summarize a complex LUT; a live weapon must not flatten it to its endpoints.
+---@param source PW.PotatoSWEP
 ---@param p table<string, any>
 ---@return number?, number?, number?
-local function falloff(p)
+local function falloff(source, p)
     local lut = p.RangeFalloffLUT
+    if lut == nil and p.Range == -1 and p.RangeFalloff == -1 and p.MinRangeStartFalloff == nil
+        and p.MaxFalloff == nil and p.FalloffByMeter == nil then
+        lut = detectedLut(source)
+        if lut == nil then return end
+    end
     if lut ~= nil then
         if not istable(lut) or not istable(lut.lut) or table.Count(lut.lut) ~= 2 then return end
+        if (lut.bezier ~= nil and lut.bezier ~= false)
+            or (lut.range_func ~= nil and lut.range_func ~= "linear") then return end
         local points = lut.lut --[[@as table<string, any>[] ]]
         local a, b = points[1], points[2]
         if not istable(a) or not istable(b) or a.damage ~= 1 or not isnumber(b.damage)
@@ -37,7 +73,7 @@ local function profile(class, s, defaults, soundOf)
     local damage = p.Damage --[[@as number]]
     local shot = soundOf(p.Sound_World) or soundOf(p.Sound)
     if not shot then return nil end
-    local first, last, fraction = falloff(p)
+    local first, last, fraction = falloff(s, p)
     if first == nil or last == nil or fraction == nil then return nil end
     local rpm, delay = p.RPM, p.Delay
     if rpm == nil and isnumber(delay) and delay > 0 then

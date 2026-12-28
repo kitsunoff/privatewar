@@ -295,12 +295,82 @@ return {
                 p.RangeFalloffLUT.units = "unsupported"
                 expect(#profiles("tfa")).to.equal(0)
                 p.RangeFalloffLUT.units = "meters"
+                p.RangeFalloffLUT.bezier = true
+                expect(#profiles("tfa")).to.equal(0)
+                p.RangeFalloffLUT.bezier, p.RangeFalloffLUT.range_func = false, "quadratic"
+                expect(#profiles("tfa")).to.equal(0)
+                p.RangeFalloffLUT.range_func = "linear"
+                check()
                 table.insert(p.RangeFalloffLUT.lut, 2, { range = 38, damage = 0.9 })
                 expect(#profiles("tfa")).to.equal(0)
                 p.RangeFalloffLUT = {}
                 expect(#profiles("tfa")).to.equal(0)
                 p.RangeFalloffLUT, p.Range = nil, 2000
                 expect(#profiles("tfa")).to.equal(0)
+            end
+        },
+        {
+            name = "TFA detects only the stock sentinel on an isolated copy and requires a linear result",
+            skip = function() return PW.WeaponAdapters.Get("tfa") == nil end,
+            func = function()
+                catalogue(stub, "tfa", { { class = "iw3_test", kind = "gun", category = "ar" } })
+                local p = { Range = -1, RangeFalloff = -1, Damage = 40, Ammo = "AR2", Automatic = false,
+                    RPM = 600, ClipSize = 30, Sound = "Test.Fire", nested = { value = 3 } } --[[@as table<string, any>]]
+                local stock = { Spawnable = true, PrintName = "Test", Primary = p,
+                    extra = { value = 2 } } --[[@as table<string, any>]]
+                stub(weapons, "Get").returns(stock)
+                expect(#profiles("tfa")).to.equal(0)
+                local calls, outcome = 0, "ok"
+                local curve = { units = "hammer", range_func = "linear", bezier = false,
+                    lut = { { range = 9000, damage = 1 }, { range = 18000, damage = 0.5 } } }
+                ---@param self table<string, any>
+                stock.AutoDetectRange = function(self)
+                    calls = calls + 1
+                    assert(self:GetTable() == self and self.Primary_TFA == self.Primary)
+                    assert(self:GetStatL("Primary.Damage") == 40 and self:GetStat("PrintName") == "Test")
+                    assert(self:GetStat("Primary.Automatic", true) == false and self:GetStatL("missing", 5) == 5)
+                    self.extra.value, self.Primary.nested.value = 0, 0
+                    self.Primary.Range, self.Primary.RangeFalloff = 18000, 0.5
+                    if outcome == "missing" then return end
+                    self.Primary_TFA.RangeFalloffLUT = curve
+                    if outcome == "error" then error("bad pack") end
+                end
+                local row = profile("tfa", "iw3_test")
+                expect(row.start).to.equal(9000)
+                expect(row.finish).to.equal(18000)
+                expect(PW.Potato._Damage(row, 13500)).to.equal(30)
+                expect(row.far).to.equal(20)
+                expect(p.Range).to.equal(-1)
+                expect(p.RangeFalloff).to.equal(-1)
+                expect(p.RangeFalloffLUT).to.beNil()
+                expect(p.nested.value).to.equal(3)
+                expect(stock.extra.value).to.equal(2)
+                expect(stock.Primary_TFA).to.beNil()
+                expect(stock.GetTable).to.beNil()
+                p.RangeFalloffLUT = curve
+                expect(profile("tfa", "iw3_test").far).to.equal(20)
+                p.RangeFalloffLUT = nil
+                for _, key in ipairs({ "MinRangeStartFalloff", "MaxFalloff", "FalloffByMeter" }) do
+                    p[key] = 1
+                    expect(#profiles("tfa")).to.equal(0)
+                    p[key] = nil
+                end
+                p.RangeFalloff = 0.5
+                expect(#profiles("tfa")).to.equal(0)
+                p.Range, p.RangeFalloff = 500, -1
+                expect(#profiles("tfa")).to.equal(0)
+                expect(calls).to.equal(1)
+                p.Range = -1
+                curve.bezier = true
+                expect(#profiles("tfa")).to.equal(0)
+                curve.bezier, curve.range_func = false, "unknown"
+                expect(#profiles("tfa")).to.equal(0)
+                curve.range_func, outcome = "linear", "missing"
+                expect(#profiles("tfa")).to.equal(0)
+                outcome = "error"
+                expect(#profiles("tfa")).to.equal(0)
+                expect(calls).to.equal(5)
+                expect(p.Range).to.equal(-1)
             end
         },
         {
