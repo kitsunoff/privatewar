@@ -284,13 +284,18 @@ function lib._CheckWeaponStart(mode, map)
     local attempt = store.attempt or store.restoreAttempt
     local id = attempt ~= nil and attempt.id or (store.phase() == "VOTE" and store.getActive() or "")
     if id == "" then return true end
+    if attempt ~= nil and (attempt.mode ~= mode or attempt.map ~= map) then
+        return false, "Playlist start target changed"
+    end
     local entry = lib.Get(id)
     if entry == nil then return false, "Selected playlist is no longer available" end
     if entry.Weapons == nil then
-        if store.restoreAttempt ~= nil then return false, "Accepted weapon playlist is no longer restricted" end
+        if store.restoreAttempt ~= nil and store.restoreAttempt.restoreDigest ~= nil then
+            return false, "Accepted weapon playlist is no longer restricted"
+        end
         return true
     end
-    if (attempt ~= nil and (attempt.mode ~= mode or attempt.map ~= map)) or entry.Modes[mode] == nil then
+    if entry.Modes[mode] == nil then
         return false, "Weapon playlist start target changed"
     end
     local changer = PW.MapChange
@@ -299,6 +304,7 @@ function lib._CheckWeaponStart(mode, map)
         return false, "Reload the map before starting a weapon playlist on another map"
     end
     if store.restoreAttempt ~= nil then
+        if store.restoreAttempt.restoreDigest == nil then return false, "Accepted playlist became restricted" end
         if (entry.Maps ~= nil and not table.HasValue(entry.Maps, map)) or not store.fits(mode, map) then
             return false, "Accepted weapon playlist target is no longer available"
         end

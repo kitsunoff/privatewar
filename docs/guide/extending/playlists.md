@@ -33,7 +33,9 @@ Back to [Extending Private War](../extending.md).
   result is validated like a static table. An error or an invalid result rejects only that playlist, with a log line.
 - Only enabled modes and installed maps are used; a mode with `MapData = true` only on maps where it fits. A playlist
   with no fitting mode/map pair is not listed.
-- Settings apply as the host's pending values when the playlist starts; unmentioned settings keep the host's values.
+- `Settings` applies only to the accepted match. It never edits the host's pending Custom Game values.
+  Omit `bots.difficulty` for Veteran or set it explicitly to choose another difficulty. Other omitted fields use
+  the normal host values or mode defaults.
 - The vote after a playlist match samples the next mode and map from the same playlist.
 
 ## Example 1: a static playlist

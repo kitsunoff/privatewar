@@ -776,6 +776,7 @@ Types: `lua/privatewar/types/playlists.lua`.
 | `RefreshAvailability(nowUTC?) -> boolean` | server | Evaluates `IsActive` of every listed playlist outside a match (`LOBBY`, `VOTE`) and publishes a changed list; `false` during a match. The module polls it every 60 s from `Think`; in `VOTE` an expired selection aborts the match (`playlist expired during vote`) |
 | `GetAvailability(id) -> { active, valid, nextChange? }?` | server | A copy of the last evaluation |
 | `GetActive() -> string` | server | The ConVar `pw_playlist_active` (below); `""` is Custom |
+| `GetMatchId() -> string` | server | Accepted playlist id during `PREMATCH` and `LIVE` (including `PW_MatchEnd` before leaving `LIVE`), `""` for Custom or outside those phases. Use this for match attribution, not the editable lobby selection |
 | `GetSelection() -> { id, retained, canStart }` | server | The selected id (`""` when unknown), whether an expired selection is retained, and whether it may start |
 | `SetActive(id) -> boolean, string?` | server | Selects a playlist in `LOBBY` outside a map change; an unknown id, or an inactive one that is not the retained selection, is refused |
 | `Start(id) -> boolean, string?` | server | Starts the playlist (below); the second result is the refusal or abort reason |
@@ -790,10 +791,14 @@ The fits test of the server: the map is installed (`maps/<map>.bsp` in `GAME`), 
 
 `PW.Playlist.Start(id)` refuses, in this order: a start already in progress, `navmesh generation running`
 (`PW.NavGen.IsGenerating()`, `map.md`), `playlist start requires LOBBY`, `a map change is in progress`, an unknown id,
-`playlist is inactive` (not available and not the retained selection), and a failed `Sample`. Then every entry of
-`Settings` is applied through `PW.Settings.Set(fullId, value)` (a value that is not accepted is logged and skipped), the
-one-shot start entitlement is reserved, the playlist becomes active and `PW.Match.Start(mode, map)` runs (`core.md`;
-another map goes through "Map change"). A core preflight refusal restores the previous selection and entitlement.
+`playlist is inactive` (not available and not the retained selection), and a failed `Sample`. The one-shot start
+entitlement is reserved, the playlist becomes active and `PW.Match.Start(mode, map)` runs (`core.md`; another map
+goes through "Map change"). A core preflight refusal restores the previous selection and entitlement.
+
+The server binds a copy of the playlist's match overrides to the accepted start, including the selected mode and
+map. `bots.difficulty` defaults to `veteran` for playlist matches; an explicit value takes precedence. Neither
+selection nor starting a playlist writes through `PW.Settings.Set`. A later definition change cannot replace the
+accepted overrides. Custom Game keeps the host's own values.
 
 ConVar `pw_playlist_active` (server, `FCVAR_ARCHIVE`, default `""`): the selected playlist, `""` for Custom; it is not a
 start authorization. It is archived because a match start may change the map. An id the list no longer knows is shown

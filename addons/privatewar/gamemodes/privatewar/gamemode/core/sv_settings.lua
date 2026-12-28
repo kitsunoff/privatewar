@@ -20,11 +20,19 @@ local function snapshotFor(mode)
     return settingsLib._TakeSnapshot(mode, settingsLib._EnabledModules(), store.pending, settingsLib._LogOnce)
 end
 
-function settingsLib._NewMatch(mode)
-    local snapshot = snapshotFor(mode)
-    local playlists = PW.Playlist
-    if playlists ~= nil and playlists._ApplyMatchDefaults ~= nil then playlists._ApplyMatchDefaults(snapshot) end
-    PW._Settings.snapshot = snapshot
+-- Overlay only enabled match keys for this mode. Neither the caller's data nor the host snapshot is writable
+-- through the effective values (set settings are tables).
+function settingsLib._WithOverrides(snapshot, overrides)
+    if overrides == nil then return snapshot end
+    local effective = table.Copy(snapshot) --[[@as PW.SettingValues]]
+    for id, value in pairs(overrides) do
+        if snapshot[id] ~= nil then effective[id] = istable(value) and table.Copy(value) or value end
+    end
+    return effective
+end
+
+function settingsLib._NewMatch(mode, overrides)
+    PW._Settings.snapshot = settingsLib._WithOverrides(snapshotFor(mode), overrides)
 end
 
 function settingsLib._EndMatch()

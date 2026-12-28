@@ -6,7 +6,8 @@
 ---@field v integer 1 for ordinary continuations; 2 for restricted weapon playlists
 ---@field map string target map
 ---@field mode string mode id (ClassName) in the modes registry
----@field settings table<string, any> match settings snapshot (empty until T-1.5)
+---@field settings PW.SettingValues host match snapshot, without accepted overrides
+---@field playlistSettings? PW.SettingValues accepted overrides, absent on Custom and legacy records
 ---@field bots integer target bot count (the bots lane reconciles against it)
 ---Team by SteamID64 string: the answer to the question hook PW_PendingTeams(mode) (the teams module, T-1.16),
 ---{} when nobody answers with a table.

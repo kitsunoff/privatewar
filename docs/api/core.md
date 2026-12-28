@@ -365,13 +365,14 @@ full id is `<owner ClassName>.<key>`, for example `kc.score_limit`.
 ### Match snapshot
 
 - Taken on every entry into `PREMATCH` from another phase, right after the enable snapshot: every `match`
-  setting of the match's mode and of the enabled modules, from the host's pending values (validated again), else
-  the default for that mode. Fixed for the whole match; reset when the phase enters `LOBBY`.
+  setting of the match's mode and of the enabled modules. An accepted playlist override takes precedence over
+  the host's pending value, then the default for that mode. The settings owner validates the values and builds
+  the snapshot without exposing it to the playlist. It stays fixed until the phase enters `LOBBY`.
 - The pending values are not cleared when a match starts or ends; they stay the host's choice for later matches
   on this map.
-- `pending_match.json` `settings` now carries the would-be snapshot for the target mode. On the new map it
+- `pending_match.json` `settings` carries the target mode's host settings **without** playlist overrides. On the new map it
   replaces the pending values (entries that are unknown, not `match`, or invalid are dropped with one log line
-  each) before the match starts and takes the snapshot again.
+  each). The separate `playlistSettings` belongs only to the accepted continuation, never to Custom Game.
 
 ### Net messages and ConVars
 
@@ -660,8 +661,9 @@ Source: `gamemodes/privatewar/gamemode/core/sv_mapchange.lua` (server), `cl_read
 | `v` | integer | `1` for ordinary continuations, `2` for restricted weapon playlists |
 | `map` | string | Target map |
 | `mode` | string | Mode id (`ClassName`) in the `modes` registry |
-| `settings` | object | The would-be match settings snapshot for the target mode (see "Settings") |
-| `bots` | integer | Bot target of the next match: `PW.BotsManager.PendingTarget(settings)` (the quota of the file's `bots.fill` for the humans connected now, one slot kept free, `bots-blackboard.md` item 10); the current `#player.GetBots()` when the bots manager is not loaded |
+| `settings` | object | Host settings for the target mode, before playlist overrides (see "Settings") |
+| `playlistSettings` | object? | Accepted match overrides including the playlist difficulty default, only for a playlist continuation. In v2 only the Veteran default is permitted, not authored overrides |
+| `bots` | integer | `PW.BotsManager.PendingTarget` using the effective `bots.fill` after playlist overrides, counting connected humans and keeping one slot free (`bots-blackboard.md` item 10); the current `#player.GetBots()` when the bots manager is not loaded |
 | `teams` | object | Team by SteamID64 string: the answer to the question hook `PW_PendingTeams(mode)` if it is a table, else `{}` |
 | `createdAt` | integer | `os.time()` when written |
 | `mapChangeCount` | integer | `game.GetMapChangeCount()` on the map that wrote the file |
@@ -691,8 +693,11 @@ the bots to it.
 
 A v2 restore revalidates the target and the current restricted composition before entering `PREMATCH`; a different
 fingerprint or a playlist that is no longer restricted is refused. A v1 record does not authorize a restricted start.
-While a v2 restore waits for map readiness, ordinary pending settings remain available; the saved settings take
-effect on acceptance, not while waiting.
+While a playlist restore waits for map readiness, ordinary pending settings remain available; the saved settings
+take effect on acceptance, not while waiting. A new lobby selection cannot change an accepted continuation.
+Older records without `playlistSettings` cannot distinguish authored overrides from host choices in `settings`.
+For an ordinary playlist the saved values are used as-is, without consulting a new definition for difficulty.
+Restricted records have no authored settings and use Veteran. Invalid override data is not a legacy record.
 
 When deploying changes to the weapon playlist code and map-change core, reload the map or restart the game before
 starting a restricted playlist. A module-only `pw_reload` does not update the pending-record writer or reader; it

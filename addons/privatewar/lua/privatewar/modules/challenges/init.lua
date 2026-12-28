@@ -56,8 +56,9 @@ local function matchContext()
     while base ~= nil and not table.HasValue(chain, base.ClassName) do
         chain[#chain + 1], base = base.ClassName, base.BaseClass
     end
+    local matchId = playlist ~= nil and (playlist.GetMatchId or playlist.GetActive) or nil
     return { mode = mode ~= nil and mode.ClassName or "", modeBase = chain,
-        playlist = playlist ~= nil and playlist.GetActive ~= nil and playlist.GetActive() or "" }
+        playlist = matchId ~= nil and matchId() or "" }
 end
 
 ---@return PW.ChallengeSelectOptions

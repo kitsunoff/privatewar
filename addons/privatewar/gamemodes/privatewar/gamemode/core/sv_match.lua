@@ -177,7 +177,8 @@ end
 ---@param to string
 ---@param duration? number
 ---@param countdown? boolean
-local function transition(store, from, to, duration, countdown)
+---@param overrides? PW.SettingValues
+local function transition(store, from, to, duration, countdown, overrides)
     if from == "PREMATCH" and to ~= "PREMATCH" and PW.MatchIntro ~= nil and not PW.MatchIntro._LeaveActors(to) then
         return
     end
@@ -199,7 +200,7 @@ local function transition(store, from, to, duration, countdown)
         store.dependencies = nil
         if PW.Enable ~= nil then PW.Enable._NewMatch() end
         local newMatch = PW.Settings._NewMatch
-        if newMatch ~= nil then newMatch(store.mode) end
+        if newMatch ~= nil then newMatch(store.mode, overrides) end
         if not match._BindDependencies(store) then return end
     end
     publish(store)
@@ -213,8 +214,9 @@ end
 ---@param phase string
 ---@param duration? number
 ---@param countdown? boolean
+---@param overrides? PW.SettingValues
 ---@return boolean
-function match._SetPhase(phase, duration, countdown)
+function match._SetPhase(phase, duration, countdown, overrides)
     local store = PW._Match
     local from = store.phase
     if store.busy or not PW.Phase.CanTransition(from, phase) then
@@ -222,7 +224,7 @@ function match._SetPhase(phase, duration, countdown)
         return false
     end
     store.busy = true
-    local ok, err = pcall(transition, store, from, phase, duration, countdown)
+    local ok, err = pcall(transition, store, from, phase, duration, countdown, overrides)
     store.busy = false
     if not ok then
         store.log(string.format("phase transition %s -> %s: %s", from, phase, tostring(err)))
@@ -307,8 +309,8 @@ local function beginMatch(store, mode, duration, map)
     end
     if not match._PinStartMap(resolved, layout) then return false end
     store.mode = resolved
-    if PW.Playlist ~= nil then PW.Playlist._AcceptStart(resolved.ClassName, target, weaponsScope) end
-    local begun = match._SetPhase("PREMATCH", duration)
+    local overrides = PW.Playlist ~= nil and PW.Playlist._AcceptStart(resolved.ClassName, target, weaponsScope) or nil
+    local begun = match._SetPhase("PREMATCH", duration, nil, overrides)
     if not begun then match._ReleaseStartMap() end
     return begun
 end

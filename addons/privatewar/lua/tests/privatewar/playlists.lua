@@ -142,12 +142,9 @@ local function installStore(state, luaEntries)
         pool = function() return { "gm_a", "gm_b" } end,
         fits = function() return true end,
         rng = seeded(7),
-        setSetting = function(fullId, value)
-            applied(state)[#applied(state) + 1] = { fullId, value }
-            return fullId ~= "bots.difficulty", "refused"
-        end,
         start = function(modeId, map)
             started(state)[#started(state) + 1] = { mode = modeId, map = map }
+            state.accepted = lib()._AcceptStart(modeId, map)
             return true
         end,
         readId = function() return state.request --[[@as string]] end,
@@ -455,8 +452,18 @@ local serverCases = {
         func = function(state)
             addPlaylist(state, "pwt_start", { Name = "Go", Modes = { ffa = 1 }, Maps = { "gm_a", "gm_b" },
                 Settings = { ["bots.fill"] = 20, ["bots.difficulty"] = "recruit" } })
+            assert(lib().Get("pwt_start")) -- resolve before simulating a schema change at admission
+            PW.Settings._CurrentIndex()
+            local validate = PW.Settings._Validate
+            stub(PW.Settings, "_Validate").with(function(definition, value)
+                applied(state)[#applied(state) + 1] = { definition.id, value }
+                if definition.id == "bots.difficulty" then return false, nil, "refused" end
+                return validate(definition, value)
+            end)
             expect(must(lib().Start)("pwt_start")).to.beTrue()
+            table.sort(applied(state), function(a, b) return a[1] < b[1] end)
             expect(applied(state)).to.deepEqual({ { "bots.difficulty", "recruit" }, { "bots.fill", 20 } })
+            expect(state.accepted).to.deepEqual({ ["bots.fill"] = 20 })
             expect(state.active).to.equal("pwt_start")
             expect(#started(state)).to.equal(1)
             expect(started(state)[1].mode).to.equal("ffa")
