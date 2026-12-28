@@ -91,17 +91,21 @@ function ai.Arrived(position, station, speed)
 end
 
 ---@param point Vector
+---@param owner? Player ignore only the caller when checking upward from the aim point
 ---@return number?
-local function sky(point)
-    local tr = util.TraceLine({ start = point, endpos = point + Vector(0, 0, 32768), mask = MASK_SOLID })
+local function sky(point, owner)
+    local tr = util.TraceLine({ start = point, endpos = point + Vector(0, 0, 32768),
+        mask = MASK_SOLID, filter = owner })
     if tr.HitSky and not tr.StartSolid and not tr.AllSolid then return tr.HitPos.z end
     return nil
 end
 
+---Planning line to the aim point, not the line of fire. The caller can stand on the aim point.
+---@param owner Player
 ---@param target Vector
 ---@param station Vector
-local function visible(target, station)
-    local tr = util.TraceLine({ start = station - Vector(0, 0, 60), endpos = target, mask = MASK_SHOT })
+local function visible(owner, target, station)
+    local tr = util.TraceLine({ start = station - Vector(0, 0, 60), endpos = target, mask = MASK_SHOT, filter = owner })
     return not tr.Hit and not tr.StartSolid and not tr.AllSolid
 end
 
@@ -174,12 +178,13 @@ local function compactEdge(station, direction)
     return start
 end
 
+---@param owner Player
 ---@param start Vector
 ---@param station Vector
 ---@param direction Vector
 ---@param target Vector
 ---@return Vector?
-local function compactClear(start, station, direction, target)
+local function compactClear(owner, start, station, direction, target)
     -- Measured stock rotor radius 286, hub 21 forward, tail 252, gun 204.
     -- Even at 132 the NPC crossed the node by 69 units before reversing. Slow further and keep the reserve.
     local stop = station + direction * 80
@@ -189,7 +194,8 @@ local function compactClear(start, station, direction, target)
         stop = contact - direction * 8
         station = stop - direction * 80
         if (station - start):Dot(direction) < 320 or (station - target):Length2D() > 416
-            or not visible(target, station) or not sky(station) or not disc(station, stop, 310, -90) then return nil end
+            or not visible(owner, target, station) or not sky(station)
+            or not disc(station, stop, 310, -90) then return nil end
     end
     if disc(start, station, 310, -50) and disc(start, stop, 256, -96)
         and disc(start, stop, 210, -140) and takeoff(start, direction) then return station end
@@ -211,7 +217,7 @@ local function compact(owner, target, z)
         local start = compactEdge(station, direction)
         if not start then return nil end
         attempts = attempts + 1
-        local finish = compactClear(start, station, direction, target)
+        local finish = compactClear(owner, start, station, direction, target)
         if not finish then return nil end
         return { start = start, station = finish, facing = direction:Angle(),
             team = owner:Team(), speed = compactSpeed }
@@ -225,7 +231,7 @@ local function compact(owner, target, z)
     for _, offset in ipairs({ Vector(384, 0), Vector(384, 128), Vector(384, -128) }) do
         for _, axis in ipairs(bearings) do
             local station = center + axis * offset.x + Vector(-axis.y, axis.x, 0) * offset.y
-            local plan = util.IsInWorld(station) and visible(target, station) and sky(station)
+            local plan = util.IsInWorld(station) and visible(owner, target, station) and sky(station)
                 and (try(station, axis) or try(station, -axis))
             if plan then return plan end
             if attempts >= 4 then return nil end
@@ -240,7 +246,7 @@ function ai.Flight(owner)
         filter = owner, mask = MASK_SHOT })
     if not aim.Hit or aim.HitSky or aim.StartSolid or aim.AllSolid then return nil end
     local target = aim.HitPos + aim.HitNormal * 4
-    local ceiling = sky(target)
+    local ceiling = sky(target, owner)
     if not ceiling or ceiling - target.z < 528 then return nil end
     local z = math.min(target.z + 640, ceiling - 344)
     if z >= target.z + 280 then

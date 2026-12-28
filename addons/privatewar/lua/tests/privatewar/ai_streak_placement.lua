@@ -10,13 +10,28 @@ end
 ---@param length? number
 ---@param walls? boolean
 ---@param aim? number
-local function box(top, sky, width, stub, length, walls, aim)
+---@param body? {kind: 'owner'|'other', probe: 'sky'|'sight'}
+local function box(top, sky, width, stub, length, walls, aim, body)
     local limit, openSides = length or 2500, sky and not walls
     local calls = 0
-    ---@param data {start: Vector, endpos: Vector, mins?: Vector, maxs?: Vector}
+    local owner = { EyePos = function() return Vector(aim or 0, 0, 64) end,
+        GetAimVector = function() return Vector(0, 0, -1) end, Team = function() return 1 end } --[[@as Player]]
+    local other = {} --[[@as Entity]]
+    local blocker = body ~= nil and (body.kind == "owner" and owner or other) or nil
+    ---@param data {start: Vector, endpos: Vector, mins?: Vector, maxs?: Vector, filter?: Entity}
     local function trace(data)
         calls = calls + 1
         local start, delta = data.start, data.endpos - data.start
+        -- Sample a horizontal cross-section through the feet of a player standing on the aim point.
+        if body ~= nil and data.mins == nil and data.filter ~= blocker
+            and ((body.probe == "sky" and start.z == 4 and delta.z > 0)
+                or (body.probe == "sight" and data.endpos.z == 4 and delta.z < 0)) then
+            local fraction = (12 - start.z) / delta.z
+            local point = start + delta * fraction
+            if fraction > 0 and fraction < 1 and math.abs(point.x - (aim or 0)) < 16 and math.abs(point.y) < 16 then
+                return { Hit = true, Entity = blocker, HitPos = point }
+            end
+        end
         local mins, maxs = data.mins or vector_origin, data.maxs or vector_origin
         local fraction, solid, outside = 1, false, false
         ---@param gap number
@@ -38,9 +53,7 @@ local function box(top, sky, width, stub, length, walls, aim)
     stub(util, "TraceLine").with(trace)
     stub(util, "TraceHull").with(trace)
     stub(util, "IsInWorld").with(function(p) return p.z > 0 and p.z < top end)
-    local owner = { EyePos = function() return Vector(aim or 0, 0, 64) end,
-        GetAimVector = function() return Vector(0, 0, -1) end, Team = function() return 1 end }
-    local plan = ai().Flight(owner --[[@as Player]])
+    local plan = ai().Flight(owner)
     assert(calls <= 200, "flight probe exceeded trace budget")
     return plan
 end
@@ -51,6 +64,35 @@ return {
         {
             name = "Attack Helicopter: an open roof does not turn a wall into a sky edge",
             func = function() expect(box(1200, true, 2500, stub, 2500, true) == nil).to.beTrue() end
+        },
+        {
+            name = "Attack Helicopter: the caller's body above the aim point is not a ceiling",
+            func = function()
+                local plan = box(1600, true, 2500, stub, nil, nil, nil, { kind = "owner", probe = "sky" })
+                expect(plan ~= nil).to.beTrue()
+            end
+        },
+        {
+            name = "Attack Helicopter: another body still obstructs the aim point's sky ray",
+            func = function()
+                local plan = box(1600, true, 2500, stub, nil, nil, nil, { kind = "other", probe = "sky" })
+                expect(plan == nil).to.beTrue()
+            end
+        },
+        {
+            name = "Attack Helicopter: the caller does not hide the aim point from a compact station",
+            func = function()
+                local plan = box(640, true, 420, stub, 860, false, 670, { kind = "owner", probe = "sight" })
+                expect(plan ~= nil).to.beTrue()
+                expect(assert(plan).speed).to.equal(112)
+            end
+        },
+        {
+            name = "Attack Helicopter: a foreign obstruction still hides the aim point from a compact station",
+            func = function()
+                local plan = box(640, true, 420, stub, 860, false, 670, { kind = "other", probe = "sight" })
+                expect(plan == nil).to.beTrue()
+            end
         },
         {
             name = "Attack Helicopter: move in from a tight edge, leaving room to brake before the aim-side wall",
