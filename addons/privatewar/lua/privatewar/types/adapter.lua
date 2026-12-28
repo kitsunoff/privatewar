@@ -113,6 +113,8 @@ ADAPTER = nil
 ---@class PW.AdapterStore
 ---@field registry? PW.Registry the registry the cache was built for
 ---@field cache table<string, PW.Adapter|false> adapter by class, false = no adapter claims the class
+---@field runtime? table<string, { source: string, stored: table }> session bindings, independent of lookup cache
+---@field runtimeSources? table<string, true> sources reserved against chains across catalogue reloads
 ---@field logged table<string, true> adapter ids that already got their one "default used" log line
 ---@field log PW.LogFn
 
@@ -125,6 +127,7 @@ ADAPTER = nil
 ---IsAvailable() is not false and whose Claims(class, swepTable) is true, the highest Priority wins; equal
 ---Priority: the lowest id. nil when none claims. Cached per class; see Invalidate.
 ---@field For fun(weaponOrClass: Weapon|string): PW.Adapter?
+---@field RegisterRuntimeClass fun(runtime: string, originalClass: string): boolean
 ---@field CatalogClass fun(class: string): string
 ---Calls an adapter method through PW.Call; a method the adapter lacks (or whose call failed and disabled it) is
 ---answered by PW.Adapters.Defaults[method].

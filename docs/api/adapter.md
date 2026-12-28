@@ -79,7 +79,13 @@ decisions:
 | `PW.Adapters.CallFor(weaponOrClass, method, ...) -> any` | `For`, then `Call`; when no adapter is found the defaults answer (with a stand-in adapter whose `ClassName` is `"none"`) |
 | `PW.Adapters.Defaults` | The table of default implementations, `Defaults.<Method>(adapter, ...)`: see "Defaults" |
 | `PW.Adapters.Invalidate()` | Drops the lookup cache |
+| `PW.Adapters.RegisterRuntimeClass(runtime, originalClass) -> boolean` | Binds a registered runtime SWEP to its source class for this session. A mapping is not a catalogue entry, unlock or permission to give a weapon |
+| `PW.Adapters.CatalogClass(class) -> string` | Returns the source class of a registered runtime weapon, otherwise the input class. Use this for catalogue identity, not to choose the adapter driving the runtime SWEP |
 
+- Register the runtime SWEP before binding it. Its class must match `^[a-z0-9_]+$` (at most 63 bytes), be outside
+  the catalogue and have `Spawnable = false`. The source must be a catalogue class. Bindings cannot chain or
+  change source. A replaced SWEP definition needs a fresh registration for the same source. Register on each
+  realm that needs to resolve the class. For bot grants, see [substitution](loadout.md#bot-weapon-substitution).
 - `Claims` is called as `adapter:Claims(class, swep)`: the second argument is `weapons.GetStored(class)`, `nil` for an
   engine weapon. An adapter without `IsAvailable` counts as available.
 - Tie rule: the same `Priority` is decided by the lowest adapter id (`ClassName`), independent of load order.
@@ -484,6 +490,18 @@ Types: `lua/privatewar/types/weapons_statmods.lua`.
 - The module `weapons_statmods` hosts `PW.SetStatMods` and the refresh loop. The perks module of the loadout lane
   calls `PW.SetStatMods` (`05-loadout.md` d.8: weapon stats go through it).
 
+### Optional bot weapon profiles
+
+An available adapter may implement `ADAPTER:ListPotatoWeapons() -> PW.PotatoProfile[]` on both realms. Return
+an empty list if no supported sources are installed. The optional Potato module reads profiles on `PW_WeaponsLoaded`;
+it is not a second catalogue. A profile names the source class, display name, world model, sound, hold type and
+ammo; it supplies `automatic`, `rpm`, `magazine`, `pellets`, `spread`, `reload` and a damage curve (`near` and
+`far` per pellet, `start` and `finish` in Hammer units). See `lua/privatewar/types/potato.lua` for the field names.
+
+The source adapter must win lookup for the original class and `pw_potato` must win for the replacement at issue
+time. A profile does not grant the weapon. The module proposes a class only when enabled and every connected
+human has reported readiness for that profile. Missing support must leave the native weapon usable.
+
 ## Ammo module
 
 Module `weapons_ammo` (T-3.4), namespace `PW.WeaponAmmo` (`PW.Weapons` is the registry). Ammo is owned by the core:
@@ -499,7 +517,10 @@ Do not use `Player:Give` to probe whether a classname exists.
 
 | Function | Realm | Contract |
 | --- | --- | --- |
-| `PW.WeaponAmmo.Give(ply, class, opts?) -> Weapon?` | server | Gives the weapon to the player: `ply:Give(class, true)` (no default ammo), then `ADAPTER:SuppressDefaultAmmo`, the clip is filled to the capacity of `ADAPTER:GetClip` (when above 0), and the reserve of `ADAPTER:GetAmmoType` is set (absolute, replacing what the base left) to `magazines * floor(clip size)`. A weapon without a clip gets one round per magazine. `opts.magazines` overrides the setting. Returns the weapon, or `nil` when nothing was given (an invalid player, an unsupported class, the player already holds the weapon, or `Give` failed). The loadout lane calls it |
+| `PW.WeaponAmmo.Give(ply, class, opts?) -> Weapon?` | server | Gives the weapon to the player: `ply:Give(class, true)` (no default ammo), then `ADAPTER:SuppressDefaultAmmo`, the clip is filled to the capacity of `ADAPTER:GetClip` (when above 0), and the reserve of `ADAPTER:GetAmmoType` is set (absolute, replacing what the base left) to `magazines * floor(clip size)`. A weapon without a clip gets one round per magazine. `opts.magazines` overrides the setting. Returns the weapon, or `nil` when nothing was given (an invalid player, an unsupported class, the player already holds the weapon, or `Give` failed) |
+
+[Loadout issuance](loadout.md#giving-on-spawn-server) splits this operation: it suppresses default ammo at give
+time but waits until after attachments and bot preparation to provision weapons still owned by the recipient.
 
 Setting (full id `weapons_ammo.magazines`, scope `match`, the default scope):
 

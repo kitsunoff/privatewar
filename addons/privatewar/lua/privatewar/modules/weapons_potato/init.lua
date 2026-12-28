@@ -13,13 +13,19 @@ end)
 
 PW.HookFor(owner, "PlayerDisconnected", function(_, peer) lib.peers[peer] = nil end)
 
-function lib._Resolve(ply, source, build)
+---A suggestion only. Loadout owns the grant and retains the native build for fallback.
+---@param ply Player
+---@param source string
+---@param build PW.Build?
+---@return string?
+function MODULE:PW_BotWeaponSubstitute(ply, source, build)
     local row = lib.active[source]
-    if row == nil or not owner:IsValid() or not IsValid(ply) or not ply:IsBot() then return nil end
-    local restricted = PW.Playlist ~= nil and PW.Playlist._WeaponScope() ~= nil
-    if not lib._StockAllowed(PW.Setting("weapons_potato.enabled") == true, true, restricted, build) then return nil end
+    if row == nil or not self:IsValid() or not IsValid(ply) then return nil end
+    if not lib._StockAllowed(PW.Setting("weapons_potato.enabled") == true, ply:IsBot(), build) then return nil end
     local entry, adapter = PW.Weapons.Get(source), PW.Adapters.For(source)
     if entry == nil or not entry:IsValid() or adapter == nil or adapter.ClassName ~= row.adapter then return nil end
+    local runtime = PW.Adapters.For(row.class)
+    if runtime == nil or runtime.ClassName ~= "pw_potato" then return nil end
     if not rawequal(weapons.GetStored(row.class), row.stored) or weapons.GetStored(source) == nil then return nil end
     if not lib._Ready(lib.peers, player.GetHumans(), row.token) then return nil end
     return row.class

@@ -25,17 +25,14 @@
 ---@field stored table
 ---@field token string
 
----@alias PW.PotatoGive fun(ply: Player, class: string): Weapon?
 ---@class PW.PotatoLib
 ---@field active table<string, PW.PotatoRegistered>
 ---@field sources table<string, string>
 ---@field peers table<any, table<string, boolean>>
 ---@field _Definition fun(input: any): table<string, any>?
 ---@field _Damage fun(profile: PW.PotatoProfile, distance: number): number
----@field _StockAllowed fun(enabled: boolean, bot: boolean, restricted: boolean, build: any): boolean
+---@field _StockAllowed fun(enabled: boolean, bot: boolean, build: any): boolean
 ---@field _Ready fun(peers: table<any, table<string, boolean>>, humans: any[], token: string): boolean
----@field _Issue fun(ply: Player, source: string, alternate: string?, give: PW.PotatoGive): Weapon?, string
----@field _Resolve fun(ply: Player, source: string, build: any): string?
 ---@field _Report fun()
 ---@field _NoticeSource fun(sources: table<string, string>, runtime: string): string?
 

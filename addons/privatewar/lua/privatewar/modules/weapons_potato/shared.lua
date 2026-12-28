@@ -1,4 +1,4 @@
--- Stock-only, opt-in bot weapons. The adapter owns its source data; neither the substitute model nor
+-- Opt-in stock profiles for bots. The adapter owns its source data; neither the substitute model nor
 -- the runtime SWEP is a loadout item. Never install a different class on top of a living one on reload.
 MODULE.Name = "Potato Guns"
 MODULE.Settings = {
@@ -40,8 +40,8 @@ function lib._Damage(row, distance)
     return Lerp(math.Clamp((distance - row.start) / (row.finish - row.start), 0, 1), row.near, row.far)
 end
 
-function lib._StockAllowed(enabled, bot, restricted, build)
-    return enabled and bot and not restricted and (build == nil or (istable(build) and next(build) == nil))
+function lib._StockAllowed(enabled, bot, build)
+    return enabled and bot and (build == nil or istable(build))
 end
 
 function lib._Ready(peers, humans, token)
@@ -55,20 +55,13 @@ function lib._NoticeSource(sources, runtime)
     return sources[runtime]
 end
 
-function lib._Issue(ply, source, alternate, give)
-    if alternate ~= nil then
-        local wep = give(ply, alternate)
-        if wep ~= nil then return wep, alternate end
-    end
-    return give(ply, source), source
-end
-
 ---@param adapter PW.Adapter
 ---@param row PW.PotatoProfile
 local function register(adapter, row)
     local def = lib._Definition(row)
-    if def == nil or PW.Adapters.For(row.source) ~= adapter then return end
+    if def == nil or PW.Weapons.Get(row.source) == nil or PW.Adapters.For(row.source) ~= adapter then return end
     local class = "weapon_pw_potato_" .. row.source
+    if PW.Weapons.GetStored(class) ~= nil then return end
     local stored = weapons.GetStored(class)
     if stored ~= nil and lib.sources[class] ~= row.source then return end
     if stored == nil then
@@ -82,6 +75,7 @@ local function register(adapter, row)
     for key, value in pairs(row --[[@as table<string, any>]]) do
         if not istable(value) and original[key] ~= value then return end
     end
+    if not PW.Adapters.RegisterRuntimeClass(class, row.source) then return end
     lib.sources[class] = row.source
     if not file.Exists(row.world, "GAME") or not util.IsValidModel(row.world) then return end
     if game.GetAmmoID(row.ammo) < 0 then return end
@@ -96,6 +90,7 @@ end
 
 function MODULE:PW_WeaponsLoaded()
     lib.active = {}
+    if PW.Adapters == nil or not isfunction(PW.Adapters.RegisterRuntimeClass) then return end
     if weapons.GetStored("weapon_pw_potato_base") == nil then return end
     for _, entry in ipairs(PW.WeaponAdapters.GetEnabledList()) do
         local adapter = entry --[[@as PW.Adapter]]

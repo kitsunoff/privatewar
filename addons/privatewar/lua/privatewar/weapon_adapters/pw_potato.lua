@@ -1,7 +1,14 @@
 -- Private runtime classes are never candidates for classes, progression or weapon-pool sampling.
 ADAPTER.Priority = 110
-function ADAPTER:IsAvailable() return PW.Potato ~= nil end
-function ADAPTER:Claims(class) return PW.Potato.sources[class] ~= nil end
+function ADAPTER:IsAvailable()
+    return istable(PW.Potato) and PW.Adapters ~= nil and isfunction(PW.Adapters.CatalogClass)
+end
+function ADAPTER:Claims(class, swep)
+    if swep == nil or swep.Base ~= "weapon_pw_potato_base" or not self:IsAvailable() then return false end
+    local profile = (swep --[[@as table<string, any>]]).PWPotato
+    if not istable(profile) or not isstring(profile.source) then return false end
+    return class == "weapon_pw_potato_" .. profile.source and PW.Adapters.CatalogClass(class) == profile.source
+end
 function ADAPTER:ListWeapons() return {} end
 function ADAPTER:SetCustomizationLocked() end
 function ADAPTER:IsReloading(wep) return (wep --[[@as PW.PotatoGun]]).PWReloadAt ~= nil end
