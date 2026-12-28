@@ -131,7 +131,8 @@ local function control(inst, npc, plan)
         local position = npc:GetPos()
         local distance = position:Distance(plan.station)
         if distance < best - 40 then best, progress = distance, now end
-        if ai.Arrived(position, plan.station) then inst.AIReady = true end
+        if not ai.Ahead(npc, position, npc:GetVelocity()) then inst:Remove() return false end
+        if ai.Arrived(position, plan.station, plan.speed) then inst.AIReady = true end
         if inst.AIReady then
             if distance > 1400 then inst:Remove() return false end
             return true

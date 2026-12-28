@@ -53,7 +53,8 @@
 ---@field Guard fun(inst: PW.StreakInstance)
 ---@field Ground fun(trace: TraceResult): boolean
 ---@field Edge fun(station: Vector, probe: fun(start: Vector, direction: Vector): Vector?): Vector?
----@field Arrived fun(position: Vector, station: Vector): boolean
+---@field Arrived fun(position: Vector, station: Vector, speed?: number): boolean
+---@field Ahead fun(npc: NPC, position: Vector, velocity: Vector): boolean
 ---@field Prepare fun(def: PW.Streak, owner: Player): PW.AIPlan?
 ---@field BotReady fun(def: PW.Streak, owner: Player): boolean
 ---@field Deploy fun(inst: PW.StreakInstance, owner: Player)
