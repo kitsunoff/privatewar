@@ -694,6 +694,7 @@ function PLAYLIST:IsActive(nowUTC) return true end     -- optional: availability
 | `Modes` | `table<string, number>` or a function returning it | Mode id to weight; the vote and the start sample by weight | `02-modes.md` d.2 |
 | `Maps` | `string[]?` or a function | Map pool. `nil`: the curated map list (`PW.MapList.GetList`, `map.md`), filtered to the maps that fit each mode | `02-modes.md` d.2; `03-mapdata.md` d.6, d.9 |
 | `Settings` | `table<string, any>` or a function | Match-scope overrides by **full** setting id (`tdm.scorelimit`, `bots.fill`) | `02-modes.md` d.2, d.5a |
+| `RequiredModules` | `string[]?` | Dense list of module ids required for this playlist in addition to the mode's own dependencies | Playlist admission |
 | `IsActive(nowUTC) -> boolean, number?` | method? | Availability and the optional next change time; absent means always active | feature contracts |
 
 - A preset is a playlist with one mode (`Modes = { tdm = 1 }` plus its `Settings`); there is no separate preset concept
@@ -746,7 +747,18 @@ admitted facts and the membership set. Omit `Classes` for five distinct, determi
 pool. Presets cannot contain attachment builds. Ordinary restricted presets use the entry-level unlock policy.
 Only the official ARC9, TFA and MW Base Only generators can admit higher-level weapons as loans; the loan cannot
 satisfy purchase or reward requirements. This is not an authoring option for other playlists. All presets must pass
-slot rules, host bans and the host's budget. `Weapons` cannot be combined with nonempty `Settings`.
+slot rules, host bans and the host's budget.
+
+`Weapons` may accompany nonempty `Settings` only for module-owned scalar match fields explicitly marked
+`weaponPlaylist = true` by their owner. This does not include mode settings, the host's budget, ban sets,
+server or client ConVars. Any authored override disables level loans, including for an official Only rotation.
+All five presets must then qualify without loans. The same effective settings apply to pool and preset checks
+and to the accepted match.
+
+Using an opted-in field requires its owner, even on a playlist without `Weapons`. Declare any additional
+dependencies in `RequiredModules`. Missing or disabled requirements invalidate the playlist rather than
+ending its calendar window. A retained start cannot bypass those checks. Losing a bound requirement during
+`PREMATCH` or `LIVE` aborts the match; it does not impose that requirement on unrelated matches of the same mode.
 
 Selecting a row does not activate a restriction. Availability, sampling and voting use the same eligible mode/map
 pairs. A restricted start is refused while pending weapon or adapter toggles differ from the applied registry.
@@ -776,6 +788,7 @@ Types: `lua/privatewar/types/playlists.lua`.
 | `RefreshAvailability(nowUTC?) -> boolean` | server | Evaluates `IsActive` of every listed playlist outside a match (`LOBBY`, `VOTE`) and publishes a changed list; `false` during a match. The module polls it every 60 s from `Think`; in `VOTE` an expired selection aborts the match (`playlist expired during vote`) |
 | `GetAvailability(id) -> { active, valid, nextChange? }?` | server | A copy of the last evaluation |
 | `GetActive() -> string` | server | The ConVar `pw_playlist_active` (below); `""` is Custom |
+| `GetMatchId() -> string` | server | Accepted playlist id during `PREMATCH` and `LIVE` (including `PW_MatchEnd` before leaving `LIVE`), `""` for Custom or outside those phases. Use this for match attribution, not the editable lobby selection |
 | `GetSelection() -> { id, retained, canStart }` | server | The selected id (`""` when unknown), whether an expired selection is retained, and whether it may start |
 | `SetActive(id) -> boolean, string?` | server | Selects a playlist in `LOBBY` outside a map change; an unknown id, or an inactive one that is not the retained selection, is refused |
 | `Start(id) -> boolean, string?` | server | Starts the playlist (below); the second result is the refusal or abort reason |
@@ -790,10 +803,14 @@ The fits test of the server: the map is installed (`maps/<map>.bsp` in `GAME`), 
 
 `PW.Playlist.Start(id)` refuses, in this order: a start already in progress, `navmesh generation running`
 (`PW.NavGen.IsGenerating()`, `map.md`), `playlist start requires LOBBY`, `a map change is in progress`, an unknown id,
-`playlist is inactive` (not available and not the retained selection), and a failed `Sample`. Then every entry of
-`Settings` is applied through `PW.Settings.Set(fullId, value)` (a value that is not accepted is logged and skipped), the
-one-shot start entitlement is reserved, the playlist becomes active and `PW.Match.Start(mode, map)` runs (`core.md`;
-another map goes through "Map change"). A core preflight refusal restores the previous selection and entitlement.
+`playlist is inactive` (not available and not the retained selection), and a failed `Sample`. The one-shot start
+entitlement is reserved, the playlist becomes active and `PW.Match.Start(mode, map)` runs (`core.md`; another map
+goes through "Map change"). A core preflight refusal restores the previous selection and entitlement.
+
+The server binds a copy of the playlist's match overrides to the accepted start, including the selected mode and
+map. `bots.difficulty` defaults to `veteran` for playlist matches; an explicit value takes precedence. Neither
+selection nor starting a playlist writes through `PW.Settings.Set`. A later definition change cannot replace the
+accepted overrides. Custom Game keeps the host's own values.
 
 ConVar `pw_playlist_active` (server, `FCVAR_ARCHIVE`, default `""`): the selected playlist, `""` for Custom; it is not a
 start authorization. It is archived because a match start may change the map. An id the list no longer knows is shown

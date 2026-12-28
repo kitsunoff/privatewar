@@ -13,7 +13,6 @@ end
 ---@param ply Player
 ---@return boolean
 local function eligible(ply)
-    if PW.RulesOverrides ~= nil and PW.RulesOverrides._Active() then return false end
     return IsValid(ply) and ply:Alive() and ply:Team() ~= TEAM_SPECTATOR and ply:Team() ~= TEAM_UNASSIGNED
         and ply:GetObserverMode() == OBS_MODE_NONE and not ply:GetNW2Bool("pw_spectating", false)
 end
@@ -31,6 +30,7 @@ end
 
 ---@param ply Player
 local function capture(ply)
+    if PW.Setting("health_regen.enabled") == false then return end
     if not recovery().roundPaused and eligible(ply) then before[ply] = ply:Health() end
 end
 
@@ -70,6 +70,7 @@ end
 function MODULE:_Tick()
     -- A veto in another engine hook can suppress the post-hook entirely.
     if next(before) ~= nil then table.Empty(before) end
+    if PW.Setting("health_regen.enabled") == false then return end
     local now = CurTime()
     for ply, window in pairs(recovery().hurt) do heal(ply, window, now) end
 end

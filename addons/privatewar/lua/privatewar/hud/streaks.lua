@@ -7,7 +7,6 @@
 -- Pure rules: modules/hud/sh_streaks.lua. Values are the player's NW2 values (no traffic of its own); everything is
 -- rebuilt only when one of them changes, so a frame allocates nothing.
 HUDELEMENT.Order = 31
-HUDELEMENT.Reduced = true
 HUDELEMENT.Phases = { "LIVE" }
 
 local hud = PW.HUD --[[@as PW.HudLib]]

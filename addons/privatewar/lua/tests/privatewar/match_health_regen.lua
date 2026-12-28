@@ -90,6 +90,8 @@ end
 return {
     groupName = "PW match passive health regeneration",
     beforeEach = function(state)
+        state.snapshot = PW._Settings.snapshot
+        PW._Settings.snapshot = { ["health_regen.enabled"] = true }
         state.now, state.phase, state.blocked = 10, "LIVE", false
         state.human, state.bot = actor(false), actor(true)
         state.oldMatch, state.oldRules, state.oldMode = PW._Match, PW._MatchRules, PW.ActiveMode
@@ -111,6 +113,7 @@ return {
         notify("PW_MatchEnd")
     end,
     afterEach = function(state)
+        PW._Settings.snapshot = state.snapshot
         if state.disabled then PW.Modules._Enable("health_regen") end
         notify("PW_MatchEnd")
         local bot = state.nativeBot --[[@as Player?]]
@@ -118,6 +121,20 @@ return {
         PW._Match, PW._MatchRules, PW.ActiveMode = state.oldMatch, state.oldRules, state.oldMode
     end,
     cases = {
+        { name = "Match setting suppresses new and outstanding recovery for both actors", func = function(s)
+            hit(s.human, 60, 40)
+            PW._Settings.snapshot = { ["health_regen.enabled"] = false }
+            hit(s.bot, 80, 20)
+            step(s, 20)
+            expect({ s.human.hp, s.bot.hp }).to.deepEqual({ 40, 20 })
+            notify("PW_MatchEnd")
+            PW._Settings.snapshot = { ["health_regen.enabled"] = true }
+            step(s, 30)
+            expect({ s.human.hp, s.bot.hp }).to.deepEqual({ 40, 20 })
+            hit(s.bot, 5, 15)
+            step(s, 36)
+            expect(s.bot.hp).to.equal(35)
+        end },
         { name = "Passive HP: waits five seconds then accrues twenty whole HP per second", func = function(s)
             local ply = s.human --[[@as PW.RegenTestActor]]
             hit(ply, 60, 40)

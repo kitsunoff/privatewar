@@ -126,6 +126,41 @@ local function checkSettings(raw, facts)
     return settings
 end
 
+function lib._WeaponSetting(key, def)
+    return def ~= nil and def.weaponPlaylist == true and def.ownerKind == "modules" and def.scope == "match"
+        and (def.type == "bool" or def.type == "int" or def.type == "float" or def.type == "enum")
+        and isstring(def.owner) and isstring(def.key) and def.owner ~= "loadout" and def.owner .. "." .. def.key == key
+end
+
+---@param raw any
+---@param settings PW.SettingValues
+---@param facts PW.PlaylistFacts
+---@param restricted boolean
+---@return string[]?, string?
+local function requirements(raw, settings, facts, restricted)
+    if raw ~= nil and not istable(raw) then return nil, "RequiredModules must be a list of module ids" end
+    local list = (raw or {}) --[[@as table<any, any>]]
+    ---@type table<string, true>
+    local ids = {}
+    for i = 1, table.Count(list) do
+        local id = list[i]
+        if not isstring(id) or not validId(id) then return nil, "RequiredModules: invalid module id" end
+        ids[id] = true
+    end
+    for key in pairs(settings) do
+        local def = facts.settings ~= nil and facts.settings[key] or nil
+        if def ~= nil and lib._WeaponSetting(key, def) and facts.validate ~= nil then
+            ids[def.owner] = true
+        elseif restricted then
+            return nil, "Weapons: setting not permitted: " .. key
+        end
+    end
+    if next(ids) == nil then return nil end
+    local required = table.GetKeys(ids) --[[@as string[] ]]
+    table.sort(required)
+    return required
+end
+
 function lib.Normalize(raw, facts)
     facts = facts or {}
     if not istable(raw) then return nil, "a playlist must be a table" end
@@ -148,11 +183,11 @@ function lib.Normalize(raw, facts)
     if settings == nil then return nil, settingsErr end
     local weaponsSpec, classesSpec = fields.Weapons, fields.Classes
     if weaponsSpec == nil and classesSpec ~= nil then return nil, "Classes requires Weapons" end
-    if weaponsSpec ~= nil and next(settings) ~= nil then
-        return nil, "Weapon playlists cannot override host match settings"
-    end
+    local required, err = requirements(fields.RequiredModules, settings, facts, weaponsSpec ~= nil)
+    if err ~= nil then return nil, err end
     return { Name = fields.Name --[[@as string]], Description = description,
-        Modes = modes, Maps = maps, Settings = settings, Weapons = weaponsSpec, Classes = classesSpec }
+        Modes = modes, Maps = maps, Settings = settings, Weapons = weaponsSpec, Classes = classesSpec,
+        RequiredModules = required }
 end
 
 function lib.Resolve(definition, facts)
@@ -167,7 +202,7 @@ function lib.Resolve(definition, facts)
         end
         resolved[field] = istable(value) and table.Copy(value) or value
     end
-    for _, field in ipairs({ "Weapons", "Classes" }) do
+    for _, field in ipairs({ "Weapons", "Classes", "RequiredModules" }) do
         local value = definition[field]
         resolved[field] = istable(value) and table.Copy(value) or value
     end

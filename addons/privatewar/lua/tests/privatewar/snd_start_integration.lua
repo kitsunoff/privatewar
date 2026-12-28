@@ -15,10 +15,12 @@ local function selectExpired(state, expect)
 end
 
 ---@param state table<string, any>
-local function writePending(state)
+---@param overrides? PW.SettingValues
+local function writePending(state, overrides)
     local now = state.utc --[[@as number]]
     local pending = { v = 1, map = state.map --[[@as string]], mode = "snd", settings = {},
-        teams = {}, bots = 0, mapChangeCount = 5, createdAt = now - 1, playlist = "event" }
+        teams = {}, bots = 0, mapChangeCount = 5, createdAt = now - 1,
+        playlist = "event", playlistSettings = overrides }
     -- An expired playlist is not an expired pending file. Preserve the production 120-second age guard.
     assert(changer()._Validate(pending, { map = state.map, mapChangeCount = 6, now = state.utc }),
         "SND preflight fixture requires a valid one-second-old pending file")
@@ -231,6 +233,28 @@ return {
                 match()._Tick()
                 expect(match().GetPhase()).to.equal("LOBBY")
                 expect(state.prepares).to.equal(0)
+            end
+        },
+        {
+            name = "Accepted SND restore keeps its playlist and overrides when the host selects Custom while waiting",
+            func = function(state)
+                state.nav = false
+                assert(PW.Settings.Set("bots.fill", 5))
+                writePending(state, { ["bots.difficulty"] = "mix", ["bots.fill"] = 24 })
+                expect(changer()._Apply()).to.beTrue()
+                expect(match().GetPhase()).to.equal("LOBBY")
+                expect(PW._Settings.pending["bots.fill"]).to.equal(5)
+                expect(playlist().SetActive("")).to.beTrue()
+                expect(playlist().GetMatchId()).to.equal("")
+                state.nav = true
+                match()._Tick()
+                expect(match().GetPhase()).to.equal("PREMATCH")
+                expect(playlist().GetActive()).to.equal("")
+                expect(playlist().GetMatchId()).to.equal("event")
+                expect(PW.Setting("bots.difficulty")).to.equal("mix")
+                expect(PW.Setting("bots.fill")).to.equal(24)
+                expect(PW._Settings.pending["bots.fill"]).to.beNil()
+                expect(state.predicates).to.equal(0)
             end
         },
         {

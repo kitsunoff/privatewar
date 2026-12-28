@@ -10,6 +10,7 @@
 ---@field Modes table<string, number>|fun(self: PW.Playlist): table<string, number>
 ---@field Maps? string[]|fun(self: PW.Playlist): string[]?
 ---@field Settings? table<string, any>|fun(self: PW.Playlist): table<string, any>?
+---@field RequiredModules? string[] static list of mandatory module ids
 ---@field IsActive? fun(self: PW.Playlist, nowUTC: number): boolean, number?
 ---@field IsAvailable? fun(self: PW.Playlist): boolean, string? installed-content check for weapon playlists
 ---@field Weapons? PW.PlaylistWeapons
@@ -24,6 +25,7 @@
 ---@field Modes table<string, number>
 ---@field Maps? string[]
 ---@field Settings table<string, any> validated, clamped values
+---@field RequiredModules? string[] sorted unique requirements including opted-in setting owners
 ---@field Weapons? PW.PlaylistWeapons validated at server availability and match admission
 ---@field Classes? PW.PlaylistClasses
 
@@ -46,6 +48,7 @@
 ---@field Loadout PW.Loadout
 
 ---@class PW.PlaylistWeaponScope
+---@field overrides? PW.SettingValues effective overrides used to validate presets
 ---@field reason string class lock reason
 ---@field members table<string, true> immutable admission membership for the accepted match
 ---@field presets PW.PlaylistPreset[]
@@ -81,6 +84,7 @@
 ---@field canStart boolean
 
 ---@class PW.PlaylistAttempt
+---@field required? string[] modules required by the accepted playlist
 ---@field accepted? boolean acceptance belongs to this request, surviving synchronous phase cleanup
 ---@field waiting? boolean core queued readiness without accepting a playable start
 ---@field previousId? string selection to restore on rejected or waiting preflight
@@ -89,6 +93,8 @@
 ---@field map string
 ---@field weapons? PW.PlaylistWeaponScope
 ---@field restoreDigest? string persisted identity of a restricted acceptance
+---@field restorePolicy? string v3 identity checked again after readiness waits
+---@field overrides? PW.SettingValues match-only values frozen at acceptance
 
 ---What validation needs to know about the game; every field is optional (not given = not checked).
 ---@class PW.PlaylistFacts
@@ -151,7 +157,6 @@
 ---@field pool? fun(): string[] the maps of a playlist with Maps = nil
 ---@field fits? fun(modeId: string, map: string): boolean
 ---@field rng? fun(): number
----@field setSetting? fun(fullId: string, value: any): boolean, string?
 ---@field start? fun(modeId: string, map: string): boolean
 ---@field readId? fun(): string
 ---@field send? fun(ply: Player, state: PW.PlaylistListState)
@@ -177,8 +182,9 @@
 ---@field spent boolean one expired attempt per selection/lobby, including backward clock samples
 ---@field attempt? PW.PlaylistAttempt
 ---@field pendingAttempt? PW.PlaylistAttempt
----@field restoreAttempt? PW.PlaylistAttempt reconstructed weapon playlist target, not yet accepted
+---@field restoreAttempt? PW.PlaylistAttempt reconstructed playlist target, not yet accepted
 ---@field activeWeapons? PW.PlaylistWeaponScope
+---@field matchId? string identity of the accepted match, independent of the lobby selection
 ---@field injectedWeaponScope? fun(entry: PW.PlaylistEntry, mode?: table): PW.PlaylistWeaponScope?, string?
 ---@field weaponProblems? table<string, string>
 ---@field weaponTargets? table<string, PW.PlaylistWeaponTargets> per-entry eligible mode/map snapshots
@@ -193,7 +199,6 @@
 ---@field pool fun(): string[]
 ---@field fits fun(modeId: string, map: string): boolean
 ---@field rng fun(): number
----@field setSetting fun(fullId: string, value: any): boolean, string?
 ---@field start fun(modeId: string, map: string): boolean
 ---@field readId fun(): string
 ---@field send fun(ply: Player, state: PW.PlaylistListState)
@@ -225,6 +230,10 @@
 ---non-empty list of map names), Settings (known match settings, valid values). Returns a clean copy or nil and
 ---a message.
 ---@field Normalize fun(raw: any, facts?: PW.PlaylistFacts): PW.PlaylistData?, string?
+---@field _WeaponSetting fun(key: string, def?: PW.SettingDef): boolean
+---@field _RequirementProblem fun(entry: PW.PlaylistEntry): string?
+---@field _AdmissionSettings fun(entry: PW.PlaylistEntry): PW.SettingValues?
+---@field _CheckAdmission fun(entry: PW.PlaylistEntry, mode: string, map: string): PW.PlaylistAttempt?
 ---@field Resolve fun(definition: table<string, any>, facts?: PW.PlaylistFacts): PW.PlaylistData?, string?
 ---@field _Evaluate fun(definition: table<string, any>, nowUTC: number): PW.PlaylistAvailability, string?
 ---@field RefreshAvailability? fun(nowUTC?: number): boolean
@@ -232,8 +241,8 @@
 ---@field GetSelection? fun(): PW.PlaylistSelection
 ---@field _Poll fun()
 ---@field _RotationAllowed fun(refresh: boolean): boolean
----@field _AcceptStart fun(mode: string, map: string, weapons?: PW.PlaylistWeaponScope)
----@field _ApplyMatchDefaults fun(snapshot: PW.SettingValues)
+---@field _AcceptStart fun(mode: string, map: string, weapons?: PW.PlaylistWeaponScope,
+---checked?: PW.PlaylistAttempt): PW.SettingValues?, string[]?
 ---@field _ResolvePool fun(spec: any, catalog: PW.PlaylistWeaponFact[]): table<string, true>?, string?
 ---@field _GeneratePresets fun(members: table<string, true>, catalog: PW.PlaylistWeaponFact[],
 ---check: fun(loadout: PW.Loadout): boolean): PW.PlaylistPreset[]?, string?
@@ -246,14 +255,16 @@
 ---@field _EligibleModes fun(entry: PW.PlaylistEntry): table<string, number>, string[]?
 ---@field _WeaponTarget fun(entry: PW.PlaylistEntry, mode: string, map: string): PW.PlaylistWeaponScope?
 ---@field _WeaponFingerprint fun(scope: PW.PlaylistWeaponScope, adapters: table<string, string>): string?
----@field _CheckWeaponStart fun(mode: string, map: string): boolean, string?, PW.PlaylistWeaponScope?
+---@field _CheckWeaponStart fun(mode: string, map: string): boolean, string?, PW.PlaylistWeaponScope?,
+---PW.PlaylistAttempt?
 ---@field _WeaponScope? fun(): PW.PlaylistWeaponScope?
 ---@field _BorrowScopeLive fun(scope: PW.PlaylistWeaponScope): boolean
 ---@field _CanPickupWeapon fun(class: string, ply?: Player, grenade?: boolean, presetAccessOnly?: boolean): false?
 ---@field _WeaponPhase fun(phase: string, previous?: string)
 ---@field _QueueStart fun(mode: string, map: string?): PW.StartContinuation? original sampled target continuation
----@field _PendingStart fun(mode: string, map: string): string?, string?
----@field _RestoreStart fun(id: string, mode?: string, map?: string, digest?: string): boolean
+---@field _PendingStart fun(mode: string, map: string): string?, string?, PW.SettingValues?, string?
+---@field _RestoreStart fun(id: string, mode?: string, map?: string, digest?: string,
+---overrides?: PW.SettingValues, fingerprint?: string): boolean
 ---@field _Complete fun(): boolean
 ---@field _BootReady fun()
 ---@field _ResolveStartup fun()
@@ -278,6 +289,7 @@
 ---@field Start? fun(id: string): boolean, string?
 ---Server: the active playlist id, "" for Custom (a ConVar, so it survives a map change).
 ---@field GetActive? fun(): string
+---@field GetMatchId? fun(): string accepted playlist in PREMATCH and LIVE, otherwise empty
 ---@field SetActive? fun(id: string): boolean, string?
 ---Client: the last list the server sent, nil before the first answer.
 ---@field GetState? fun(): PW.PlaylistListState?

@@ -27,24 +27,30 @@ local function install(definition, now)
             if state.refuse then return false end
             local ok, _, scope = lib()._CheckWeaponStart(mode, map)
             if not ok then return false end
-            lib()._AcceptStart(mode, map, scope)
-            PW.Settings._NewMatch(assert(PW.Registries.modes.Get(mode)))
+            local overrides = lib()._AcceptStart(mode, map, scope)
+            PW.Settings._NewMatch(assert(PW.Registries.modes.Get(mode)), overrides)
             return true
         end
     })
     return state
 end
 
+---@param id string
+---@return table?
+local function content(id)
+    local source = assert(PW.Playlists).GetStored(id)
+    if source == nil then return nil end
+    -- Copy only content fields, never the registry owner or frozen startup cache.
+    return { ClassName = id, Name = source.Name, Description = source.Description,
+        Modes = source.Modes, Maps = source.Maps, Settings = source.Settings, IsActive = source.IsActive,
+        Weapons = source.Weapons, _BorrowPresetLevels = source._BorrowPresetLevels }
+end
+
 ---@param expect any
 ---@param id string
 ---@param now number
 local function checkStart(expect, id, now)
-    local source = assert(assert(PW.Playlists).GetStored(id))
-    -- Copy only content fields, never the registry owner or frozen startup cache.
-    local definition = { ClassName = id, Name = source.Name, Description = source.Description,
-        Modes = source.Modes, Maps = source.Maps, Settings = source.Settings, IsActive = source.IsActive,
-        Weapons = source.Weapons, _BorrowPresetLevels = source._BorrowPresetLevels }
-    install(definition, now)
+    install(assert(content(id)), now)
     expect(lib().Start(id)).to.beTrue()
     expect(PW.Setting("bots.difficulty")).to.equal("veteran")
     if id == "ground_war" then
@@ -73,20 +79,25 @@ return {
         {
             name = "Only windows switch at UTC midnight and report the next start even across Sunday",
             func = function()
+                stub(lib(), "_RotationWindow").with(function() error("optional calendar used a core helper") end)
                 for _, window in ipairs(windows) do
                     local first, last = monday + window.first * day, monday + window.last * day
                     local source = assert(PW.Playlists).GetStored(window.id)
+                    if source == nil then
+                        expect(lib().Get(window.id)).to.beNil()
+                        continue
+                    end
+                    ---@type fun(self: table, now: number): boolean, number
+                    local predicate = assert(source.IsActive)
                     for _, sample in ipairs({ { first - 1, false, first }, { first, true, last },
                         { last - 1, true, last }, { last, false, first + 7 * day },
                         { first + 7 * day, true, last + 7 * day }, { first, true, last } }) do
                         local now = sample[1] --[[@as number]]
-                        local active, boundary = lib()._RotationWindow(window.id, now)
+                        local active, boundary = predicate(source, now)
                         expect(active).to.equal(sample[2])
                         expect(boundary).to.equal(sample[3])
-                        if source ~= nil then
-                            expect(lib()._Evaluate(source, now)).to.deepEqual({ valid = true, active = active,
-                                nextChange = boundary })
-                        end
+                        expect(lib()._Evaluate(source, now)).to.deepEqual({ valid = true, active = active,
+                            nextChange = boundary })
                     end
                 end
             end
@@ -96,11 +107,15 @@ return {
             func = function()
                 for _, window in ipairs(windows) do
                     local first = monday + window.first * day
+                    -- Even without the integration, exercise both sides of the weapon-availability gate.
+                    local definition = content(window.id) or { ClassName = window.id, Name = window.id,
+                        Modes = { tdm = 1 },
+                        Weapons = {}, IsActive = function(_, utc)
+                            if utc < first then return false, first end
+                            return true, monday + window.last * day
+                        end }
                     for _, now in ipairs({ first - 1, first }) do
-                        local state = install({ ClassName = window.id, Name = window.id, Modes = { tdm = 1 },
-                            Weapons = {}, IsActive = function(_, utc)
-                                return lib()._RotationWindow(window.id, utc)
-                            end }, now)
+                        local state = install(definition, now)
                         state.missing = true
                         lib().RefreshAvailability(now)
                         expect(lib().GetAvailability(window.id)).to.deepEqual({ active = false, valid = false })
@@ -145,13 +160,12 @@ return {
                 expect(PW.Setting("bots.difficulty")).to.equal("recruit")
                 expect(lib().SetActive("example")).to.beTrue()
                 state.phase = "VOTE"
-                lib()._AcceptStart("tdm", "gm_construct")
-                PW.Settings._NewMatch(mode)
+                PW.Settings._NewMatch(mode, lib()._AcceptStart("tdm", "gm_construct"))
                 expect(PW.Setting("bots.difficulty")).to.equal("veteran")
                 PW.Settings._EndMatch()
                 state.phase = "LOBBY"
-                lib()._AcceptStart("tdm", "gm_construct") -- archived selection is not an accepted playlist start
-                PW.Settings._NewMatch(mode)
+                -- An archived selection is not an accepted playlist start.
+                PW.Settings._NewMatch(mode, lib()._AcceptStart("tdm", "gm_construct"))
                 expect(PW.Setting("bots.difficulty")).to.equal("recruit")
             end
         },
