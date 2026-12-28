@@ -256,6 +256,11 @@ and the equipment and streak use (item 3).
   but not on it and the first hiding spot of each path area, tagged with the waypoint index they belong to, at most
   24; computed once when the path arrives, see "Route variety and corner checks").
   `bots_goal` is their only writer. A dead bot (death hook) ends its goal as `failed`, `"died"`; a disconnect drops the state.
+- In a narrow passage, a slow, grounded bot checks its forward hull for an oncoming teammate and confirms direct
+  sight before yielding. The higher user id backs up and looks for a supported recess that actually clears the
+  other bot's lane. The manoeuvre belongs to the current path, lasts at most two seconds and never pauses stuck
+  recovery. Combat, use actions and tactical or critical goals take precedence. The first contact costs at most
+  seven traces, including floor checks; without a contact the check uses one hull sweep. No collisions are disabled.
 - Follower: one scheduler job per bot with an active goal (period 0.1 s). It writes `intent.move`, `intent.viewTarget` and
   `intent.viewSpeed` (the view toward the point `PW.BotGoal.WalkView` chooses, by default 160 units ahead on the path, and the turn speed; `bots_input` steps the
   view toward it on every StartCommand tick by at most `viewSpeed` x tick interval, then stores the result in

@@ -21,6 +21,16 @@ local function release(state, now)
     state.retry = now + 3
 end
 
+-- Project both axis-aligned player hulls onto the normal to the oncoming lane.
+-- A diagonal approach needs more separation than an axis-aligned one.
+---@param pos Vector
+---@param other { pos: Vector, dir: Vector }
+local function clearsLane(pos, other)
+    local dir, offset = other.dir, pos - other.pos
+    local across = math.abs(offset.x * dir.y - offset.y * dir.x)
+    return across >= width * (math.abs(dir.x) + math.abs(dir.y))
+end
+
 -- Return a displacement (zero means wait in the pocket), or nil for ordinary following.
 -- Keep the original passage axis even when a waypoint changes as we back out.
 ---@param state PW.TransitState
@@ -41,7 +51,10 @@ function passage.Step(state, now, id, pos, dir, other, room)
         if state.pocket then
             local delta = state.pocket - pos
             delta.z = 0
-            return delta:Length() < 6 and Vector() or delta
+            if delta:Length() < 6 and clearsLane(pos, other) then return Vector() end
+            if clearsLane(state.pocket, other) then return delta end
+            -- The peer's lane shifted. Find another exit rather than wait in its way.
+            state.pocket = nil
         end
     elseif not other or now < (state.retry or 0) or id <= other.id or dir:Dot(other.dir) > -0.5
         or (other.pos - pos):Dot(dir) <= 0 then
@@ -55,10 +68,14 @@ function passage.Step(state, now, id, pos, dir, other, room)
         -- The two centre offsets together need one player width for a second lane.
         if left + right >= width then return nil end
         state.peer, state.goal, state.axis, state.untilTime = other.id, other.goal, dir, now + 2
-    elseif math.max(left, right) >= width + 4 then
-        local offset = side * (left >= right and left or -right)
-        state.pocket = pos + offset
-        return offset
+    else
+        if left < width + 4 or not clearsLane(pos + side * left, other) then left = 0 end
+        if right < width + 4 or not clearsLane(pos - side * right, other) then right = 0 end
+        if left > 0 or right > 0 then
+            local offset = side * (left >= right and left or -right)
+            state.pocket = pos + offset
+            return offset
+        end
     end
     local back = room(-axis)
     if back < 12 then
@@ -87,26 +104,40 @@ function passage.Transit(board, pos)
     return dir
 end
 
--- One short chest trace on a slow tick. Once committed, keep contact only while the same
--- teammate is still directly visible, including while we wait off the original line.
+---@param bot Player
+---@param pos Vector
+---@param delta Vector
+local function sweep(bot, pos, delta)
+    local mins, maxs = bot:GetHull()
+    local start = pos + Vector(0, 0, 2)
+    return util.TraceHull({ start = start, endpos = start + delta, mins = mins, maxs = maxs,
+        filter = bot, mask = MASK_PLAYERSOLID })
+end
+
+-- Acquire only the first obstacle in the swept lane. Confirm sight to that player,
+-- then track by sight alone while we back away or wait off the original line.
 ---@param bot Player
 ---@param state PW.TransitState?
 ---@param pos Vector
 ---@param dir Vector
 local function contact(bot, state, pos, dir)
-    local start = pos + Vector(0, 0, 36)
-    local dest = start + dir * 72
+    ---@type Entity?
+    local ent
     if state and state.peer then
-        if not state.actor or not IsValid(state.actor) then return nil end
-        dest = state.actor:WorldSpaceCenter()
-        if dest:DistToSqr(start) > 128 * 128 then return nil end
+        ent = state.actor
+    else
+        ent = sweep(bot, pos, dir * 72).Entity
     end
-    local ent = util.TraceLine({ start = start, endpos = dest, mask = MASK_PLAYERSOLID, filter = bot }).Entity
     if not ent or not IsValid(ent) or not ent:IsPlayer() then return nil end
     local mate = ent --[[@as Player]]
-    if not mate:IsBot() or not mate:Alive() or not mate:OnGround() or not PW.IsEnemy or PW.IsEnemy(bot, mate) then
+    if not mate:IsBot() or bot:UserID() <= mate:UserID() or not mate:Alive() or not mate:OnGround()
+        or not PW.IsEnemy or PW.IsEnemy(bot, mate) then
         return nil
     end
+    local start, dest = pos + Vector(0, 0, 36), mate:WorldSpaceCenter()
+    if dest:DistToSqr(start) > 128 * 128 then return nil end
+    local sight = util.TraceLine({ start = start, endpos = dest, mask = MASK_PLAYERSOLID, filter = bot })
+    if sight.Entity ~= mate then return nil end
     local board = assert(assert(PW.BotGoal).BoardOf)(mate)
     if not board or not board.goal then return nil end
     local at = mate:GetPos()
@@ -119,10 +150,7 @@ end
 ---@param pos Vector
 ---@param dir Vector
 local function clearance(bot, pos, dir)
-    local mins, maxs = bot:GetHull()
-    local start = pos + Vector(0, 0, 2)
-    local hull = util.TraceHull({ start = start, endpos = start + dir * reach, mins = mins, maxs = maxs,
-        filter = bot, mask = MASK_PLAYERSOLID })
+    local hull = sweep(bot, pos, dir * reach)
     if hull.StartSolid or hull.AllSolid then return 0 end
     return math.max(0, reach * hull.Fraction - 1)
 end
