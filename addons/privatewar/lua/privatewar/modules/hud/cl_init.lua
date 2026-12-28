@@ -67,20 +67,29 @@ local state = lib._NewState()
 ---@type PW.HudFlags
 local flags = {}
 
+function lib._ReadMask()
+    return GetGlobal2Int("pw_hud_mask", 0)
+end
+
 PW.HookFor(module, "HUDPaint", function()
     local registry = PW.Hud
     if registry == nil then return end
     lib.Refresh()
     flags.hidden = not hudVar:GetBool()
-    flags.reduced = PW.RulesOverrides ~= nil and PW.RulesOverrides._Active()
+    flags.mask = lib._ReadMask()
     lib._Paint(state, registry, PW.Phase.GetPhase(), flags)
 end)
 
 PW.HookFor(module, "HUDShouldDraw", function(_, name)
     local active = hudVar:GetBool()
-    local reduced = PW.RulesOverrides ~= nil and PW.RulesOverrides._Active()
-    if lib._NativeHidden(name, PW.Hud, PW.Phase.GetPhase(), active, reduced)
+    if lib._NativeHidden(name, PW.Hud, PW.Phase.GetPhase(), active, lib._ReadMask())
         or (active and lib.Hidden[name]) then return false end
+end)
+
+-- Retire queued events even if the user, module or popup element stopped painting.
+hook.Add("PW_PhaseChanged", "PW.HUD.Popups", function(phase)
+    local scores, medals = rawget(PW, "_HudPopups"), rawget(PW, "_HudMedals")
+    if scores and medals then lib._FilterPopups(scores, medals, phase, lib._ReadMask()) end
 end)
 
 function lib.PlayerVisible()
@@ -101,7 +110,7 @@ lib.WeaponState = weaponState
 PW.HookFor(module, "Think", function()
     local ply = LocalPlayer()
     local wep = IsValid(ply) and ply:GetActiveWeapon() or nil
-    if not lib.PlayerVisible() or not IsValid(wep) then
+    if lib._Blocked(lib._ReadMask(), "weapon") or not lib.PlayerVisible() or not IsValid(wep) then
         lib._WeaponModel(false, "", nil, nil, nil, weaponState)
         weaponState.player, weaponState.weapon = nil, nil
         return

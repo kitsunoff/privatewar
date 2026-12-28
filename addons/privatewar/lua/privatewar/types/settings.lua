@@ -20,6 +20,7 @@
 ---validation and form build; a failing call keeps the last good list
 ---@field label? string localisation key shown in settings screens
 ---@field scope? PW.SettingScope default "match"; always "match" for modes
+---@field weaponPlaylist? boolean opt in a scalar module match field unrelated to loadout eligibility
 
 ---A validated setting with its full id.
 ---@class PW.SettingDef
@@ -29,6 +30,7 @@
 ---@field key string
 ---@field type PW.SettingType
 ---@field scope PW.SettingScope
+---@field weaponPlaylist? boolean permitted in weapon playlist overrides
 ---@field default any validated default (a set is { [id] = true })
 ---@field min? number
 ---@field max? number
@@ -153,7 +155,8 @@
 ---Internal: a fresh store (tests swap PW._Settings).
 ---@field _NewStore fun(opts?: PW.SettingStoreOptions): PW.SettingStore
 ---Internal (server): takes the match snapshot of a new match (PW.Match, LOBBY -> PREMATCH).
----@field _NewMatch? fun(mode: table?)
+---@field _NewMatch? fun(mode: table?, overrides?: PW.SettingValues)
+---@field _WithOverrides fun(snapshot: PW.SettingValues, overrides?: PW.SettingValues): PW.SettingValues
 ---Internal (server): drops the snapshot when the machine enters LOBBY; match settings read pending values again.
 ---@field _EndMatch? fun()
 ---Internal (server): the match values written to pending_match.json for a mode.

@@ -104,6 +104,27 @@ function lib._ScorePopupPhase(phase)
     return phase == "LIVE" or phase == "POSTMATCH"
 end
 
+-- Medals share the FIFO with progression notifications. Keep those in order when only medals are blocked.
+function lib._FilterPopups(scores, medals, phase, mask)
+    local outside = not lib._ScorePopupPhase(phase)
+    if outside or lib._Blocked(mask, "scorepopups") then
+        for i = 1, scores.count do scores.list[i] = nil end
+        scores.count = 0
+    end
+    if not outside and not lib._Blocked(mask, "medals") then return end
+    local keepNotifications = not outside or phase == "PREMATCH"
+    local kept = 0
+    for i = 1, medals.count do
+        local entry = medals.list[i]
+        if keepNotifications and entry.kind ~= nil then
+            kept = kept + 1
+            medals.list[kept] = entry
+        end
+    end
+    for i = kept + 1, medals.count do medals.list[i] = nil end
+    medals.count = kept
+end
+
 local unlockSources = {
     challenge = "Challenge reward", event = "Event reward", admin = "Granted by the host"
 }

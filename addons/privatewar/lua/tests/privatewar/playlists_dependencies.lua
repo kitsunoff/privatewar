@@ -14,11 +14,35 @@ local function content()
     return facts
 end
 
+---@param state table
+---@param restricted boolean
+local function composition(state, restricted)
+    state.modules.Register({}, "match_rules")
+    local visible = { type = "bool", default = true, weaponPlaylist = true }
+    state.modules.Register({ Settings = { visible = visible } }, "panel")
+    state.modules.ResolveAll()
+    local entry = { ClassName = "fixture", Name = "Fixture", Modes = { tdm = 1 }, Maps = { "gm_construct" },
+        RequiredModules = { "match_rules" }, Settings = { ["panel.visible"] = false },
+        Weapons = restricted and { classes = { "fixture" } } or nil,
+        IsActive = function() return not state.expired end }
+    local selected = ""
+    PW._Playlist = assert(lib()._NewStore)({ luaEntries = function() return { entry } end,
+        phase = function() return "LOBBY" end, broadcast = function() end, log = function() end,
+        getActive = function() return selected end, setActive = function(id) selected = id end,
+        weaponScope = function() return { members = {}, presets = {}, reason = "fixture", digest = string.rep("a", 64),
+            current = function() return true end } end,
+        start = function(mode, map)
+            local ok, _, scope, admission = lib()._CheckWeaponStart(mode, map)
+            if ok then state.values, state.required = lib()._AcceptStart(mode, map, scope, admission) end
+            return ok
+        end })
+end
+
 return {
     groupName = "PW playlist dependency admission",
     beforeEach = function(state)
         state.registries, state.enable, state.call = PW.Registries, PW._Enable, PW._Call
-        state.playlist = PW._Playlist
+        state.playlist, state.match = PW._Playlist, PW._Match
         state.modules, state.modes = registry("modules"), registry("modes")
         state.actions = registry("objective_actions")
         PW.Registries = { modules = state.modules, modes = state.modes, objective_actions = state.actions }
@@ -43,10 +67,148 @@ return {
     end,
     afterEach = function(state)
         PW.Registries, PW._Enable, PW._Call = state.registries, state.enable, state.call
-        PW._Playlist = state.playlist
+        PW._Playlist, PW._Match = state.playlist, state.match
         state.modules._Release() state.actions._Release() state.modes._Release()
     end,
     cases = {
+        {
+            name = "Weapon Settings require validated scalar module opt-ins, not modes, sets or loadout controls",
+            func = function()
+                local check = PW.Settings._CheckDef
+                local field = { type = "bool", default = true, weaponPlaylist = true }
+                expect(check("tdm", "modes", "flag", field)).to.beNil()
+                for _, scope in ipairs({ "client", "server" }) do
+                    expect(check("panel", "modules", "flag", { type = "bool", default = false, scope = scope,
+                        weaponPlaylist = true })).to.beNil()
+                end
+                local set = { type = "set", default = {}, weaponPlaylist = true }
+                expect(check("panel", "modules", "flag", set)).to.beNil()
+                local flag = assert(check("panel", "modules", "flag", field))
+                local budget = assert(check("loadout", "modules", "budget", { type = "int", default = 10 }))
+                local bans = assert(check("loadout", "modules", "bannedweapons", { type = "set", default = {} }))
+                local facts = { settings = { [flag.id] = flag, [budget.id] = budget, [bans.id] = bans },
+                    validate = PW.Settings._Validate }
+                local raw = { Name = "Demo", Modes = { tdm = 1 }, Weapons = {}, Settings = { [flag.id] = false } }
+                expect(assert(lib().Normalize(raw, facts)).RequiredModules).to.deepEqual({ "panel" })
+                for _, invalid in ipairs({ { [budget.id] = 0 }, { [bans.id] = {} }, { [flag.id] = 1 } }) do
+                    raw.Settings = invalid
+                    expect(lib().Normalize(raw, facts)).to.beNil()
+                end
+                for _, bad in ipairs({ "match_rules", { [2] = "panel" }, { "bad id" }, { panel = true } }) do
+                    expect(lib().Normalize({ Name = "Demo", Modes = { tdm = 1 }, RequiredModules = bad })).to.beNil()
+                end
+            end
+        },
+        {
+            name = "Pending disable invalidates ordinary and weapon selections without banking calendar expiry",
+            func = function(state)
+                local original = GetConVar
+                stub(_G, "GetConVar").with(function(name)
+                    if name ~= "pw_module_match_rules_enabled" then return original(name) end
+                    return { GetBool = function() return not state.rulesDisabled end }
+                end)
+                for _, restricted in ipairs({ false, true }) do
+                    composition(state, restricted)
+                    state.rulesDisabled, state.expired = false, false
+                    expect(lib().SetActive("fixture")).to.beTrue()
+                    state.expired = true
+                    lib().RefreshAvailability()
+                    expect(lib().GetSelection().retained).to.beTrue()
+                    state.rulesDisabled = true
+                    lib().RefreshAvailability()
+                    expect(lib().GetSelection().retained).to.beFalse()
+                    expect(lib().GetSelection().canStart).to.beFalse()
+                    expect(lib().Pick("fixture")).to.beNil()
+                    state.rulesDisabled = false
+                    expect(lib().Start("fixture")).to.beFalse()
+                    state.expired = false
+                    expect(lib().Start("fixture")).to.beTrue()
+                    expect(state.values).to.deepEqual({ ["panel.visible"] = false, ["bots.difficulty"] = "veteran" })
+                end
+            end
+        },
+        {
+            name = "Continuation binds original dependencies, opt-in values and weapon scope; legacy files cannot mix",
+            func = function(state)
+                for _, restricted in ipairs({ false, true }) do
+                    composition(state, restricted)
+                    expect(lib().Start("fixture")).to.beTrue()
+                    local id, digest, values, policy = lib()._PendingStart("tdm", "gm_construct")
+                    assert(id and values)
+                    expect(isstring(policy)).to.beTrue()
+                    local restore = lib()._RestoreStart
+                    expect(restore(id, "tdm", "gm_construct", digest, values)).to.beFalse()
+                    local forged = table.Copy(values)
+                    forged["panel.visible"] = true
+                    expect(restore(id, "tdm", "gm_construct", digest, forged, policy)).to.beFalse()
+                    forged = table.Copy(values)
+                    forged["loadout.budget"] = 0
+                    expect(restore(id, "tdm", "gm_construct", digest, forged, policy)).to.beFalse()
+                    expect(restore(id, "tdm", "gm_construct", digest, values, policy)).to.beTrue()
+                    local entry = assert(lib().Get(id))
+                    local original = entry.RequiredModules
+                    entry.RequiredModules = { "panel" }
+                    expect(lib()._CheckWeaponStart("tdm", "gm_construct")).to.beFalse()
+                    entry.RequiredModules = original
+                    local ok, _, scope, checked = lib()._CheckWeaponStart("tdm", "gm_construct")
+                    expect(ok).to.beTrue()
+                    expect(lib()._AcceptStart("tdm", "gm_construct", scope, checked)).to.deepEqual(values)
+                    entry.RequiredModules = { "panel" }
+                    expect(restore(id, "tdm", "gm_construct", digest, values, policy)).to.beFalse()
+                end
+            end
+        },
+        {
+            name = "Only v3 can carry a policy, and it requires the playlist and accepted settings",
+            func = function()
+                local map = assert(PW.MapChange)
+                local facts = { map = "gm_construct", now = 101, mapChangeCount = 2 }
+                local record = { v = 3, map = facts.map, mode = "tdm", settings = {}, bots = 0, teams = {},
+                    createdAt = 100, mapChangeCount = 1, playlist = "fixture", playlistPolicy = string.rep("a", 64),
+                    playlistSettings = { ["panel.visible"] = false, ["bots.difficulty"] = "veteran" } }
+                    --[[@as PW.PendingMatch]]
+                expect(map._Validate(assert(map._Decode(map._Encode(record))), facts)).to.beTrue()
+                record.v = 1
+                expect(map._Validate(record, facts)).to.beFalse()
+                record.v, record.playlistWeapons = 2, string.rep("b", 64)
+                expect(map._Validate(record, facts)).to.beFalse()
+                record.v = 3
+                expect(map._Validate(record, facts)).to.beTrue()
+                for _, key in ipairs({ "playlist", "playlistSettings", "playlistPolicy" }) do
+                    local invalid = table.Copy(record) --[[@as table<string, any>]]
+                    invalid[key] = nil
+                    expect(map._Validate(invalid, facts)).to.beFalse()
+                end
+            end
+        },
+        {
+            name = "Playlist dependencies join the mode snapshot and abort only the bound match on provider failure",
+            func = function(state)
+                state.modes.Register({ Name = "TDM", Dependencies = { modules = { "bots_objectives" } } }, "tdm")
+                state.modes.ResolveAll()
+                composition(state, false)
+                expect(lib().Start("fixture")).to.beTrue()
+                local match = assert(PW.Match)
+                PW._Match = match._NewStore({ log = function() end })
+                PW._Match.phase, PW._Match.mode = "PREMATCH", state.modes.Get("tdm")
+                expect(match._BindDependencies(PW._Match, state.required)).to.beTrue()
+                expect(match.Dependency("modules", "bots_objectives")).to.equal(state.modules.Get("bots_objectives"))
+                expect(match.Dependency("modules", "panel")).to.equal(state.modules.Get("panel"))
+                PW._Match.busy = true
+                stub(PW, "Notify").with(function() end)
+                stub(assert(PW.MapChange), "_Cancel").with(function() end)
+                stub(lib(), "_StartFailed").with(function() end)
+                local failed = hook.GetTable().PW_EntityDisabled["PW.Match.Dependencies"] --[[@as function]]
+                failed("modules", "match_rules", state.modules.Get("match_rules"))
+                expect(isstring(match.GetAbortReason())).to.beTrue()
+                PW._Match = match._NewStore({ log = function() end })
+                PW._Match.phase, PW._Match.mode = "LIVE", state.modes.Get("tdm")
+                lib()._AcceptStart("tdm", "gm_construct")
+                expect(match._BindDependencies(PW._Match)).to.beTrue()
+                failed("modules", "match_rules", state.modules.Get("match_rules"))
+                expect(match.GetAbortReason()).to.beNil()
+            end
+        },
         {
             name = "Real Pick skips a lost DOM dependency with fixed RNG and restores DOM without resolving again",
             func = function(state)

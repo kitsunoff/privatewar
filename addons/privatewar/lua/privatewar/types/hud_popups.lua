@@ -85,6 +85,7 @@
 ---passed and starts the next one at `now`. Nil when the queue is empty.
 ---@field _MedalCurrent fun(state: PW.MedalState, now: number): PW.MedalPopup?
 ---@field _ScorePopupPhase fun(phase: string): boolean
+---@field _FilterPopups fun(scores: PW.PopupState, medals: PW.MedalState, phase: PW.PhaseName, mask: integer)
 ---@field _QueueUnlock fun(state: PW.MedalState, keys: string[], source: string, phase: string): boolean
 ---@field _PopupForPhase fun(state: PW.MedalState, now: number, phase: string): PW.MedalPopup?
 ---Pure: alpha 0..1 of a medal of the given age: fade in, hold at 1, fade out; 0 outside 0..MedalDuration.

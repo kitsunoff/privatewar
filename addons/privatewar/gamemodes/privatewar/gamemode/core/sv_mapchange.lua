@@ -32,6 +32,8 @@ PW.MapChange = lib
 lib._Version = 1
 local weaponVersion = 2
 lib._WeaponVersion = weaponVersion
+local policyVersion = 3
+lib._PolicyVersion = policyVersion
 lib._MaxAge = 120
 lib._FailAfter = 10
 
@@ -134,14 +136,26 @@ local fieldTypes = {
 function lib._Validate(pending, facts)
     if pending == nil then return false, "missing" end
     if not istable(pending) or not isnumber(pending.v) then return false, "corrupt" end
-    if pending.v ~= lib._Version and pending.v ~= weaponVersion then return false, "version" end
+    if pending.v ~= lib._Version and pending.v ~= weaponVersion and pending.v ~= policyVersion then
+        return false, "version"
+    end
     for field, expected in pairs(fieldTypes) do
         if type(pending[field]) ~= expected then return false, "corrupt" end
     end
     local playlist = pending.playlist --[[@as any]]
     if playlist ~= nil and (not isstring(playlist) or #playlist == 0 or #playlist > 64) then return false, "corrupt" end
+    local overrides = pending.playlistSettings --[[@as any]]
+    if overrides ~= nil and (playlist == nil or not istable(overrides)) then return false, "corrupt" end
     local digest = pending.playlistWeapons --[[@as any]]
-    if pending.v == weaponVersion then
+    local policy = pending.playlistPolicy --[[@as any]]
+    if pending.v == policyVersion then
+        if overrides == nil or not isstring(policy) or #policy ~= 64 or not string.match(policy, "^[0-9a-f]+$") then
+            return false, "corrupt"
+        end
+    elseif policy ~= nil then
+        return false, "corrupt"
+    end
+    if pending.v == weaponVersion or (pending.v == policyVersion and digest ~= nil) then
         if playlist == nil or not isstring(digest) or #digest ~= 64 or not string.match(digest, "^[0-9a-f]+$") then
             return false, "corrupt"
         end
@@ -200,13 +214,17 @@ end
 ---@return PW.PendingMatch
 local function buildPending(store, mode, map)
     local settings = settingsFor(mode)
-    ---@type string?, string?
-    local playlist, digest
-    if PW.Playlist ~= nil then playlist, digest = PW.Playlist._PendingStart(tostring(mode.ClassName), map) end
+    ---@type string?, string?, PW.SettingValues?, string?
+    local playlist, digest, overrides, policy
+    if PW.Playlist ~= nil then
+        playlist, digest, overrides, policy = PW.Playlist._PendingStart(tostring(mode.ClassName), map)
+    end
+    local effective = PW.Settings._WithOverrides(settings, overrides)
     return {
-        v = digest ~= nil and weaponVersion or lib._Version, map = map,
+        v = policy ~= nil and policyVersion or digest ~= nil and weaponVersion or lib._Version, map = map,
+        playlistPolicy = policy,
         mode = mode.ClassName --[[@as string]], settings = settings,
-        bots = store.bots(settings), teams = teamsFor(mode), createdAt = store.time(),
+        bots = store.bots(effective), teams = teamsFor(mode), createdAt = store.time(), playlistSettings = overrides,
         mapChangeCount = store.mapChangeCount(), playlist = playlist, playlistWeapons = digest
     }
 end
@@ -287,7 +305,7 @@ end
 ---@param fromFile fun(settings: PW.SettingValues)
 ---@param settings PW.SettingValues
 ---@return PW.StartContinuation
-local function restrictedResume(resume, fromFile, settings)
+local function playlistResume(resume, fromFile, settings)
     return function()
         local prior = PW._Settings.pending
         local ran, started, reason = pcall(function()
@@ -329,7 +347,8 @@ function lib._Apply()
     local match = PW.Match
     local playlists = PW.Playlist
     if valid.playlist ~= nil and (playlists == nil
-        or not playlists._RestoreStart(valid.playlist, valid.mode, valid.map, valid.playlistWeapons)) then
+        or not playlists._RestoreStart(valid.playlist, valid.mode, valid.map, valid.playlistWeapons,
+            valid.playlistSettings, valid.playlistPolicy)) then
         store.log("pending match rejected: invalid playlist continuation")
         if match ~= nil then match.Abort("pending playlist continuation is invalid") end
         return false, "start"
@@ -339,15 +358,15 @@ function lib._Apply()
     local prior = PW._Settings.pending
     if fromFile ~= nil then fromFile(valid.settings) end
     if not match.Start(mode) then
-        if valid.v == weaponVersion then PW._Settings.pending = prior end
+        if valid.playlist ~= nil then PW._Settings.pending = prior end
         match.Abort(match.GetAbortReason() or "Pending match could not start")
         return false, "start"
     end
     local waiting = PW._Match.startWait
     if waiting ~= nil then
-        if valid.v == weaponVersion and fromFile ~= nil then
+        if valid.playlist ~= nil and fromFile ~= nil then
             PW._Settings.pending = prior
-            waiting.resume = restrictedResume(waiting.resume, fromFile, valid.settings)
+            waiting.resume = playlistResume(waiting.resume, fromFile, valid.settings)
         end
         waiting.accepted = true
         waiting.applied = function() PW.Notify("PW_PendingMatchApplied", valid) end

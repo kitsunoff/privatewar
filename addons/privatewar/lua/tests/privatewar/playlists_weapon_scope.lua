@@ -43,7 +43,7 @@ local restrictDefinition = true
 ---@type string[]
 local logs = {}
 ---@type table<string, any>
-local settingsWrites = {}
+local acceptedSettings = {}
 
 ---@param makeStub any
 local function delayedRestore(makeStub)
@@ -91,7 +91,7 @@ return {
         oldPending, oldWeaponVersion = PW._Settings.pending, assert(PW.MapChange)._WeaponVersion
         PW._Settings.pending = {}
         phase, selected, allowed = "LOBBY", "", true
-        logs, settingsWrites, blockedModes = {}, {}, { ffa = true }
+        logs, acceptedSettings, blockedModes = {}, {}, { ffa = true }
         restrictDefinition = true
         PW._Playlist = playlists()._NewStore({
             phase = function() return phase end, broadcast = function() end,
@@ -106,7 +106,6 @@ return {
                     { ClassName = "normal", Name = "Normal", Modes = { tdm = 1 }, Settings = { ["bots.fill"] = 8 } }
                 }
             end,
-            setSetting = function(id, value) settingsWrites[id] = value return true end,
             facts = function() return {} end,
             weaponScope = function(_, mode)
                 local id = mode ~= nil and tostring(mode.ClassName) or ""
@@ -116,7 +115,7 @@ return {
             start = function(mode, map)
                 local ok, _, prepared = playlists()._CheckWeaponStart(mode, map)
                 if not ok then return false end
-                playlists()._AcceptStart(mode, map, prepared)
+                acceptedSettings = assert(playlists()._AcceptStart(mode, map, prepared))
                 return true
             end
         })
@@ -149,7 +148,8 @@ return {
                 expect(lib.Normalize({ Name = "Invalid", Modes = { tdm = 1 }, Settings = { ["bots.fill"] = 8 },
                     Weapons = { bases = { "arc9" } } })).to.beNil()
                 expect(lib.Start("normal")).to.beTrue()
-                expect(settingsWrites).to.deepEqual({ ["bots.fill"] = 8 })
+                expect(acceptedSettings).to.deepEqual({ ["bots.fill"] = 8, ["bots.difficulty"] = "veteran" })
+                expect(PW._Settings.pending).to.deepEqual({})
                 expect(lib._WeaponScope()).to.beNil()
             end
         },
@@ -212,7 +212,8 @@ return {
                 phase = "PREMATCH"
                 lib._WeaponPhase(phase)
                 expect(assert(lib._WeaponScope()).members).to.deepEqual(scope.members)
-                expect(settingsWrites).to.deepEqual({})
+                expect(acceptedSettings).to.deepEqual({ ["bots.difficulty"] = "veteran" })
+                expect(PW._Settings.pending).to.deepEqual({})
                 allowed = false
                 expect(lib._WeaponScope()).to.exist()
                 PW._Playlist.pendingAttempt = nil -- playlist owner already consumed the accepted attempt
@@ -277,8 +278,18 @@ return {
                 local saved = assert(change._Decode(accepted))
                 expect(saved.playlist).to.equal("pool_test")
                 expect(saved.playlistWeapons).to.equal(restoredScope.digest)
+                expect(saved.playlistSettings).to.deepEqual({ ["bots.difficulty"] = "veteran" })
                 map, count = "gm_pool", 6
                 PW._MapChange.changing = nil
+                for _, overrides in ipairs({ { ["bots.difficulty"] = "mix" },
+                    { ["bots.difficulty"] = "veteran", ["bots.fill"] = 24 } }) do
+                    local forged = table.Copy(saved)
+                    forged.playlistSettings = overrides
+                    disk = util.TableToJSON(forged)
+                    expect(change._Apply()).to.beFalse()
+                    expect(match.GetPhase()).to.equal("LOBBY")
+                end
+                disk = accepted
                 restrictDefinition = false
                 PW._Playlist.entries, PW._Playlist.definitions = nil, nil
                 expect(change._Apply()).to.beFalse() -- same id was replaced with an unrestricted declaration
