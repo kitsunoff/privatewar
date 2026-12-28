@@ -220,8 +220,17 @@ before its built-in names. Voice playback uses `pw_bot_voice` (server to client:
 by the bot `Entity`). All Lobby broadcasts once. Proximity sends only to in-range listeners, checking for new
 listeners every 0.2 seconds during the bounded lease. Each listener gets at most one start per phrase and seeks
 past elapsed audio; an already finished file stays silent. Clients gate volume and speaker rows on range and mute
-throughout playback. A mode change retires current bot playback. Human voice uses `PlayerCanHearPlayersVoice`
-with the same range and spatial policy. The `voice` HUD element replaces the default speaker panel.
+throughout playback. A mode change retires current bot playback before a new phrase is admitted, even if the
+change and the new phrase arrive between two server ticks. Human voice uses `PlayerCanHearPlayersVoice`
+with the same range and spatial policy. The `voice` HUD element replaces the default speaker panel only when
+the replacement is available and the player has the HUD enabled.
+
+`PW.Voice.Enabled() -> boolean` reports whether the voice module is active. On the client it owns the speaker
+list. A bot playback provider calls `PW.Voice.BotStarted(ply)` when a channel becomes audible and
+`PW.Voice.BotEnded(ply)` when it falls silent or stops. Opening a file is not a start. Human voice is tracked
+through engine events. `PW.Voice.Speakers(listener, rows) -> boolean` rewrites the caller's reusable player list,
+clears obsolete rows and returns whether there are audible speakers. Consumers do not edit playback state.
+
 Optional adjustment controls are allowed; voice/chat true do not bypass enabled=false. These decisions are no
 longer blockers. Preserve normal setting validation and immediate owned-playback retirement on disable.
 

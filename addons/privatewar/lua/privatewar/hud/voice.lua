@@ -6,12 +6,21 @@ local icon = CLIENT and Material("icon16/sound.png", "smooth") or nil
 local panel, badge = Color(11, 15, 12, 184), Color(20, 27, 22, 217)
 ---@type Player[]
 local rows = {}
+local lastCheck = -2
+
+-- An idle element has not painted a row yet. Require a recent pass through the HUD loop instead.
+function HUDELEMENT:ReplacesVoice()
+    local enabled = GetConVar("pw_hud")
+    return enabled ~= nil and enabled:GetBool() and IsValid(PW.Modules.Get("hud"))
+        and isfunction(self.Draw) and FrameNumber() - lastCheck <= 1
+end
 
 function HUDELEMENT:ShouldDraw()
     local voice = PW.Voice
-    if not CLIENT or voice == nil or next(voice.Playing) == nil then return false end
-    voice.Collect(LocalPlayer(), voice.Playing, voice.All(), rows)
-    return #rows > 0
+    if voice == nil or voice.Speakers == nil then return false end
+    local visible = voice.Speakers(LocalPlayer(), rows)
+    lastCheck = FrameNumber()
+    return visible
 end
 
 function HUDELEMENT:Draw()

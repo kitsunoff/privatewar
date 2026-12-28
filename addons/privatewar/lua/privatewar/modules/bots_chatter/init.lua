@@ -80,10 +80,40 @@ local function sendNearby(ply, now)
     net.Send(listeners)
 end
 
+---@param resetSight boolean
+local function retirePlayback(resetSight)
+    playbackPending = false
+    proximity, nextRangeCheck = {}, 0
+    for _, state in pairs(states) do
+        state.speaking = 0
+        if resetSight then state.seen = false end
+    end
+    net.Start("pw_bot_voice_stop")
+    net.WriteBool(true)
+    net.Broadcast()
+end
+
+local function stopRound()
+    retirePlayback(true)
+    nextGlobal = 0
+end
+
+-- A kill can start another line between a mode change and Think. Retire the old leases before
+-- admission, preserving both cooldowns and the sight edge across routing changes.
+local function reconcile()
+    local all = PW.Voice ~= nil and PW.Voice.All()
+    if playbackPending then
+        if not enabled() or PW.Setting("bots_chatter.voice") ~= true then retirePlayback(true)
+        elseif all ~= previousAll then retirePlayback(false) end
+    end
+    previousAll = all
+end
+
 ---@param ply Player
 ---@param event string
 ---@param target Player?
 local function speak(ply, event, target)
+    reconcile()
     if not enabled() or not managed(ply) then return end
     if event ~= "death" and not ply:Alive() then return end
     local now, state = CurTime(), identity(ply)
@@ -98,7 +128,6 @@ local function speak(ply, event, target)
         -- No duration feedback from clients. Both realms enforce a hard 12-second playback lease.
         state.speaking = now + 12
         playbackPending = true
-        previousAll = PW.Voice ~= nil and PW.Voice.All()
         if PW.Voice == nil or previousAll then
             packet(ply, voice, event == "death", 0)
             if previousAll then net.Broadcast() else net.SendPAS(ply:GetPos()) end
@@ -144,37 +173,27 @@ PW.HookFor(MODULE, "PlayerSpawn", function(_, ply)
     net.Broadcast()
 end)
 
-local function stop()
-    playbackPending = false
-    proximity, nextRangeCheck = {}, 0
-    nextGlobal = 0
-    for _, state in pairs(states) do state.speaking, state.seen = 0, false end
-    net.Start("pw_bot_voice_stop")
-    net.WriteBool(true)
-    net.Broadcast()
-end
-
 ---@param phase PW.PhaseName
 function MODULE:PW_PhaseChange(phase)
-    if phase ~= "LIVE" then stop() end
+    if phase ~= "LIVE" then stopRound() end
     if phase == "LOBBY" then
         states = setmetatable({}, { __mode = "k" })
+        nextTick = 0
         roundActive = true
     end
 end
 
-function MODULE:PW_RoundPreparing() roundActive = false stop() end
-function MODULE:PW_RoundEnd() roundActive = false stop() end
+function MODULE:PW_RoundPreparing() roundActive = false stopRound() end
+function MODULE:PW_RoundEnd() roundActive = false stopRound() end
 function MODULE:PW_RoundStart() roundActive = true end
 
 hook.Add("PW_EntityDisabled", "PW.BotChatter.Cleanup", function(kind, id)
-    if kind == "modules" and id == "bots_chatter" then stop() end
+    if kind == "modules" and id == "bots_chatter" then retirePlayback(true) end
 end)
 
 PW.HookFor(MODULE, "Think", function()
     -- Setting changes must retire playing and opening client streams before the low-rate chatter scan.
-    if playbackPending and (not enabled() or PW.Setting("bots_chatter.voice") ~= true
-        or previousAll ~= (PW.Voice ~= nil and PW.Voice.All())) then stop() end
+    if playbackPending then reconcile() end
     local now = CurTime()
     if next(proximity) ~= nil and now >= nextRangeCheck then
         nextRangeCheck = now + 0.2

@@ -8,10 +8,13 @@ local definition = MODULE
 local lib = (PW.Voice or {}) --[[@as PW.VoiceLib]]
 PW.Voice = lib
 lib.Range = 1800
-lib.Playing = {}
+
+function lib.Enabled()
+    return IsValid(definition)
+end
 
 function lib.All()
-    return definition:IsValid() and PW.Setting("voice.mode") == "All Lobby"
+    return lib.Enabled() and PW.Setting("voice.mode") == "All Lobby"
 end
 
 function lib.InRange(listener, speaker, all)

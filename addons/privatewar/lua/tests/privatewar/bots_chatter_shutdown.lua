@@ -17,6 +17,8 @@ local savedPlayFile
 local savedStop
 ---@type any
 local savedListener
+---@type PW.VoiceLib?
+local savedVoice
 local clientLoaded = false
 
 ---@param human? boolean
@@ -42,12 +44,13 @@ local function client(stubber)
     savedModule, savedPlayFile = rawget(_G, "MODULE"), rawget(sound, "PlayFile")
     savedStop = rawget(PW, "_StopBotChatter")
     savedListener = rawget(_G, "LocalPlayer")
+    savedVoice = PW.Voice
     rawset(_G, "LocalPlayer", function() return bot(true) end)
     rawset(PW, "_StopBotChatter", nil)
     rawset(_G, "MODULE", { IsValid = function() return true end })
     rawset(sound, "PlayFile", function(_, _, callback) world.callbacks[#world.callbacks + 1] = callback end)
     stubber(net, "Receive").with(function(name, callback) world.receivers[name] = callback end)
-    stubber(hook, "Add").with(function() end)
+    stubber(_G.hook, "Add").with(function() end)
     stubber(net, "ReadEntity").with(function() return world.speaker end)
     stubber(net, "ReadString").with(function() return "lambdaplayers/vo/idle/test.mp3" end)
     stubber(net, "ReadBool").with(function() return world.all end)
@@ -55,6 +58,10 @@ local function client(stubber)
     stubber(file, "Exists").with(function() return true end)
     stubber(PW, "Setting").with(function() return 1 end)
     stubber(_G, "CurTime").with(function() return world.now end)
+    PW.Voice = nil
+    include("privatewar/modules/voice/shared.lua")
+    include("privatewar/modules/voice/cl_init.lua")
+    rawset(_G, "MODULE", { IsValid = function() return true end })
     include("privatewar/modules/bots_chatter/cl_init.lua")
     return world
 end
@@ -66,6 +73,7 @@ local function channel()
     counts.IsValid = function() return true end
     counts.Stop = function() counts.stops = counts.stops + 1 end
     counts.Play = function() counts.plays = counts.plays + 1 end
+    counts.GetState = function() return GMOD_CHANNEL_PLAYING or 1 end
     counts.SetPos, counts.SetVolume, counts.Set3DFadeDistance = function() end, function() end, function() end
     return counts
 end
@@ -85,6 +93,7 @@ return {
             rawset(_G, "MODULE", savedModule)
             rawset(PW, "_StopBotChatter", savedStop)
             rawset(_G, "LocalPlayer", savedListener)
+            PW.Voice, savedVoice = savedVoice, nil
             savedPlayFile, savedModule, savedStop = nil, nil, nil
             clientLoaded = false
         end
@@ -97,10 +106,11 @@ return {
                 local lib = must(PW.BotChatter)
                 local now = CurTime()
                 local messages, stops, joined, elapsed = 0, 0, 0, 0
+                local stopsAtBroadcast = 0
                 local current = ""
-                local speaker = bot()
-                ---@type PW.ChatterState?
-                local active
+                local speaker, other = bot(), bot()
+                ---@type table<Player, PW.ChatterState>
+                local observed = {}
                 ---@type table<string, string>
                 local values = {}
                 savedSettings = PW._Settings
@@ -142,6 +152,7 @@ return {
                     if current == "pw_bot_voice_stop" then stops = stops + 1
                     elseif current == "pw_bot_voice" then
                         assert(messages == 1, "Proximity must not broadcast")
+                        stopsAtBroadcast = stops
                         messages = messages + 1
                     end
                 end)
@@ -149,7 +160,7 @@ return {
                 ---@param ply any
                 local function identity(states, ply)
                     states[ply] = states[ply] or { next = 0, speaking = 0, seen = true }
-                    active = states[ply]
+                    observed[ply] = states[ply]
                     return states[ply]
                 end
                 stub(lib, "_Identity").with(identity)
@@ -161,7 +172,8 @@ return {
                 think(module)
                 module:PW_PlayerKilled(bot(true), speaker)
                 expect(messages).to.equal(1)
-                expect(must(active).speaking > now).to.beTrue()
+                local first = must(observed[speaker])
+                expect(first.speaking > now).to.beTrue()
                 distance = 100
                 now = now + 0.25
                 think(module)
@@ -174,22 +186,54 @@ return {
                 now = now + 0.01
                 think(module)
                 expect(stops).to.equal(1)
-                expect(must(active).speaking).to.equal(0)
-                expect(must(active).seen).to.beFalse()
+                expect(first.speaking).to.equal(0)
+                expect(first.seen).to.beFalse()
                 think(module)
                 module:PW_PlayerKilled(bot(true), speaker)
                 expect(stops).to.equal(1)
                 expect(messages).to.equal(1)
                 expect(PW.Settings.Set("bots_chatter.enabled", true)).to.beTrue()
                 expect(PW.Settings.Set("voice.mode", "All Lobby")).to.beTrue()
+                module:PW_PlayerKilled(bot(true), bot())
+                expect(messages).to.equal(1) -- disabling the service did not bypass its global cooldown
                 now = now + 60
                 module:PW_PlayerKilled(bot(true), speaker)
                 expect(messages).to.equal(2)
                 expect(PW.Settings.Set("bots_chatter.enabled", false)).to.beTrue()
                 think(module)
                 expect(stops).to.equal(2)
-                expect(must(active).speaking).to.equal(0)
+                expect(first.speaking).to.equal(0)
                 expect(joined).to.equal(1)
+
+                -- No intervening Think: the second kill must not overwrite the mode of the first lease.
+                messages, stops, distance = 0, 0, 2000
+                expect(PW.Settings.Set("bots_chatter.enabled", true)).to.beTrue()
+                expect(PW.Settings.Set("voice.mode", "Proximity")).to.beTrue()
+                now = now + 60
+                module:PW_PlayerKilled(bot(true), speaker)
+                expect(messages).to.equal(1)
+                expect(first.speaking > now).to.beTrue()
+                now, distance = now + 4, 100
+                expect(PW.Settings.Set("voice.mode", "All Lobby")).to.beTrue()
+                module:PW_PlayerKilled(bot(true), other)
+                expect(messages).to.equal(2)
+                expect(stopsAtBroadcast).to.equal(1)
+                expect(first.speaking).to.equal(0)
+                think(module)
+                expect(joined).to.equal(1)
+                expect(stops).to.equal(1)
+                expect(must(observed[other]).speaking > now).to.beTrue()
+                expect(PW.Settings.Set("voice.mode", "Proximity")).to.beTrue()
+                think(module)
+                expect(stops).to.equal(2)
+                expect(must(observed[other]).speaking).to.equal(0)
+                -- Retiring a mode must not buy a new global slot or reset an individual cooldown.
+                now = now + 1
+                module:PW_PlayerKilled(bot(true), bot())
+                expect(messages).to.equal(2)
+                now = now + 3
+                module:PW_PlayerKilled(bot(true), speaker)
+                expect(messages).to.equal(2)
             end
         },
         {
