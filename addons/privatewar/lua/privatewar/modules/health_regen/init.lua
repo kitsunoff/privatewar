@@ -30,6 +30,7 @@ end
 
 ---@param ply Player
 local function capture(ply)
+    if PW.Setting("health_regen.enabled") == false then return end
     if not recovery().roundPaused and eligible(ply) then before[ply] = ply:Health() end
 end
 
@@ -69,6 +70,7 @@ end
 function MODULE:_Tick()
     -- A veto in another engine hook can suppress the post-hook entirely.
     if next(before) ~= nil then table.Empty(before) end
+    if PW.Setting("health_regen.enabled") == false then return end
     local now = CurTime()
     for ply, window in pairs(recovery().hurt) do heal(ply, window, now) end
 end

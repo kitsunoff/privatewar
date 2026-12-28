@@ -30,6 +30,29 @@ return {
     groupName = "PW HUD popups",
     cases = {
         {
+            name = "Only the client subscribes to unlock grants and receives score popups",
+            func = function()
+                for _, client in ipairs({ false, true }) do
+                    local source = assert(CompileFile("privatewar/hud/popups.lua"))
+                    local element = {}
+                    local subscribed, receives = false, false
+                    setfenv(source, setmetatable({
+                        CLIENT = client, SERVER = not client, HUDELEMENT = element,
+                        PW = { HUD = hud(), HookFor = function(owner, name, fn)
+                            if owner == element and name == "PW_UnlockGranted" then subscribed = isfunction(fn) end
+                        end },
+                        net = { Receive = function(name, fn)
+                            if name == "pw_score_popup" then receives = isfunction(fn) end
+                        end }
+                    }, { __index = _G }))
+                    source()
+                    expect(isfunction(element.Draw)).to.beTrue()
+                    expect(subscribed).to.equal(client)
+                    expect(receives).to.equal(client)
+                end
+            end
+        },
+        {
             name = "Merge: the same event within the window adds its points into one popup and refreshes it",
             func = function()
                 local l = hud()

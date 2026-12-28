@@ -19,6 +19,7 @@
 ---Switches of one selection.
 ---@class PW.HudFlags
 ---@field hidden? boolean nothing is visible (the player turned the overlay off)
+---@field mask? integer blocked match HUD channels
 
 ---State of one paint loop: the visible elements in draw order, cached until the phase, the registry or an
 ---element's validity changes.
@@ -28,6 +29,7 @@
 ---@field phase? PW.PhaseName
 ---@field registry? PW.Registry
 ---@field dirty boolean
+---@field mask? integer last selected mask
 
 ---One row of the score bars (T-11.5): a team, or a player in FFA (index into the score list).
 ---@class PW.ScoreRow
@@ -85,6 +87,9 @@
 ---@field ease number fill ease rate (1/s)
 
 ---@class PW.HudLib
+---@field _MatchMask fun(phase: PW.PhaseName, setting: fun(id: string): any): integer
+---@field _Blocked fun(mask: integer?, key: string): boolean
+---@field _ReadMask fun(): integer client: replicated match HUD restrictions
 ---Pure: puts the elements visible in the phase into `out` ordered by Order then id, returns their count. Entries of
 ---`out` past the count are cleared. Does not look at IsValid or ShouldDraw.
 ---@field _Select fun(list: PW.HudElement[], phase: PW.PhaseName, flags: PW.HudFlags?, out: PW.HudElement[]): integer

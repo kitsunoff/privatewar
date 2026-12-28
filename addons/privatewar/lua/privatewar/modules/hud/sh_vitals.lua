@@ -63,9 +63,11 @@ local nativePanels = {
     CHudHealth = "vitals", CHudBattery = "vitals", CHudAmmo = "weapon", CHudSecondaryAmmo = "weapon"
 }
 
-function lib._NativeHidden(name, registry, phase, active)
+function lib._NativeHidden(name, registry, phase, active, mask)
     local id = nativePanels[name]
-    if not active or registry == nil or phase ~= "LIVE" or id == nil then return false end
+    if id == nil or phase == "LOBBY" or phase == "VOTE" then return false end
+    if lib._Blocked(mask, id) then return true end
+    if not active or registry == nil or phase ~= "LIVE" then return false end
     local element = registry.Get(id) --[[@as PW.HudElement?]]
     if element == nil or not element:IsValid() or not element._HudPainted then return false end
     if element.ShouldDraw ~= nil and not PW.Call(element, "ShouldDraw") then return false end

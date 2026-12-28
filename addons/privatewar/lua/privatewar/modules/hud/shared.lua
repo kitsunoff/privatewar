@@ -4,10 +4,23 @@
 -- it). The engine part (HUDPaint, scaling, fonts, hidden HL2 elements) is cl_init.lua.
 --
 -- Performance (09 "Performance budget"): the ordered list is rebuilt only when the phase, the registry or an
--- element's validity changed; a frame allocates nothing here.
+-- element's validity or the replicated mask changed; a frame allocates nothing here.
+
+---@param label string
+---@return PW.SettingDecl
+local function toggle(label)
+    return { scope = "match", type = "bool", default = true, weaponPlaylist = true, label = label }
+end
 
 MODULE.Name = "HUD"
 MODULE.Settings = {
+    radar = toggle("Show radar"),
+    hitmarker = toggle("Show hitmarkers"),
+    vitals = toggle("Show health and armor"),
+    weapon = toggle("Show weapon and ammo"),
+    equipment = toggle("Show equipment counters"),
+    scorepopups = toggle("Show score popups"),
+    medals = toggle("Show medals"),
     perkcards = { scope = "client", type = "bool", default = true, label = "Show perk cards on spawn" },
     perkcardstime = { scope = "client", type = "float", default = 3, min = 0.5, max = 10,
         label = "Spawn perk cards duration (seconds)" }
@@ -15,6 +28,22 @@ MODULE.Settings = {
 
 local lib = (rawget(PW, "HUD") or {}) --[[@as PW.HudLib]]
 PW.HUD = lib
+
+-- One NW2 value, set from the server's frozen settings. Zero preserves ordinary HUD behaviour.
+local bits = { radar = 1, hitmarker = 2, vitals = 4, weapon = 8, equipment = 16, scorepopups = 32, medals = 64 }
+
+function lib._MatchMask(phase, setting)
+    if phase == "LOBBY" or phase == "VOTE" then return 0 end
+    local mask = 0
+    for key, flag in pairs(bits) do
+        if setting("hud." .. key) == false then mask = mask + flag end
+    end
+    return mask
+end
+
+function lib._Blocked(mask, key)
+    return mask ~= nil and mask ~= 0 and bit.band(mask, bits[key] or 0) ~= 0
+end
 
 -- Pure rules of the match status element (U-8): sh_status.lua.
 if SERVER then AddCSLuaFile("privatewar/modules/hud/sh_status.lua") end
@@ -103,7 +132,7 @@ function lib._Select(elements, phase, flags, out)
     if flags == nil or not flags.hidden then
         for i = 1, #elements do
             local element = elements[i] --[[@as PW.HudElement]]
-            if inPhase(element, phase) then
+            if inPhase(element, phase) and not lib._Blocked(flags and flags.mask, element.ClassName) then
                 insert(out, count, element)
                 count = count + 1
             end
@@ -128,12 +157,13 @@ end
 ---@param flags? PW.HudFlags
 local function refresh(state, registry, phase, flags)
     state.registry, state.phase, state.dirty = registry, phase, false
+    state.mask = flags and flags.mask
     state.count = lib._Select(registry.GetEnabledList() --[[@as PW.HudElement[] ]], phase, flags, state.list)
 end
 
 function lib._Paint(state, registry, phase, flags)
     if flags ~= nil and flags.hidden then return end
-    if state.dirty or state.registry ~= registry or state.phase ~= phase then
+    if state.dirty or state.registry ~= registry or state.phase ~= phase or state.mask ~= (flags and flags.mask) then
         refresh(state, registry, phase, flags)
     end
     local list = state.list

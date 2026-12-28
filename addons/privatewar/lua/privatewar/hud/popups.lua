@@ -68,28 +68,33 @@ end
 ---@param id string
 ---@param points number
 local function receive(id, points)
+    if not hud._ScorePopupPhase(PW.Phase.GetPhase()) then return end
     local event = eventOf(id)
-    local text = hud._PopupText(event ~= nil and event.Name or nil, id, language.GetPhrase)
     local ids = PW.Medals ~= nil and PW.Medals.Ids or {}
+    local medal = hud._PopupKind(event ~= nil and event.Medal or nil, id, ids) == "medal"
+    if hud._Blocked(hud._ReadMask(), medal and "medals" or "scorepopups") then return end
+    local text = hud._PopupText(event ~= nil and event.Name or nil, id, language.GetPhrase)
     local now = CurTime()
-    if hud._PopupKind(event ~= nil and event.Medal or nil, id, ids) == "medal" then
+    if medal then
         hud._MedalAdd(medals, id, text, points, now)
     else
         hud._PopupAdd(popups, id, text, points, now)
     end
 end
 
-net.Receive("pw_score_popup", function()
-    local id = net.ReadString()
-    receive(id, net.ReadUInt(16))
-end)
+if CLIENT then
+    net.Receive("pw_score_popup", function()
+        local id = net.ReadString()
+        receive(id, net.ReadUInt(16))
+    end)
 
----@param ply Player
----@param keys string[]
----@param source string
-PW.HookFor(HUDELEMENT, "PW_UnlockGranted", function(_, ply, keys, source)
-    if ply == LocalPlayer() then hud._QueueUnlock(medals, keys, source, PW.Phase.GetPhase()) end
-end)
+    ---@param ply Player
+    ---@param keys string[]
+    ---@param source string
+    PW.HookFor(HUDELEMENT, "PW_UnlockGranted", function(_, ply, keys, source)
+        if ply == LocalPlayer() then hud._QueueUnlock(medals, keys, source, PW.Phase.GetPhase()) end
+    end)
+end
 
 ---Text with a one-pixel shadow so it reads on any background.
 ---@param text string
@@ -198,6 +203,7 @@ end
 function HUDELEMENT:Draw()
     local now = CurTime()
     local phase = PW.Phase.GetPhase()
+    hud._FilterPopups(popups, medals, phase, hud._ReadMask())
     if hud._ScorePopupPhase(phase) then drawPopups(now) end
     drawMedal(now, phase)
 end

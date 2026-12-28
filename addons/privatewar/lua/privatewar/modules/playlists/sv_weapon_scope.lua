@@ -11,6 +11,19 @@ local function nextEnabled(kind, id)
     return flag == nil or flag:GetBool()
 end
 
+function lib._RequirementProblem(entry)
+    if not nextEnabled("playlists", entry.id) then return "Playlist is disabled for the next match" end
+    local ids = entry.RequiredModules
+    if ids == nil then return nil end
+    local declared = { Dependencies = { modules = ids } }
+    local snapshot, reason = assert(PW.Match)._CheckDependencies(declared, PW.Registries or {})
+    if snapshot == nil then return reason end
+    for _, id in ipairs(ids) do
+        if not nextEnabled("modules", id) then return "Required module disabled for the next match: " .. id end
+    end
+    if lib._AdmissionSettings(entry) == nil then return "Required match settings unavailable" end
+end
+
 function lib._WeaponEnableMatches(registries, pendingEnabled, convarReason)
     for _, kind in ipairs({ "weapons", "weapon_adapters" }) do
         local registry = registries[kind]
@@ -94,7 +107,8 @@ local officialBases = { arc9_only = "arc9", tfa_only = "tfa", mwbase_only = "mwb
 ---@return boolean
 local function borrowsLevels(entry)
     local base, selector = officialBases[entry.id], entry.Weapons
-    if base == nil or not entry._BorrowPresetLevels or entry.Classes ~= nil or not istable(selector) then
+    if base == nil or not entry._BorrowPresetLevels or entry.Classes ~= nil or not istable(selector)
+        or next(entry.Settings) ~= nil then
         return false
     end
     local fields = selector --[[@as { bases: string[]? }]]
@@ -174,11 +188,14 @@ function lib._BuildWeaponScope(entry, mode)
     local facts, adapters = catalog()
     local members, reason = lib._ResolvePool(entry.Weapons, facts)
     if members == nil then return nil, reason end
-    local values = forFile(mode)
+    local overrides = lib._AdmissionSettings(entry)
+    if overrides == nil then return nil, "Weapon playlist settings unavailable" end
+    local values = PW.Settings._WithOverrides(forFile(mode), overrides)
     local ctx = PW.Loadout._Context(function(id) return values[id] end, PW.Loadout._RegistryLookup)
     ---@type PW.PlaylistWeaponScope
     local scope = {
         reason = "Not allowed in " .. entry.Name, members = members, presets = {}, presetLevels = borrowsLevels(entry),
+        overrides = overrides,
         current = function(class)
             return PW.Loadout._RegistryLookup("weapons", class) ~= nil and adapterId(class) == adapters[class]
         end
@@ -289,16 +306,24 @@ function lib._CheckWeaponStart(mode, map)
     end
     local entry = lib.Get(id)
     if entry == nil then return false, "Selected playlist is no longer available" end
+    local problem = lib._RequirementProblem(entry)
+    if problem ~= nil then return false, problem end
+    local changer = PW.MapChange
+    if entry.RequiredModules ~= nil and (changer == nil or changer._PolicyVersion ~= 3)
+        and map ~= (changer ~= nil and PW._MapChange.map() or game.GetMap()) then
+        return false, "Reload the map before starting this playlist on another map"
+    end
+    local admission = lib._CheckAdmission(entry, mode, map)
+    if admission == nil then return false, "Accepted playlist settings or requirements changed" end
     if entry.Weapons == nil then
         if store.restoreAttempt ~= nil and store.restoreAttempt.restoreDigest ~= nil then
             return false, "Accepted weapon playlist is no longer restricted"
         end
-        return true
+        return true, nil, nil, admission
     end
     if entry.Modes[mode] == nil then
         return false, "Weapon playlist start target changed"
     end
-    local changer = PW.MapChange
     if (changer == nil or changer._WeaponVersion ~= 2)
         and map ~= (changer ~= nil and PW._MapChange.map() or game.GetMap()) then
         return false, "Reload the map before starting a weapon playlist on another map"
@@ -311,11 +336,11 @@ function lib._CheckWeaponStart(mode, map)
         local scope, reason = prepare(entry, mode)
         if scope == nil then return false, reason or "Weapon playlist composition unavailable" end
         if scope.digest ~= store.restoreAttempt.restoreDigest then return false, "Accepted weapon playlist changed" end
-        return true, nil, scope
+        return true, nil, scope, admission
     end
     local scope = lib._WeaponTarget(entry, mode, map)
     if scope == nil then return false, "Weapon playlist target is no longer available" end
-    return true, nil, scope
+    return true, nil, scope, admission
 end
 
 function lib._WeaponScope()

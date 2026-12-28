@@ -355,7 +355,8 @@
 ---Internal: the only function that changes the phase. Checks the transition table (a rejected transition logs one
 ---line and returns false), runs the exit actions (leaving LIVE: MODE:Cleanup, PW_MatchEnd), stores phase and end
 ---time, fires PW_PhaseChange, runs the entry actions (LIVE: MODE:Start, PW_MatchStart; LOBBY: no active mode).
----@field _SetPhase fun(phase: string, duration?: number, countdown?: boolean, overrides?: PW.SettingValues): boolean
+---@field _SetPhase fun(phase: string, duration?: number, countdown?: boolean, overrides?: PW.SettingValues,
+---required?: string[]): boolean
 ---@field _NotifyDuringPhase fun(event: string, ...: any) internal protected notification with deferred phase requests
 ---Internal: one machine step (the core's Think hook): timer transitions, then MODE:Think during LIVE.
 ---@field _Tick fun()

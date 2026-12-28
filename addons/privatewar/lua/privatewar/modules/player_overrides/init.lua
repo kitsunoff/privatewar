@@ -27,10 +27,23 @@ local function valid(profile, baseline)
     return (profile.spawnHealth or 0) <= (profile.maxHealth or baseline.max)
 end
 
+-- Only post-base spawn can acquire match values. Late perk/stim cleanup can still call Refresh
+-- after Release while the phase is LIVE and the outgoing snapshot is readable.
+---@param spawned boolean
+---@param base? PW.PlayerOverrideBaseline
+---@return number?, number
+local function matchValues(spawned, base)
+    if not spawned then return base and base.matchHealth, base and base.matchSpeed or 1 end
+    local phase = assert(PW.Match).GetPhase()
+    if phase ~= "PREMATCH" and phase ~= "LIVE" then return nil, 1 end
+    local hp = PW.Setting("player_overrides.maxhealth")
+    return positive(hp) and hp or nil, PW.Setting("player_overrides.speedscale") or 1
+end
+
 ---@param ply Player
----@return PW.PlayerOverrideBaseline
-local function capture(ply)
-    return { max = ply:GetMaxHealth(), walk = ply:GetWalkSpeed(), run = ply:GetRunSpeed() }
+---@return boolean
+local function isPlayer(ply)
+    return IsValid(ply) and isfunction(ply.IsPlayer) and ply:IsPlayer()
 end
 
 function lib.Release(ply)
@@ -49,19 +62,27 @@ end
 ---@param spawned boolean
 ---@return boolean, string?
 local function apply(ply, spawned)
-    if not IsValid(ply) or not ply:IsPlayer() then return false, "invalid player" end
+    if not isPlayer(ply) then return false, "invalid player" end
+    if not IsValid(PW.Modules.Get("player_overrides")) then return false, "disabled" end
     local profile = PW.Ask("PW_PlayerOverrides", ply)
     local speed = PW.Stat ~= nil and PW.Stat(ply, "move_speed", 1) or 1
+    local matchHealth, matchSpeed = matchValues(spawned, held[ply])
     local factor = lib._SpeedFactor(sources[ply])
-    if profile == nil and speed == 1 and factor == 1 then lib.Release(ply) return false, "no provider" end
+    if profile == nil and speed == 1 and factor == 1 and matchHealth == nil and matchSpeed == 1 then
+        lib.Release(ply)
+        return false, "no provider"
+    end
     profile = profile or {}
-    local baseline = held[ply] or capture(ply)
+    local baseline = held[ply] or { max = ply:GetMaxHealth(), walk = ply:GetWalkSpeed(), run = ply:GetRunSpeed(),
+        matchHealth = matchHealth, matchSpeed = matchSpeed }
     if not valid(profile, baseline) then return false, "invalid profile" end
     held[ply] = baseline
-    ply:SetMaxHealth(profile.maxHealth or baseline.max)
+    factor = factor * matchSpeed
+    ply:SetMaxHealth(matchHealth or profile.maxHealth or baseline.max)
     ply:SetWalkSpeed(baseline.walk * (profile.walkSpeedMult or 1) * speed * factor)
     ply:SetRunSpeed(baseline.run * (profile.runSpeedMult or 1) * speed * factor)
-    if spawned and profile.spawnHealth ~= nil and ply:Alive() then ply:SetHealth(profile.spawnHealth) end
+    local hp = matchHealth or profile.spawnHealth
+    if spawned and hp ~= nil and ply:Alive() then ply:SetHealth(hp) end
     return true
 end
 
@@ -76,7 +97,7 @@ function lib.MoveSource(ply, id, mult)
             owned[id] = nil
             if next(owned) == nil then sources[ply] = nil end
         end
-    elseif IsValid(ply) and ply:IsPlayer() then
+    elseif isPlayer(ply) and IsValid(PW.Modules.Get("player_overrides")) then
         owned = owned or {}
         owned[id] = mult
         sources[ply] = owned
@@ -110,10 +131,21 @@ function MODULE:PW_PlayerSpawned(ply)
     apply(ply, true)
 end
 
-function MODULE:PW_MatchEnd()
+local function releaseAll()
     for ply in pairs(sources) do sources[ply] = nil end
     for ply in pairs(held) do lib.Release(ply) end
     for ply in pairs(spawning) do spawning[ply] = nil end
+end
+
+function MODULE:PW_MatchEnd() releaseAll() end
+
+hook.Add("PW_EntityDisabled", "PW.PlayerOverrides", function(kind, id)
+    if kind == "modules" and id == "player_overrides" then releaseAll() end
+end)
+
+-- Intro and round preparation can abort before PW_MatchStart (and therefore without PW_MatchEnd).
+function MODULE:PW_PhaseChange(phase)
+    if phase ~= "PREMATCH" and phase ~= "LIVE" then releaseAll() end
 end
 
 PW.HookFor(MODULE, "PlayerDisconnected", function(_, ply)
