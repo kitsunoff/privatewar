@@ -11,7 +11,8 @@
 --   3. Cover: candidates are navmesh hiding spots and area centres within Config.coverRadius, a cheap score first
 --      (near the bot, not toward the threat, not too close to it), then traces for the best few. A cover is a point
 --      hidden from the threat when crouched; its peek is the same point when standing sees the threat, else the
---      nearest open candidate within Config.peekRadius.
+--      nearest open candidate within Config.peekRadius. The spacing pass considers only free hides and verified
+--      free peeks; if none are comparable, keep the original choice (including its fallback side step).
 --   4. Contact sources gunfire and explosion are "a fight heard" (third_party); every other lost contact is searched.
 --   5. A running fight keeps its target for Config.fightGrace seconds after the last sighting before it ends "lost
 --      sight": a bot that turned or strafed out of view for a moment re-acquires instead of searching and
@@ -198,20 +199,30 @@ local function sideStep(pos, threatPos)
     return lib.StrafePoint(pos, threatPos, 1, lib.Config.peekStep)
 end
 
-function lib.PickCover(cands, threatPos, now)
+---@param cands PW.BotCoverCandidate[]
+---@param threatPos Vector
+---@param now number
+---@param requirePeek boolean
+---@return PW.BotCover?
+local function pickCover(cands, threatPos, now, requirePeek)
     ---@type PW.BotCover?
     local best = nil
     for _, c in ipairs(cands) do
         if c.hidden and c.pre ~= nil then
             local peek = c.standOpen and c.pos or peekNear(cands, c.pos)
+            local eligible = peek ~= nil or not requirePeek
             local score = c.pre + (c.standOpen and 0.3 or 0) + (peek ~= nil and 0.15 or 0)
-            if best == nil or score > best.score then
+            if eligible and (best == nil or score > best.score) then
                 best = { pos = c.pos, peek = peek or sideStep(c.pos, threatPos), standPeek = c.standOpen == true,
                     threatPos = threatPos, at = now, score = score, guessed = peek == nil or nil }
             end
         end
     end
     return best
+end
+
+function lib.PickCover(cands, threatPos, now)
+    return pickCover(cands, threatPos, now, false)
 end
 
 -- Soft occupancy only: a small gap between two standing hulls, not a mandatory formation radius.
@@ -242,8 +253,8 @@ function lib._CoverChoice(cands, threatPos, now, mates)
     for _, cand in ipairs(cands) do
         if not occupied(cand.pos, mates) then free[#free + 1] = cand end
     end
-    local other = lib.PickCover(free, threatPos, now)
-    if other == nil or other.guessed or other.score < best.score - 0.1 then return best end
+    local other = pickCover(free, threatPos, now, true)
+    if other == nil or other.score < best.score - 0.1 then return best end
     other._fallback = best
     return other
 end

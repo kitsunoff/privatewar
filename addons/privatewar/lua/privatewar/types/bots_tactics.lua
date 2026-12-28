@@ -155,6 +155,8 @@
 ---@field _CoverChoice fun(cands: PW.BotCoverCandidate[], threatPos: Vector, now: number, mates: Vector[]): PW.BotCover?
 ---@field _SpacingRoll fun(left: Vector, right: Vector, mates: Vector[], roll: number): number
 ---@field _CombatMates? fun(bot: Player, teamId: integer?): Vector[] server only
+---Server: new leg with two safe endpoints; sample up to 32 players. Return the roll (<0.5 left) biased to a free side.
+---@field PreferSafeSide? fun(bot: Player, teamId: integer, left: Vector, right: Vector, roll: number): number
 ---Pure: a point on the way from `from` to `to`, offset sideways by radius (side +1 right, -1 left).
 ---@field FlankPoint fun(from: Vector, to: Vector, side: integer, radius: number): Vector
 ---Pure: a point dist units sideways of pos, across the line to the threat (side +1 right, -1 left).

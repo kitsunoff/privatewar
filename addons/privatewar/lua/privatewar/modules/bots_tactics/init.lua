@@ -223,6 +223,11 @@ function lib._CombatMates(bot, teamId)
     return mates
 end
 
+-- Both endpoints have already passed movement safety checks. Equal occupancy leaves the roll alone.
+function lib.PreferSafeSide(bot, teamId, left, right, roll)
+    return lib._SpacingRoll(left, right, assert(lib._CombatMates)(bot, teamId), roll)
+end
+
 ---The cover search of one bot against a threat position (one FIFO job; at most maxTraces traces).
 ---@param bot Player
 ---@param teamId integer?

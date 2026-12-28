@@ -43,21 +43,21 @@ function MODULE:Plan(bot, ctx, previous, contact)
     if isfunction(getSliding) then f.sliding = getSliding(bot) == true end
     local tactics = assert(PW.BotTactics)
     local sideRoll = tactics.Random()
-    if f.visible and grounded and not nav and (not f.sliding or (previous ~= nil and previous.slideAt ~= nil)) then
+    local held = lib._HeldLeg(f, previous)
+    if f.visible and grounded and not nav and (not f.sliding or (held ~= nil and held.slideAt ~= nil)) then
         local distance = math.Clamp(bot:GetVelocity():Length2D() * 0.2, 48, 96)
-        if previous ~= nil and previous.slideAt ~= nil then
+        if held ~= nil and held.slideAt ~= nil then
             local velocity = bot:GetVelocity()
             velocity.z = 0
             velocity:Normalize()
-            local safe = assert(lib.Safe)(bot, previous.side, distance, velocity)
-            f.left, f.right = previous.side == -1 and safe, previous.side == 1 and safe
+            local safe = assert(lib.Safe)(bot, held.side, distance, velocity)
+            f.left, f.right = held.side == -1 and safe, held.side == 1 and safe
         else
             f.left, f.right = assert(lib.Safe)(bot, -1, distance), assert(lib.Safe)(bot, 1, distance)
             -- Bias only a new leg with two checked options. Held legs and slides keep their owner and direction.
-            if f.left and f.right and ctx.board.team ~= nil and (previous == nil or ctx.now >= previous.untilAt) then
-                local mates = assert(tactics._CombatMates)(bot, ctx.board.team)
+            if f.left and f.right and ctx.board.team ~= nil and held == nil then
                 local pos, step = bot:GetPos(), Angle(0, bot:EyeAngles().y, 0):Right() * distance
-                sideRoll = tactics._SpacingRoll(pos - step, pos + step, mates, sideRoll)
+                sideRoll = assert(tactics.PreferSafeSide)(bot, ctx.board.team, pos - step, pos + step, sideRoll)
             end
         end
     end

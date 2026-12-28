@@ -767,6 +767,12 @@ keys in `bots_input`, the optional addon support in `modules/bots_input/sh_quick
   was the top behaviour in 20 of about 800 bot samples on `main` and in 210 to 218 with this change.
 - Cover: `CoverWanted(input) -> rank, weight` (see the behaviour table). `PickCover` gives a cover without a traced peek
   a side step of `Config.peekStep` (80) units across the line to the threat (`cover.guessed`).
+  A nonempty search can prefer a free cover and a verified free peek within 0.1 of the original score. A guessed
+  step cannot displace a confirmed alternative. The original choice remains available for carrier route checks.
+- `PW.BotTactics.PreferSafeSide(bot, teamId, left, right, roll) -> number` (server): pass two already safe world
+  endpoints and the normal direction roll. If just one endpoint is occupied, return 0 for a free left or 1 for a
+  free right; otherwise preserve the roll. Both this operation and cover spacing check at most 32 player entries
+  per sample and treat a living teammate strictly within 72 units as occupying the point. No point is reserved.
 - Strafe: `LegLength(profile, roll)` = 0.35 + 0.6 x (1 - `mobility`) + 0.5 x roll seconds; the strafe point must be on
   the navmesh (`Walkable`, one `navmesh.GetNavArea` per leg). This is the fallback: while the module
   `bots_combat_movement` is enabled, `fight` asks its `Plan` first and uses its legs of 0.3 to 0.6 s
