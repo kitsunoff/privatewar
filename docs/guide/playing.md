@@ -54,11 +54,9 @@ Bots exist from the countdown until the match returns to the lobby; entering the
    until a team has won enough rounds).
 4. POSTMATCH (15 seconds): the result (VICTORY, DEFEAT, DRAW or MATCH OVER), the scoreboard, the XP you earned by
    source, your level bar, unlocks, weapon levels and medals.
-5. Then the Host setting "After the match" (`vote.aftermatch`) decides:
-   - `auto` (default): a playlist continues with a 15-second VOTE for the next map and mode; a Custom game returns to
-     the lobby.
-   - `lobby`: always back to the lobby.
-   - `rotation`: always the vote.
+5. Active playlists continue with a vote for the next map and mode (15 seconds by default), even if the host
+   selected `lobby`. In Custom games, the Host setting "After the match" (`vote.aftermatch`) decides:
+   `auto` (default) and `lobby` return to the lobby; `rotation` starts a vote.
 
 During the vote a host can also pick the next match directly. The host can send everyone back to the lobby at any time
 from the Match menu (RETURN TO LOBBY).

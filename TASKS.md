@@ -391,7 +391,7 @@ Runner notes: select the gamemode and map (`--gamemode privatewar --map gm_const
 - **T-2.13 Vote**: options sampled from the playlist; last two maps excluded unless the playlist has < 3 maps; repeat excluded unless allowed; early end when all humans voted; bots never vote; vote change replaces the previous vote; tie broken at random among tied options.
   - `ResolveAfterMatch: auto with a playlist is rotation`
   - `ResolveAfterMatch: auto in Custom is lobby`
-  - `ResolveAfterMatch: lobby and rotation override the playlist state`
+  - `ResolveAfterMatch: playlists always rotate, while Custom honors lobby and rotation`
   - `ResolveAfterMatch: an unknown value behaves like auto`
   - `PW_AfterMatch answers from the store`
   - `PW_AfterMatch without the playlists module treats the game as Custom`

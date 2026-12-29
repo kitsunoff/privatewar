@@ -7,7 +7,7 @@
 local listenerId = "PW_Test_MatchRules"
 local hookNames = { "PW_PlayerKilled", "PW_CanRespawn", "PW_RespawnDelay", "PW_SelectSpawn", "PW_ScoreEvent",
     "PW_MatchEnd" }
-local phaseConVars = { "pw_prematch_timeout", "pw_countdown", "pw_postmatch_time", "pw_vote_aftermatch" }
+local customSmoke = include("privatewar_fixtures/custom_smoke.lua") --[[@as PW.TestCustomSmoke]]
 
 ---Fails the case when a value is nil; returns it narrowed for the type checker.
 ---@generic T
@@ -108,6 +108,7 @@ return {
     end,
     afterEach = function(state)
         for _, name in ipairs(hookNames) do hook.Remove(name, listenerId) end
+        if state.stopSmoke ~= nil then state.stopSmoke() end
         match().GetPhase = state.getPhase --[[@as fun(): PW.PhaseName]]
         PW._MatchRules = state.store
         PW._Score = state.scoreStore
@@ -345,16 +346,7 @@ return {
                 match().GetPhase = state.getPhase --[[@as fun(): PW.PhaseName]]
                 PW._MatchRules = state.store
                 PW._Score = state.scoreStore
-                ---@type table<string, string>
-                local saved = {}
-                for _, name in ipairs(phaseConVars) do saved[name] = must(GetConVar(name)):GetString() end
-                local function restore()
-                    for name, value in pairs(saved) do must(GetConVar(name)):SetString(value) end
-                end
-                must(GetConVar("pw_prematch_timeout")):SetString("0")
-                must(GetConVar("pw_countdown")):SetString("0")
-                must(GetConVar("pw_postmatch_time")):SetString("0.5")
-                must(GetConVar("pw_vote_aftermatch")):SetString("lobby")
+                customSmoke.Install(state)
                 ---@type any[]
                 local ended = {}
                 hook.Add("PW_MatchEnd", listenerId, function(result) ended[#ended + 1] = result end)
@@ -362,11 +354,12 @@ return {
                 local tdm = must(PW.Modes.Get("tdm"))
                 expect(match().Start(tdm)).to.beTrue()
                 local function waitFor(phase, deadline, after)
-                    if match().GetPhase() == phase then return after() end
+                    if state.stopSmoke == nil then return end
+                    local current = match().GetPhase()
+                    if current == phase then return after() end
                     if CurTime() > deadline then
-                        restore()
-                        if match().GetPhase() ~= "LOBBY" then match().Abort("match_rules smoke timed out") end
-                        error("phase " .. phase .. " not reached, still " .. match().GetPhase())
+                        state.stopSmoke()
+                        error("phase " .. phase .. " not reached, still " .. current)
                     end
                     timer.Simple(0.1, function() waitFor(phase, deadline, after) end)
                 end
@@ -375,7 +368,6 @@ return {
                     expect(tdm._StartedAt).to.exist()
                     PW._MatchRules.teamKills[1] = tdm:Setting("scorelimit")
                     waitFor("LOBBY", CurTime() + 5, function()
-                        restore()
                         expect(#ended).to.equal(1)
                         local result = ended[1] --[[@as PW.MatchResult]]
                         expect(result.reason).to.equal("scorelimit")

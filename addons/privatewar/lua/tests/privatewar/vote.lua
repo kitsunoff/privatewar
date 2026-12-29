@@ -213,12 +213,12 @@ local afterMatchCases = {
         end
     },
     {
-        name = "ResolveAfterMatch: lobby and rotation override the playlist state",
+        name = "ResolveAfterMatch: playlists always rotate, while Custom honors lobby and rotation",
         func = function()
-            for _, playlist in ipairs({ "", "night" }) do
-                expect(lib().ResolveAfterMatch("lobby", playlist)).to.equal("lobby")
-                expect(lib().ResolveAfterMatch("rotation", playlist)).to.equal("rotation")
-            end
+            expect(lib().ResolveAfterMatch("lobby", "night")).to.equal("rotation")
+            expect(lib().ResolveAfterMatch("rotation", "night")).to.equal("rotation")
+            expect(lib().ResolveAfterMatch("lobby", "")).to.equal("lobby")
+            expect(lib().ResolveAfterMatch("rotation", "")).to.equal("rotation")
         end
     },
     {
@@ -262,9 +262,14 @@ local afterMatchCases = {
                 expect(resample).to.beFalse()
                 return active
             end)
-            PW._Vote = lib()._NewStore({ afterMatch = function() return "auto" end })
+            local setting = "auto"
+            PW._Vote = lib()._NewStore({ afterMatch = function() return setting end })
+            expect(PW.Ask("PW_AfterMatch")).to.equal("rotation")
+            setting = "lobby"
             expect(PW.Ask("PW_AfterMatch")).to.equal("rotation")
             active = false
+            expect(PW.Ask("PW_AfterMatch")).to.equal("lobby")
+            setting = "auto"
             expect(PW.Ask("PW_AfterMatch")).to.equal("lobby")
         end
     },
@@ -279,7 +284,7 @@ local afterMatchCases = {
             expect(def.options).to.deepEqual({ "auto", "lobby", "rotation" })
             expect(def.label).to.equal("After the match")
             expect(def.description).to.equal(
-                "Auto: playlists continue with a vote for the next match, Custom games return to the lobby.")
+                "Available playlists always vote for the next match. In Custom, Auto returns to the lobby.")
             expect(must(GetConVar("pw_vote_aftermatch")):GetDefault()).to.equal("auto")
             local form = must(PW.UI).BuildForm(PW.Settings.GetGroups("server"))
             ---@type PW.UIFormControl?

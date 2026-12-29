@@ -134,6 +134,9 @@ return {
                 expect(lobby()._Custom(input).afterMatch).to.equal("After match: Rotation")
                 input = hubInput(true, { playlists = playlist, afterMatch = "lobby" })
                 expect(lobby()._Hub(input).afterMatch).to.equal("After match: Lobby")
+                playlist.list[1].active = true
+                expect(lobby()._Hub(input).afterMatch).to.equal("After match: Rotation")
+                expect(lobby()._Custom(input).afterMatch).to.equal("After match: Lobby")
                 expect(lobby()._Hub(hubInput(false, { afterMatch = "auto" })).afterMatch).to.beNil()
                 expect(lobby()._Custom(hubInput(true)).afterMatch).to.beNil()
             end

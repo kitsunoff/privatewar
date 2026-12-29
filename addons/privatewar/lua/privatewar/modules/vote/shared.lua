@@ -16,7 +16,7 @@ MODULE.Settings = {
         scope = "server", type = "enum", default = "auto",
         options = { "auto", "lobby", "rotation" },
         label = "After the match",
-        description = "Auto: playlists continue with a vote for the next match, Custom games return to the lobby."
+        description = "Available playlists always vote for the next match. In Custom, Auto returns to the lobby."
     },
     options = { scope = "server", type = "int", default = 3, min = 1, max = 8, label = "Vote options" },
     allowrepeat = { scope = "server", type = "bool", default = false, label = "Offer the same map and mode again" }
@@ -32,11 +32,10 @@ lib.RecentCount = 2
 local minMapsForRecent = 3
 
 ---@param setting string value of vote.aftermatch
----@param activePlaylist string active playlist id ("" = Custom)
+---@param activePlaylist string available playlist id ("" = apply the Custom setting)
 ---@return PW.AfterMatch
 function lib.ResolveAfterMatch(setting, activePlaylist)
-    if setting == "rotation" or setting == "lobby" then return setting end
-    return activePlaylist ~= "" and "rotation" or "lobby"
+    return (activePlaylist ~= "" or setting == "rotation") and "rotation" or "lobby"
 end
 
 ---@param name any
