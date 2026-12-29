@@ -326,13 +326,21 @@ end
 
 function lib._CanPickupWeapon(class, ply, grenade, presetAccessOnly)
     local scope = lib._WeaponScope()
-    local grant = ply ~= nil and PW.Loadout._GivingScopedWeapon(ply, class) or nil
+    ---@type PW.PlaylistWeaponScope?, string?, boolean?
+    local grant, source, loan
+    if ply ~= nil then grant, source, loan = PW.Loadout._GivingScopedWeapon(ply, class) end
     if presetAccessOnly and grant == nil and (scope == nil or not scope.presetLevels) then return nil end
-    local member = scope ~= nil and scope.members[class] and scope.current(class)
+    -- Only a synchronous grant to this actor can stand in for a member. Never translate a world pickup.
+    local original = source or class
+    local member = scope ~= nil and scope.members[original] and scope.current(original)
+    if source ~= nil then
+        if not member or ply == nil or not IsValid(ply) or not ply:IsBot() then return false end
+        if not loan and (PW.Unlocks == nil or not PW.Unlocks.IsUnlocked(ply, "weapons", original)) then return false end
+    end
     if grant ~= nil and (grant ~= scope or not lib._BorrowScopeLive(grant)) then return false end
     if scope == nil then return nil end
     if member then
-        if not scope.presetLevels or grant ~= nil then return nil end
+        if not scope.presetLevels or loan or source ~= nil then return nil end
         if ply ~= nil and PW.Unlocks ~= nil and PW.Unlocks.IsUnlocked(ply, "weapons", class) then return nil end
         return false
     end

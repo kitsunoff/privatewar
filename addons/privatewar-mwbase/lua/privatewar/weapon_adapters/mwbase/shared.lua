@@ -11,6 +11,9 @@ if not PW or PW.API ~= 1 then return end
 ADAPTER.Priority = 100
 ADAPTER.Short = "MW"
 
+if SERVER then AddCSLuaFile("privatewar/weapon_adapters/mwbase/sh_potato.lua") end
+include("privatewar/weapon_adapters/mwbase/sh_potato.lua")
+
 ---@return boolean
 function ADAPTER:IsAvailable()
     return rawget(_G, "MW_ATTS") ~= nil and weapons.GetStored("mg_base") ~= nil

@@ -78,7 +78,8 @@ local meleeHold = { melee = true, melee2 = true, knife = true, fist = true }
 ---@return string?
 local function kindOf(wep)
     local registry = rawget(PW, "Weapons") --[[@as PW.Registry?]]
-    local entry = registry ~= nil and registry.Get(wep:GetClass()) --[[@as table<string, any>?]] or nil
+    local class = PW.Adapters ~= nil and PW.Adapters.CatalogClass(wep:GetClass()) or wep:GetClass()
+    local entry = registry ~= nil and registry.Get(class) --[[@as table<string, any>?]] or nil
     if entry ~= nil and isstring(entry.Kind) then return entry.Kind end
     local hold = isfunction(wep.GetHoldType) and wep:GetHoldType() or nil
     return meleeHold[hold] and "melee" or nil

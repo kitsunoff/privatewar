@@ -7,59 +7,154 @@ local lib = PW.Loadout --[[@as PW.LoadoutLib]]
 include("privatewar/modules/loadout/sv_gunsmith.lua")
 include("privatewar/modules/loadout/sv_classes.lua")
 
----@type { ply: Player, class: string, scope: PW.PlaylistWeaponScope }?
+---@class PW.LoadoutIssue
+---@field scope? PW.PlaylistWeaponScope
+---@field ticket? PW.Loadout exact borrowed reference, never a copy
+---@field loadout PW.Loadout
+---@field bot boolean
+---@field cancelled? boolean
+
+---@type { ply: Player, class: string, scope: PW.PlaylistWeaponScope, source: string?, loan: boolean }?
 local granting
 
 function lib._GivingScopedWeapon(ply, class)
-    if granting ~= nil and granting.ply == ply and granting.class == class then return granting.scope end
+    if granting ~= nil and granting.ply == ply and granting.class == class then
+        return granting.scope, granting.source, granting.loan
+    end
+end
+
+---@return PW.PlaylistWeaponScope?
+local function currentScope()
+    return PW.Playlist ~= nil and PW.Playlist._WeaponScope ~= nil and PW.Playlist._WeaponScope() or nil
+end
+
+---@param issue PW.LoadoutIssue
+---@return boolean
+local function live(issue)
+    if issue.cancelled then return false end
+    if issue.scope ~= nil then return assert(PW.Playlist)._BorrowScopeLive(issue.scope) end
+    return not issue.bot or currentScope() == nil
+end
+
+---@param ply Player
+---@param issue PW.LoadoutIssue
+---@return boolean
+local function recheck(ply, issue)
+    if not live(issue) then return false end
+    if issue.bot and issue.scope ~= nil
+        and not lib._ScopedBotAllowed(ply, issue.scope, issue.loadout, issue.ticket) then
+        issue.cancelled = true
+        return false
+    end
+    return true
 end
 
 ---@param ply Player
 ---@param class string
----@param scope PW.PlaylistWeaponScope?
+---@param issue PW.LoadoutIssue
+---@param source? string only for a verified replacement
 ---@return Weapon?
-local function giveWeapon(ply, class, scope)
+local function giveWeapon(ply, class, issue, source)
+    if not live(issue) then return nil end
+    local scope = issue.scope
     if scope == nil then return PW.WeaponAmmo._GiveDeferred(ply, class) end
-    if not assert(PW.Playlist)._BorrowScopeLive(scope) then return nil end
     local previous = granting
-    granting = { ply = ply, class = class, scope = scope }
+    granting = { ply = ply, class = class, scope = scope, source = source, loan = issue.ticket ~= nil }
     local ok, result = pcall(PW.WeaponAmmo._GiveDeferred, ply, class)
     granting = previous
     if not ok then error(result) end
     return result
 end
 
----Gives the items of one weapons slot; the first weapon given carries the slot's build (T-4.8).
+---@param ply Player
+---@param source string
+---@param build PW.Build?
+---@return string?
+local function proposal(ply, source, build)
+    if build ~= nil and not istable(build) then return end
+    local runtime = PW.Ask("PW_BotWeaponSubstitute", ply, source, build and table.Copy(build) or nil)
+    if not isstring(runtime) or runtime == "" or runtime == source then return end
+    if PW.Adapters.CatalogClass(runtime) ~= source then return end
+    local entry = PW.Weapons.Get(source)
+    if entry == nil or not entry:IsValid() then return end
+    local ctx = lib._LiveContext(lib._RegistryLookup)
+    local banned = ctx.bannedWeapons or {}
+    if banned[source] or banned[runtime] then return end
+    for _, option in pairs(build or {}) do
+        if option and (ctx.bannedAttachments or {})[option] then return end
+    end
+    return runtime
+end
+
+---@param ply Player
+---@param source string
+---@param build PW.Build?
+---@param issue PW.LoadoutIssue
+---@return Weapon?, string?
+local function substitute(ply, source, build, issue)
+    -- Bare third-party hooks can throw or revoke the grant. Check even on an error or a declined offer,
+    -- so a failed proposal cannot authorize a native fallback under a different policy.
+    local ok, runtime = pcall(proposal, ply, source, build)
+    if not recheck(ply, issue) or not ok or runtime == nil then return end
+    if PW.Adapters.CatalogClass(runtime) ~= source then return end
+    local issued, wep = pcall(giveWeapon, ply, runtime, issue, source)
+    if issued and wep ~= nil and IsValid(wep) and wep:GetOwner() == ply then return wep, runtime end
+    recheck(ply, issue)
+end
+
+---Gives the items of one weapons slot; the first native weapon carries the slot's build (T-4.8).
 ---@param ply Player
 ---@param items string[]
 ---@param given string[]
 ---@param entities Weapon[]
----@param scope PW.PlaylistWeaponScope?
+---@param issue PW.LoadoutIssue
+---@param build any
 ---@return Weapon?
-local function giveSlot(ply, items, given, entities, scope)
+local function giveSlot(ply, items, given, entities, issue, build)
     ---@type Weapon?
     local first
     for index, class in ipairs(items) do
-        local wep = giveWeapon(ply, class, scope)
+        if not live(issue) then return nil end
+        local runtime = class
+        ---@type Weapon?
+        local wep
+        if issue.bot and index == 1 then
+            local alternate, replacement = substitute(ply, class, build, issue)
+            if alternate ~= nil and replacement ~= nil then wep, runtime = alternate, replacement end
+        end
+        if wep == nil then wep = giveWeapon(ply, class, issue) end
         if wep ~= nil then
-            given[#given + 1], entities[#entities + 1] = class, wep
-            if index == 1 then first = wep end
+            given[#given + 1], entities[#entities + 1] = runtime, wep
+            if index == 1 and runtime == class then first = wep end
         end
     end
     return first
 end
 
-function lib.Give(ply, loadout)
-    local allowed, scope = lib._AuthorizeScopedGive(ply, loadout)
-    if not allowed then return {} end
+---@param ply Player
+---@param loadout PW.Loadout
+---@return PW.LoadoutIssue?
+local function authorize(ply, loadout)
+    local bot = IsValid(ply) and ply:IsBot()
+    local scope = bot and currentScope() or nil
+    local allowed, loan = lib._AuthorizeScopedGive(ply, loadout)
+    if not allowed then return nil end
     -- Some server callers bypass Resolve (including mode-authored grants). Never pass a foreign weapon to Give.
-    if scope ~= nil then
-        if not assert(PW.Playlist)._BorrowScopeLive(scope) then return {} end
-        loadout = table.Copy(loadout) -- do not expose the authorized table to engine callbacks during the transaction
-    elseif lib._PlaylistRestriction(loadout) ~= nil then
+    if loan == nil and lib._PlaylistRestriction(loadout) ~= nil then
         loadout = lib._ResolvePlaylistClass(ply) or {}
         if lib._PlaylistRestriction(loadout) ~= nil then loadout = {} end
     end
+    if bot and currentScope() ~= scope then return nil end
+    scope = loan or scope
+    local issue = { bot = bot, scope = scope, ticket = loan and loadout or nil,
+        loadout = scope and table.Copy(loadout) or loadout } --[[@as PW.LoadoutIssue]]
+    if recheck(ply, issue) then return issue end
+end
+
+function lib.Give(ply, loadout)
+    local issue = authorize(ply, loadout)
+    if issue == nil then return {} end
+    loadout = issue.loadout
     local applied = lib._DistinctLoadout(loadout, PW._Loadout.slots, lib._RegistryLookup)
     ply:StripWeapons()
     ply:RemoveAllAmmo()
@@ -73,9 +168,12 @@ function lib.Give(ply, loadout)
     for _, id in ipairs(store.order) do
         local slot = store.slots[id]
         local items = slot.kind == "weapons" and lib._Items(applied[id]) or nil
-        if items ~= nil then firsts[id] = giveSlot(ply, items, given, entities, scope) end
+        if items ~= nil then
+            local build = istable(applied.builds) and applied.builds[id] or nil
+            firsts[id] = giveSlot(ply, items, given, entities, issue, build)
+        end
     end
-    if scope ~= nil and not assert(PW.Playlist)._BorrowScopeLive(scope) then return {} end
+    if not live(issue) then return {} end
     -- The gunsmith identifies a normal selected class by the original loadout reference.
     lib._GunsmithOnGive(ply, loadout, firsts)
     ---@type Weapon[]
@@ -87,12 +185,12 @@ function lib.Give(ply, loadout)
     end
     lib._PrepareForBot(ply, owned)
     for _, wep in ipairs(owned) do
-        if scope ~= nil and not assert(PW.Playlist)._BorrowScopeLive(scope) then return {} end
+        if not live(issue) then return {} end
         PW.WeaponAmmo._Provision(ply, wep)
     end
     if given[1] ~= nil then ply:SelectWeapon(given[1]) end
     -- T-4.4: other slot kinds (perks) apply the new loadout here, on spawn and when a mode gives a new loadout.
-    if scope == nil or assert(PW.Playlist)._BorrowScopeLive(scope) then PW.Notify("PW_LoadoutGiven", ply, applied) end
+    if live(issue) then PW.Notify("PW_LoadoutGiven", ply, applied) end
     return given
 end
 

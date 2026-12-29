@@ -123,6 +123,11 @@ Settings is a screen opened with F2 (Start on a gamepad), or from the Match menu
 - Enabled content (host only): switch modes, perks, killstreaks, maps and other content on or off for the next
   match.
 
+Potato Guns is off by default. Enable it in Host settings to let bots use lightweight versions of supported
+guns on their next spawn. A substitute uses the stock weapon without attachments. The saved class stays intact.
+If any client lacks the required assets, the bot gets the original weapon with its attachments. Human players
+always get the original weapon. Weapon playlists still enforce their normal restrictions.
+
 Game Setup (Custom Game only) holds the match settings: the mode's limits, "Fill with bots up to N", "Bot
 difficulty", "Bot classes from", spawn protection, the Pick X budget and the other match rules.
 

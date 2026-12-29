@@ -4,10 +4,12 @@
 
 ---Internal: state of the catalogue module.
 ---@class PW.WeaponsCatalogStore
+---@field sources? table<PW.Adapter, PW.WeaponInfo[]>
 ---@field fills table<string, table<string, any>> what the adapters gave in this phase, by class
 
 ---Read API and population of the weapons catalogue.
 ---@class PW.WeaponsCatalogLib
+---@field SourceRows fun(adapter: PW.Adapter): PW.WeaponInfo[]? uncurated copy from the last population
 ---Registers every listed weapon of the available adapters with reg.Register(entry, class, { soft = true }),
 ---highest adapter Priority first. Returns the number of classes registered. Called by the module in
 ---PW_RegisterWeapons; adapters and call default to the enabled weapon adapters and PW.Call.
@@ -22,7 +24,7 @@
 ---Internal, pure: copies into target the fields it lacks; nested tables merged per key; never aliases source.
 ---@field _Fill fun(target: table<any, any>, source: table<any, any>)
 ---Internal: the lists of the available adapters, highest Priority first.
----@field _Lists fun(adapters: PW.Adapter[], call: PW.AdapterCallFn): PW.WeaponInfo[][]
+---@field _Lists fun(a: PW.Adapter[], call: PW.AdapterCallFn): PW.WeaponInfo[][], table<PW.Adapter, PW.WeaponInfo[]>
 ---Internal: forgets the fills of the phase.
 ---@field _Release fun()
 

@@ -62,7 +62,7 @@ local function infoOf(wep)
     local info = weaponInfo[wep]
     if info ~= nil then return info end
     local weapons = rawget(PW, "Weapons") --[[@as PW.Registry?]]
-    local entry = weapons ~= nil and weapons.Get(wep:GetClass()) or nil
+    local entry = weapons ~= nil and weapons.Get(PW.Adapters.CatalogClass(wep:GetClass())) or nil
     info = {
         fire = PW.Adapters.CallFor(wep, "GetFireInfo", wep) --[[@as PW.FireInfo?]],
         recoil = PW.Adapters.CallFor(wep, "GetRecoil", wep) --[[@as PW.Recoil?]],

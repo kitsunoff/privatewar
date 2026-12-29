@@ -167,7 +167,8 @@ Both go through `PW.Ask`, so a module listener answers first and the active mode
 
 `PW.Loadout.Give(ply, loadout) -> string[]`: strips the player's weapons and ammo, then creates each weapon in slot
 and item declaration order with its default ammo suppressed. Unsupported, already held or failed items are skipped.
-The build of each weapon slot is applied to its first weapon (T-4.8, see "Gunsmith (T-4.8)"), then a bot's weapons get
+The build of each weapon slot is applied to its first native weapon if the first item was not substituted
+(T-4.8, see "Gunsmith (T-4.8)"), then a bot's weapons get
 `PrepareForBot`. Surviving weapons still owned by the player receive a full clip and configured spare magazines from
 their effective adapter capacity and primary ammo type. Reserve assignments are absolute and follow the original give
 order: the last weapon using a shared primary ammo type wins. Independent secondary ammo is not modified by this step.
@@ -179,6 +180,24 @@ and when a mode gives a new loadout.
 Trusted grants still bypass ordinary class validation and Pick X. Before giving and notifying listeners, `Give`
 keeps only the first occurrence of each item id in effective slots that set `distinct`. It leaves the input loadout
 and all other slots unchanged.
+
+### Bot weapon substitution
+
+`PW_BotWeaponSubstitute(ply, originalClass, buildCopy) -> string?` is a server question, not a grant. A provider
+may propose a registered runtime class for a bot's first weapon in a slot, or return `nil`. The build argument is
+a copy or `nil`. A provider must not give a weapon, change the loadout or apply attachments. Players always use
+the native path.
+
+In a [weapon playlist](modes.md#weapon-pools-and-scoped-presets), the server checks the original loadout against
+the current pool, budget, bans and unlock rules before considering a substitute. A runtime class may stand in for
+that source only during the authorized give to that bot in the same LIVE match. It does not become a pool member.
+Ordinary pickups, other actors and copies of a preset gain no loan. If authorization expires, the grant stops;
+native fallback is not a way around a refusal.
+
+Loadout checks that the proposed class maps back to the requested original through `PW.Adapters.CatalogClass`.
+A missing, failing or invalid provider, or a failed replacement give, falls back to the native weapon with its
+build. A successful replacement skips the build. Both paths prepare the bot before supplying ammo. `Give` returns
+the actual classes issued; the loadout passed to `PW_LoadoutGiven` still names the originals.
 
 The engine hook `PlayerLoadout` (called by the base `GM:PlayerSpawn`) is answered by the module, through
 `PW.HookFor`:

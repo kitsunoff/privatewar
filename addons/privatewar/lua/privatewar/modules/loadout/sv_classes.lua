@@ -371,6 +371,20 @@ function lib._AuthorizeScopedGive(ply, loadout)
     return false
 end
 
+-- A copied preset is never a loan. Recheck the original ticket after external calls and require the
+-- unchanged snapshot we are about to issue. Ordinary restricted classes must pass without repairs.
+function lib._ScopedBotAllowed(ply, scope, snapshot, ticket)
+    local playlist = assert(PW.Playlist)
+    if not playlist._BorrowScopeLive(scope) or not IsValid(ply) or not ply:IsBot() then return false end
+    if ticket ~= nil then
+        local allowed, loan = lib._AuthorizeScopedGive(ply, ticket)
+        if not allowed or loan ~= scope or not sameData(ticket, snapshot) then return false end
+    elseif not lib._ScopedRawAvailable(ply, snapshot) then
+        return false
+    end
+    return playlist._BorrowScopeLive(scope)
+end
+
 ---@param selected PW.LoadoutClass
 ---@param classes PW.LoadoutClass[]
 ---@return integer?

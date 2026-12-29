@@ -12,6 +12,9 @@ if not PW or PW.API ~= 1 then return end
 ADAPTER.Priority = 100
 ADAPTER.Short = "TFA"
 
+if SERVER then AddCSLuaFile("privatewar/weapon_adapters/tfa/sh_potato.lua") end
+include("privatewar/weapon_adapters/tfa/sh_potato.lua")
+
 ---@return boolean
 function ADAPTER:IsAvailable()
     local tfa = rawget(_G, "TFA") --[[@as TFALib?]]

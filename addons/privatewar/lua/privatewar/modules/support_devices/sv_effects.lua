@@ -32,7 +32,7 @@ local function ordinaryWeapons(recipient)
     if catalogue == nil then return selected end
     for i, weapon in ipairs(recipient:GetWeapons()) do
         if i > 64 then break end
-        local entry = catalogue.Get(weapon:GetClass())
+        local entry = catalogue.Get(PW.Adapters.CatalogClass(weapon:GetClass()))
         -- Capacity is not a weapon classification. Unknown, throwable, launcher and equipment entries stay out.
         if entry ~= nil and entry:IsValid() and entry.Kind == "gun" then selected[#selected + 1] = weapon end
     end
