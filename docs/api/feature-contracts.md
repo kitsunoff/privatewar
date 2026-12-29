@@ -190,8 +190,9 @@ adapter consumes installed data only. No addon-specific entity method is a Playe
   Additional user approval (2026-11-11): choose voice and text profiles independently and retain both throughout
   the bot's connected lifetime, including respawns. Do not require shared profile ids, a coupled index/random draw
   or a personal-profile name/voice/text bundle. Life-event flags may reset without reselecting profiles.
-- Spatial voice follows the bot at event time, not a UI/global nonspatial sound; common chat is visible to all
-  ordinary chat recipients, with no hidden enemy coordinates and no team/dead-chat channel introduced.
+- The server setting `voice.mode` applies to both native human voice and installed bot voice. `Proximity` (default)
+  uses spatial playback within 1800 units inclusive. `All Lobby` is nonspatial and includes opponents. Common chat
+  remains visible to ordinary chat recipients; no hidden enemy coordinates or team/dead-chat channel is introduced.
 - Text is bounded plain UTF-8; reject control/command injection and unsafe paths. No RunString, executable
   placeholders, shell, URLs fetched as assets or path traversal. Do not add semantic/toxicity/identity filtering
   for installed lists; built-in-name restrictions remain confined to built-in content.
@@ -207,7 +208,7 @@ Additional explicit user approval (2026-11-11), not defaults inferred from Lambd
 | Setting | Scope | Approved default | Meaning |
 | --- | --- | --- | --- |
 | `bots_chatter.enabled` | server | `false` | Integration is opt-in |
-| `bots_chatter.voice` | server | `true` | Spatial voice when integration is enabled |
+| `bots_chatter.voice` | server | `true` | Bot voice when integration is enabled |
 | `bots_chatter.chat` | server | `true` | Common chat when integration is enabled |
 | `bots_chatter.interval` | server | `20` seconds | Minimum per-bot chatter interval |
 | `bots_chatter.speakers` | server | `2` | Concurrent voice limit |
@@ -215,7 +216,21 @@ Additional explicit user approval (2026-11-11), not defaults inferred from Lambd
 The module also has the client setting `bots_chatter.volume` (float 0 to 1, default 1; 0 mutes). Server
 `PW.BotChatter.PickName(taken, roll) -> string?` supplies an installed name while enabled; the bots manager tries it
 before its built-in names. Voice playback uses `pw_bot_voice` (server to client: bot `Entity`, path `String`, death
-`Bool`, sent to the bot's PAS) and `pw_bot_voice_stop` (`Bool` all, else followed by the bot `Entity`).
+`Bool`, trailing elapsed seconds `Float`, absent means zero) and `pw_bot_voice_stop` (`Bool` all, else followed
+by the bot `Entity`). All Lobby broadcasts once. Proximity sends only to in-range listeners, checking for new
+listeners every 0.2 seconds during the bounded lease. Each listener gets at most one start per phrase and seeks
+past elapsed audio; an already finished file stays silent. Clients gate volume and speaker rows on range and mute
+throughout playback. A mode change retires current bot playback before a new phrase is admitted, even if the
+change and the new phrase arrive between two server ticks. Human voice uses `PlayerCanHearPlayersVoice`
+with the same range and spatial policy. The `voice` HUD element replaces the default speaker panel only when
+the replacement is available and the player has the HUD enabled.
+
+`PW.Voice.Enabled() -> boolean` reports whether the voice module is active. On the client it owns the speaker
+list. A bot playback provider calls `PW.Voice.BotStarted(ply)` when a channel becomes audible and
+`PW.Voice.BotEnded(ply)` when it falls silent or stops. Opening a file is not a start. Human voice is tracked
+through engine events. `PW.Voice.Speakers(listener, rows) -> boolean` rewrites the caller's reusable player list,
+clears obsolete rows and returns whether there are audible speakers. Consumers do not edit playback state.
+
 Optional adjustment controls are allowed; voice/chat true do not bypass enabled=false. These decisions are no
 longer blockers. Preserve normal setting validation and immediate owned-playback retirement on disable.
 
