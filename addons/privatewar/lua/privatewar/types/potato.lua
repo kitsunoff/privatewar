@@ -1,5 +1,11 @@
 ---@meta
 
+---@class PW.PotatoCategory
+---@field model string
+---@field hold string
+---@field spread number
+---@field reload number
+
 ---@class PW.PotatoProfile
 ---@field source string
 ---@field name string
@@ -13,6 +19,7 @@
 ---@field pellets integer
 ---@field near number damage per pellet
 ---@field far number damage per pellet
+---@field minimum? number per pellet after interpolation
 ---@field start number Hammer units
 ---@field finish number Hammer units
 ---@field spread number
@@ -25,8 +32,26 @@
 ---@field stored table
 ---@field token string
 
+---@alias PW.PotatoActive table<string, PW.PotatoRegistered>
+---@alias PW.PotatoRead fun(width: integer): integer
+---@alias PW.PotatoSWEP table<string, any>
+---@alias PW.PotatoLookup fun(class: string): PW.PotatoSWEP?
+---@alias PW.PotatoSound fun(value: any): string?
+---@alias PW.PotatoReader fun(id:string, s:PW.PotatoSWEP, c:PW.PotatoCategory, snd:PW.PotatoSound): PW.PotatoProfile?
+---@alias PW.PotatoRows PW.PotatoProfile[]
+---@alias PW.PotatoReadProfiles fun(rows: PW.WeaponInfo[], fn: PW.PotatoReader, lookup?: PW.PotatoLookup): PW.PotatoRows
+---@alias PW.PotatoList fun(self: PW.Adapter, rows?: PW.WeaponInfo[], read?: PW.PotatoReadProfiles): PW.PotatoRows
 ---@class PW.PotatoLib
----@field active table<string, PW.PotatoRegistered>
+---@field active PW.PotatoActive
+---@field _Category fun(category: string?): PW.PotatoCategory?
+---@field _ReadProfiles PW.PotatoReadProfiles
+---@field _ValidProfile fun(input: any): boolean
+---@field _ReportLimit integer
+---@field catalogReady boolean
+---@field lastReport? number
+---@field _ReportDelay fun(ready: boolean, last: number?, now: number): number?
+---@field _Tokens fun(active: PW.PotatoActive): integer[]
+---@field _ReadReport fun(active: PW.PotatoActive, bits: integer, read: PW.PotatoRead): table<string, boolean>
 ---@field sources table<string, string>
 ---@field peers table<any, table<string, boolean>>
 ---@field _Definition fun(input: any): table<string, any>?

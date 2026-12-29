@@ -60,6 +60,7 @@ return {
                 expect(allowed(true, true, { optic = "scope" })).to.beTrue()
                 expect(allowed(true, true, { optic = false })).to.beTrue()
                 expect(allowed(true, false, { optic = "scope" })).to.beFalse()
+                expect(allowed(false, true, { optic = "scope" })).to.beFalse()
                 expect(allowed(true, true, 1)).to.beFalse()
             end
         },
@@ -96,11 +97,11 @@ return {
             name = "Question: the provider needs both winning adapters, including the runtime adapter",
             func = function()
                 local bot = { IsValid = function() return true end, IsBot = function() return true end }
-                local stored, winner = {}, "pw_potato"
+                local stored, winner, original = {}, "pw_potato", "original"
                 stub(PW, "Setting").with(function(id) return id == "weapons_potato.enabled" end)
                 stub(PW.Weapons, "Get").returns({ IsValid = function() return true end })
                 stub(PW.Adapters, "For").with(function(class)
-                    return { ClassName = class == "pw_test_source" and "original" or winner }
+                    return { ClassName = class == "pw_test_source" and original or winner }
                 end)
                 stub(weapons, "GetStored").returns(stored)
                 stub(player, "GetHumans").returns({})
@@ -111,6 +112,8 @@ return {
                     local name = "PW_BotWeaponSubstitute"
                     expect(PW.Ask(name, bot, "pw_test_source", { optic = "scope" })).to.equal("runtime")
                     winner = "sweps"
+                    expect(PW.Ask(name, bot, "pw_test_source", {})).to.beNil()
+                    winner, original = "pw_potato", "sweps"
                     expect(PW.Ask(name, bot, "pw_test_source", {})).to.beNil()
                 end)
                 PW.Potato.active = previous

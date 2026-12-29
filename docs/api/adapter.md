@@ -492,15 +492,28 @@ Types: `lua/privatewar/types/weapons_statmods.lua`.
 
 ### Optional bot weapon profiles
 
-An available adapter may implement `ADAPTER:ListPotatoWeapons() -> PW.PotatoProfile[]` on both realms. Return
-an empty list if no supported sources are installed. The optional Potato module reads profiles on `PW_WeaponsLoaded`;
-it is not a second catalogue. A profile names the source class, display name, world model, sound, hold type and
+An adapter opts in on both realms with `ADAPTER.PotatoVersion = 1` and
+`ADAPTER:ListPotatoWeapons(rows, readProfiles) -> PW.PotatoProfile[]`. `rows` is a copy of that adapter's
+discovery results, not the merged catalogue. Return `readProfiles(rows, reader, lookup?)` with a base-specific
+`reader(class, swep, defaults, soundOf)` that returns one profile or `nil`. `lookup` defaults to `weapons.GetStored`;
+TFA supplies its own lookup to resolve inherited fields. A bad weapon row does not invalidate the entire list.
+Do not call `ListWeapons` again. If the core does not supply the inputs, return an empty list. A core that does
+not recognize the adapter's profile version skips its optional profiles without disabling native discovery.
+
+The Potato module reads profiles on `PW_WeaponsLoaded`. A profile names the source class, display name, world model, sound, hold type and
 ammo; it supplies `automatic`, `rpm`, `magazine`, `pellets`, `spread`, `reload` and a damage curve (`near` and
-`far` per pellet, `start` and `finish` in Hammer units). See `lua/privatewar/types/potato.lua` for the field names.
+`far` per pellet, `start` and `finish` in Hammer units). Apply an optional `minimum` to each pellet **after**
+interpolation. For example, a shot falling from 120 to 4 over eight pellets deals 62 total at the midpoint,
+not 64. TFA uses its range modifier for legacy falloff and also supports metric falloff and linear two-point
+tables in metres or Hammer units. Unsupported curves stay native. See `lua/privatewar/types/potato.lua` for
+the field names.
 
 The source adapter must win lookup for the original class and `pw_potato` must win for the replacement at issue
 time. A profile does not grant the weapon. The module proposes a class only when enabled and every connected
-human has reported readiness for that profile. Missing support must leave the native weapon usable.
+human has reported readiness for that profile. `pw_potato_ready` carries a 16-bit count and up to 1,024 32-bit
+tokens. Each report replaces the sender's previous set, including an empty one. A server reload clears all
+reports and asks connected clients to resend. Missing support leaves the native weapon usable. The host controls substitutions with the
+archived `server` setting `weapons_potato.enabled` (off by default); this is not a playlist override.
 
 ## Ammo module
 
@@ -674,6 +687,7 @@ Module `weapons_catalog`, namespace `PW.WeaponsCatalog` (lane agent decisions; t
 | --- | --- |
 | `PW.WeaponsCatalog.Populate(reg, adapters?, call?) -> integer` | Does the above for `reg`; `adapters` defaults to the enabled `weapon_adapters`, `call` to `PW.Call`. Returns the number of classes registered; replaces the stored fills. The module calls it itself in `PW_RegisterWeapons` |
 | `PW.WeaponsCatalog.GetByCategory(category, registry?) -> PW.Weapon[]` | The enabled entries of the weapons registry (default `PW.Weapons`) whose `Category` equals `category`, sorted by class |
+| `PW.WeaponsCatalog.SourceRows(adapter) -> PW.WeaponInfo[]?` | Copy of the latest discovery rows for that adapter instance before soft registration or curation; `nil` if not collected. Replaced on the next population, independent of the temporary fills |
 
 ### One integration = one addon (`04 d.4`)
 

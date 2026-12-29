@@ -73,7 +73,8 @@
 ---@field IsAvailable fun(self: PW.Adapter): boolean
 ---@field Claims fun(self: PW.Adapter, class: string, swep: table?): boolean
 ---@field ListWeapons fun(self: PW.Adapter): PW.WeaponInfo[]
----@field ListPotatoWeapons? fun(self: PW.Adapter): PW.PotatoProfile[]
+---@field PotatoVersion? integer
+---@field ListPotatoWeapons? PW.PotatoList
 ---@field GetBaseStats? fun(self: PW.Adapter, class: string): PW.Stats
 ---@field GetLiveStats? fun(self: PW.Adapter, wep: Weapon): PW.Stats
 ---@field PreviewBuildStats? fun(self: PW.Adapter, class: string, build: PW.Build): PW.Stats?

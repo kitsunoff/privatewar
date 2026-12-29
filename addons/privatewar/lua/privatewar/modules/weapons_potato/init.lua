@@ -3,12 +3,10 @@ local owner = MODULE
 
 -- The client can veto a replacement by not having its assets. It cannot supply a profile, change the
 -- bot's loadout or obtain a weapon. The listener list itself comes solely from the server.
-PW.Net.Receive("pw_potato_ready", { who = "any", rate = 2, maxLen = 128, owner = owner }, function(peer, bits)
-    if peer:IsBot() or bits < 32 or bits > 1024 or bits % 32 ~= 0 then return end
-    ---@type table<string, boolean>
-    local received = {}
-    for _ = 1, bits / 32 do received[tostring(net.ReadUInt(32))] = true end
-    lib.peers[peer] = received
+local maxBytes = 2 + 4 * lib._ReportLimit
+PW.Net.Receive("pw_potato_ready", { who = "any", rate = 2, maxLen = maxBytes, owner = owner }, function(peer, bits)
+    if peer:IsBot() then return end
+    lib.peers[peer] = lib._ReadReport(lib.active, bits, net.ReadUInt)
 end)
 
 PW.HookFor(owner, "PlayerDisconnected", function(_, peer) lib.peers[peer] = nil end)

@@ -297,6 +297,18 @@ local function first(list)
     return list --[[@as string?]]
 end
 
+-- A substitution changes the entity class, never the selected catalogue primary. Require an actual
+-- owned weapon, not just an eligible profile or an entry in the bot's saved loadout.
+---@param bot Player
+---@param primary string
+local function carriesPrimary(bot, primary)
+    for _, gun in ipairs(bot:GetWeapons()) do
+        if IsValid(gun) and gun:GetOwner() == bot and bot:HasWeapon(gun:GetClass())
+            and PW.Adapters.CatalogClass(gun:GetClass()) == primary then return true end
+    end
+    return false
+end
+
 ---Checks the spawned shared bot against the class it got from the pool.
 ---@param bot Player
 ---@return string? problem
@@ -309,7 +321,7 @@ local function checkSpawned(bot)
     end
     if entry == nil then return "the class " .. ref .. " is not in the pool" end
     local primary = first(entry.loadout.primary)
-    if primary ~= nil and not bot:HasWeapon(primary) then return "the bot lacks its primary " .. primary end
+    if primary ~= nil and not carriesPrimary(bot, primary) then return "the bot lacks its primary " .. primary end
     local equipment = rawget(PW, "Equipment") --[[@as PW.EquipmentLib?]]
     if equipment ~= nil and equipment.Item(bot, "lethal") ~= first(entry.loadout.lethal) then
         return "the lethal does not follow the class"
