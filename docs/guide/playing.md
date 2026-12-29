@@ -91,15 +91,19 @@ The PLAY tab lists the playlists, then "Custom (pick mode and map)" last.
 | Playlist | Window (UTC) | Modes | Bots fill |
 | --- | --- | --- | --- |
 | Shipment 24/7 Weekends | Saturday 00:00 to Monday 00:00 | TDM, KC, DOM, HP on installed Shipment maps | 12 |
-| Ground War TDM 32 | Friday 18:00 to Monday 00:00 | TDM, score limit 150, 15 minutes | 32 |
+| Ground War TDM 24 | Friday 18:00 to Monday 00:00 | TDM, score limit 150, 15 minutes | 24 |
 | Infected | Every day 18:00 to 24:00 | Infection (needs the addon) | 12 |
 | Small Map Moshpit | Monday 00:00 to Saturday 00:00 | TDM, KC, DOM, HP on `gm_construct` and Shipment maps | 8 |
 | Objective Chaos | Tuesday 00:00 to Friday 00:00 | DOM, HP | 12 |
 | Free-for-All Frenzy | Monday 00:00 to Sunday 00:00 | FFA, score limit 25, 5 minutes, 1-second respawn | 8 |
 
 A scheduled playlist is hidden when no installed map fits its modes (for example Shipment 24/7 Weekends without a
-Shipment map). A playlist picks the mode and the map itself; its setup screen is read only. The bot cap still
-applies: Ground War on a 12-slot server with one human gets at most 10 bots.
+Shipment map). A playlist picks the mode and the map itself; its setup screen is read only. Fill counts humans
+and bots together. The server reserves one slot: Ground War on a 12-slot server with one human gets at most 10 bots.
+
+Playlist bots default to Veteran unless the playlist specifies another difficulty. Your Custom Game settings
+stay separate. With the corresponding addons and enough eligible weapons, TFA Only runs Monday–Tuesday,
+MW Base Only Wednesday–Thursday and ARC9 Only Friday–Sunday. They switch at midnight UTC.
 
 ## The menu
 
@@ -130,6 +134,12 @@ always get the original weapon. Weapon playlists still enforce their normal rest
 
 Game Setup (Custom Game only) holds the match settings: the mode's limits, "Fill with bots up to N", "Bot
 difficulty", "Bot classes from", spawn protection, the Pick X budget and the other match rules.
+
+You can also set spawn and maximum health (0 keeps the mode's rules), adjust walk and run speed, turn off
+passive regeneration or limit sprint to three seconds. With stamina on, sprint recovers after a one-second
+pause and stays blocked for half a second after landing a jump. HUD switches independently control radar,
+hitmarkers, health and armor, weapon and ammo, equipment counters, score popups and medals. Hiding medals
+does not hide unlocks. Players cannot bring back hidden health or ammo by switching off the custom HUD.
 
 ## Classes and loadout
 

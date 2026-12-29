@@ -3,8 +3,8 @@
 -- vote; a vote change replaces the previous vote; a tie is broken at random among tied options; 08-lobby.md d.5,
 -- 00-core.md d.2, d.5, 02-modes.md d.2, d.5b). Pure cases run over plain data with a deterministic RNG. Server cases
 -- swap in a vote store with fakes (humans are plain tables, the one pool bot is a real bot). Core cases swap in a
--- fresh match store (fake clock and settings, isolated mode registry) and restore it, the vote store, the net
--- store and PW.ActiveMode afterwards; no ConVar is written.
+-- fresh match store (fake clock and settings, isolated mode registry). Playlist selection and availability use a
+-- private store too: the vote source alone does not cover the guards in Result, host picks and POSTMATCH.
 
 local listenerId = "PW_Test_Vote"
 
@@ -84,6 +84,17 @@ local function installStore(state)
     state.logs, state.sent, state.ended, state.recent = {}, {}, 0, { "gm_z" }
     state.humans = { human("a"), human("b") }
     state.source = { modes = { tdm = 1, ffa = 1 }, maps = { "gm_a", "gm_b", "gm_c", "gm_d" } }
+    state.active = "pwt_vote"
+    local source = state.source --[[@as PW.VoteSource]]
+    PW._Playlist = must(PW.Playlist)._NewStore({
+        luaEntries = function()
+            return { { ClassName = "pwt_vote", Name = "Vote fixture", Modes = source.modes, Maps = source.maps } }
+        end,
+        facts = function() return {} end, broadcast = function() end,
+        getActive = function() return state.active end, setActive = function(id) state.active = id end,
+        time = function() return state.now end,
+        phase = function() return state.registry and must(PW.Match).GetPhase() or state.phase end
+    })
     PW._Vote = lib()._NewStore({
         log = function(message) logs(state)[#logs(state) + 1] = message end,
         rng = seeded(5),
@@ -147,6 +158,9 @@ end
 local function installMatch(state)
     -- The vote module hears the phase changes of this store: it must not open a vote for these test modes.
     PW._Vote.isMatchMode = function() return false end
+    state.active = "" -- explicit Custom rotation for the isolated mode registry
+    PW._Settings = PW.Settings._NewStore()
+    PW._Enable = must(PW.Enable)._NewStore({ registries = function() return {} end })
     state.clock = 1000
     PW._Match = match()._NewStore({
         log = function(message) logs(state)[#logs(state) + 1] = message end,
@@ -488,9 +502,21 @@ local serverCases = {
     {
         name = "Custom (no playlist): the current mode on the curated map list",
         func = function(state)
+            state.active = ""
             state.source = false
             local session = must(lib().Open())
             expect(keys(session.options)).to.deepEqual({ "tdm@gm_pool" })
+        end
+    },
+    {
+        name = "Vote result rechecks an unavailable archived playlist independently of the sampled source",
+        func = function(state)
+            local session = must(lib().Open())
+            state.active = "pwt_retired"
+            expect(lib().Result()).to.beNil()
+            state.active = "pwt_vote"
+            local result = must(lib().Result())
+            expect(table.HasValue(keys(session.options), result.mode.ClassName .. "@" .. result.map)).to.beTrue()
         end
     },
     {
@@ -680,6 +706,8 @@ return {
         state.previousNet = PW._Net
         state.previousVote = PW._Vote
         state.previousPlaylist = PW.Playlist
+        state.previousPlaylistStore = PW._Playlist
+        state.previousSettings, state.previousEnable = PW._Settings, PW._Enable
         state.previousMatch = PW._Match
         state.previousMode = PW.ActiveMode
         state.now = 1000
@@ -696,6 +724,8 @@ return {
         PW._Net = state.previousNet
         PW._Vote = state.previousVote
         PW.Playlist = state.previousPlaylist
+        PW._Playlist = state.previousPlaylistStore
+        PW._Settings, PW._Enable = state.previousSettings, state.previousEnable
         PW._Match = state.previousMatch
         PW.ActiveMode = state.previousMode
         local registry = state.registry or nil --[[@as PW.Registry?]]

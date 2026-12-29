@@ -508,9 +508,17 @@ The functions `X`, `Y`, `S`, `Refresh`, `Font` and `Hidden` exist on the client 
 ### ConVar `pw_hud`
 
 Client ConVar, archived, default `1`, range 0..1, `Draw the Private War HUD overlay (0 hides it)`. At `0` the loop selects no
-element and restores native health/ammo. Conditional replacement also stops when the module or corresponding element is
+element and restores native health/ammo unless the match itself hides them. Conditional replacement also stops when the module or corresponding element is
 missing, disabled, not visible or has failed. No crosshair or killfeed replacement is introduced. This ConVar does not
 control the custom in-match scoreboard: that is a separate `ui_kit` overlay, controlled by `pw_ui_kit_scoreboard`.
+
+### Match visibility
+
+Hosts can toggle `hud.radar`, `hud.hitmarker`, `hud.vitals`, `hud.weapon`, `hud.equipment`, `hud.scorepopups` and
+`hud.medals` independently in Custom Game. Each defaults to `true` and accepts playlist overrides. A value of
+`false` suppresses that display for the match. It does not write a client preference or change an element's
+enable ConVar. Score and medal visibility do not control unlock notifications, streaks, objectives, perk cards,
+voice indicators or the Tab scoreboard.
 
 ### In-match scoreboard (revision 2026-11-10)
 
@@ -589,9 +597,10 @@ alive, non-observing local player (including the join-in-progress spectator flag
 - Weapon sampling runs in the module's `Think`, outside `HUDPaint`, through `PW.Adapters.CallFor` (`GetClip`,
   `GetAmmoType`, `GetDisplayName`), with engine primary-ammo/name fallback when the adapter module is absent.
   The element checks player and weapon identity again before drawing, so switches cannot show a previous snapshot.
-- `CHudHealth`/`CHudBattery` are hidden only for active `vitals`; `CHudAmmo`/`CHudSecondaryAmmo` only for active
-  `weapon`. Suppression requires a successful previous draw and current validity/visibility; errors fail open on the
-  next native panel query. The first frame can retain vanilla until a custom draw succeeds.
+- A match that hides `vitals` also hides `CHudHealth`/`CHudBattery`; hiding `weapon` suppresses `CHudAmmo` and
+  `CHudSecondaryAmmo`. This takes precedence over `pw_hud 0`. Otherwise the replacement requires a successful
+  previous draw and current validity/visibility; errors fail open on the next native panel query. The first frame
+  can retain vanilla until a custom draw succeeds.
 
 Shared pure helpers (`PW.HUD`, types `types/hud_player.lua`): `_HealthFraction(health, maximum)`,
 `_ArmorSegments(armor, out)` (always three fractions), `_PlayerVisible(phase, valid, alive, spectating)`,

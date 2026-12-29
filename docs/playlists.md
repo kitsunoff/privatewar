@@ -7,7 +7,7 @@ unless marked daily. Availability is sampled outside matches under the existing 
 | Rotation | UTC window | Modes (equal weights) | Bot fill target |
 | --- | --- | --- | --- |
 | Shipment 24/7 Weekends | Saturday 00:00–Monday 00:00 | TDM, KC; DOM/Hardpoint only with eligible authored data | 12 |
-| Ground War TDM 32 | Friday 18:00–Monday 00:00 | TDM | 32 |
+| Ground War TDM 24 | Friday 18:00–Monday 00:00 | TDM | 24 |
 | Infected | Daily 18:00–24:00 | `pw_infection` | 12 |
 | Small Map Moshpit | Monday 00:00–Saturday 00:00 | TDM, KC, DOM, Hardpoint, each only where eligible | 8 |
 | Objective Chaos | Tuesday 00:00–Friday 00:00 | DOM, Hardpoint, each only where eligible | 12 |
@@ -50,24 +50,27 @@ pre-existing always-active Free for all and TDM & FFA playlists remain unchanged
   Pools remain fixed for the session; newly mounted/enabled content needs a fresh startup, not a promised reload.
 - Bot play still requires usable navmesh and enough server slots; normal start/nav generation gates remain.
   Ground War means ordinary TDM with a fill target, not vehicles or new Ground War rules. Existing quota reserves
-  one slot and caps bots: at maxplayers 12 with one human, the 32 target produces at most ten bots. No playlist
+  one slot and caps bots: at maxplayers 12 with one human, the 24-player target produces at most ten bots. No playlist
   changes maxplayers. The existing lobby warning reports insufficient slots for the requested fill.
 
 ## Match settings and limitations
 
 Ground War overrides `tdm.scorelimit = 150`, `tdm.timelimit = 900`. FFA Frenzy overrides `ffa.scorelimit = 25`,
-`ffa.timelimit = 300`, `ffa.respawndelay = 1`. All rotations set only `bots.fill` otherwise. These are existing
-match-schema fields; inherited FFA time/respawn fields use the FFA owner id. Ordinary mode defaults and all
-unmentioned host settings remain unchanged; playlists are scoped overrides, not a full settings reset.
+`ffa.timelimit = 300`, `ffa.respawndelay = 1`. The fill targets above count humans and bots together.
+Playlist matches default to Veteran unless the author sets `bots.difficulty` explicitly. Other unmentioned
+settings keep their ordinary values. Playlist overrides do not edit the host's Custom Game settings.
 
-Hardcore is **not shipped**: no existing Hardcore mode or health/damage schema implements it. An unknown
-`health.hardcore` setting from an old design example would fail real validation. Implementing new gameplay rules
-is separate work; labelling normal TDM as Hardcore would be misleading. One in the Chamber also remains absent.
+Hardcore is TDM with 35 spawn and maximum health, no passive regeneration, normal movement and unrestricted
+weapon-base selection. Ordinary unlock, ban and budget checks still apply. Radar, hitmarkers, vitals, ammo,
+equipment counters, score popups and medals are hidden. Streaks, unlocks and the scoreboard remain available.
+Hardcore requires no weapon pack. One in the Chamber remains absent.
 
 ## Weapon-base rotations
 
 The optional `privatewar-tfa`, `privatewar-arc9` and `privatewar-mwbase` addons declare TFA Only, ARC9 Only and
-MW Base Only, respectively. These are TDM/FFA rotations and use the exact registered adapter id, not a pack title
+MW Base Only, respectively. The UTC week starts with TFA (Monday and Tuesday), followed by MW Base (Wednesday
+and Thursday) and ARC9 (Friday through Sunday). Each switch is at 00:00 UTC. These TDM/FFA rotations use the
+exact registered adapter id, not a pack title
 or class-name prefix. The adapter and enough legal weapons must be installed on the server; the rotation is
 unavailable if five distinct classes cannot be offered. Missing archetypes use other legal primary and pistol
 combinations, or a primary without a pistol, from the same pool. No attachments are generated. Only these three
@@ -82,6 +85,16 @@ server-side pick itself does not persist across `changelevel`. TFA CoD4 and ARC9
 enabled by these declarations.
 
 See the [API contract](api/modes.md#weapon-pools-and-scoped-presets) for admission and restore.
+
+## GMOD REALISM
+
+This separate ARC9 playlist runs TDM with 35 HP, no passive regeneration, 75% walk and run speed, sprint
+stamina and a reduced HUD. It checks known Firearms: Source classes against their ARC9 base, category and
+view model. A matching class prefix alone is insufficient. Players and bots share the same restricted pool.
+
+Assault, Flanker, Breacher, Overwatch and Anchor each need a legal starter. A banned weapon is skipped in
+favour of another eligible weapon for the same role. Anchor may use a rifle if no starter LMG is available.
+If any role cannot be filled the playlist is unavailable. No levels are loaned.
 
 ## Verification
 

@@ -15,8 +15,8 @@ local hour, day, week = 3600, 86400, 604800
 local specs = {
     shipment_weekends = { name = "Shipment 24/7 Weekends", modes = { "tdm", "kc", "dom", "hardpoint" },
         pool = "shipment", settings = { ["bots.fill"] = 12 }, start = 5 * day, duration = 2 * day },
-    ground_war = { name = "Ground War TDM 32", modes = { "tdm" }, pool = "standard",
-        settings = { ["bots.fill"] = 32, ["tdm.scorelimit"] = 150, ["tdm.timelimit"] = 900 },
+    ground_war = { name = "Ground War TDM 24", modes = { "tdm" }, pool = "standard",
+        settings = { ["bots.fill"] = 24, ["tdm.scorelimit"] = 150, ["tdm.timelimit"] = 900 },
         start = 4 * day + 18 * hour, duration = 2 * day + 6 * hour },
     infected = { name = "Infected", modes = { "pw_infection" }, pool = "standard",
         settings = { ["bots.fill"] = 12 }, start = 18 * hour, duration = 6 * hour, period = day },

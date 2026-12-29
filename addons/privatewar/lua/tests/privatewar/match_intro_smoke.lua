@@ -51,14 +51,9 @@ local function borrowedPistol(stub)
         current = function(id) return id == class end,
         presets = { { ClassName = "playlist_1", Name = "Pistol", Loadout = { secondary = class } } } }
     -- Substitute preflight facts only. AcceptStart, phase publication, PlayerLoadout and engine pickup are real.
-    stub(playlist, "_CheckWeaponStart").with(function() return true, nil, scope end)
-    local accept = playlist._AcceptStart
-    stub(playlist, "_AcceptStart").with(function(mode, map, prepared)
-        local store = PW._Playlist
-        local old = store.attempt
-        store.attempt = { id = "pwt_intro_preset", mode = mode, map = map }
-        accept(mode, map, prepared)
-        store.attempt = old
+    stub(playlist, "_CheckWeaponStart").with(function(mode, map)
+        return true, nil, scope, { id = "pwt_intro_preset", mode = mode, map = map,
+            overrides = { ["bots.difficulty"] = "veteran" } }
     end)
     return class
 end

@@ -3,10 +3,12 @@
 
 ---The next match, persisted in data/privatewar/pending_match.json before changelevel (00-core.md d.9).
 ---@class PW.PendingMatch
----@field v integer 1 for ordinary continuations; 2 for restricted weapon playlists
+---@field v integer 1 ordinary; 2 restricted weapons; 3 playlist with required modules, with or without weapons
+---@field playlistPolicy? string v3 fingerprint of the accepted target, requirements, settings and weapon digest
 ---@field map string target map
 ---@field mode string mode id (ClassName) in the modes registry
----@field settings table<string, any> match settings snapshot (empty until T-1.5)
+---@field settings PW.SettingValues host match snapshot, without accepted overrides
+---@field playlistSettings? PW.SettingValues accepted overrides, absent on Custom and legacy records
 ---@field bots integer target bot count (the bots lane reconciles against it)
 ---Team by SteamID64 string: the answer to the question hook PW_PendingTeams(mode) (the teams module, T-1.16),
 ---{} when nobody answers with a table.
@@ -86,6 +88,7 @@
 ---Internal: the pending file format version.
 ---@field _Version integer
 ---@field _WeaponVersion? integer restricted pending-record support, absent from older core builds
+---@field _PolicyVersion? integer required-module continuation support
 ---Internal: a pending file this old (seconds) or older is rejected.
 ---@field _MaxAge number
 ---Internal: seconds after the changelevel command after which, still on the old map, the change has failed.

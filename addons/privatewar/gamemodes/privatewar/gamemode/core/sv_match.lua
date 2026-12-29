@@ -177,7 +177,9 @@ end
 ---@param to string
 ---@param duration? number
 ---@param countdown? boolean
-local function transition(store, from, to, duration, countdown)
+---@param overrides? PW.SettingValues
+---@param required? string[]
+local function transition(store, from, to, duration, countdown, overrides, required)
     if from == "PREMATCH" and to ~= "PREMATCH" and PW.MatchIntro ~= nil and not PW.MatchIntro._LeaveActors(to) then
         return
     end
@@ -199,8 +201,8 @@ local function transition(store, from, to, duration, countdown)
         store.dependencies = nil
         if PW.Enable ~= nil then PW.Enable._NewMatch() end
         local newMatch = PW.Settings._NewMatch
-        if newMatch ~= nil then newMatch(store.mode) end
-        if not match._BindDependencies(store) then return end
+        if newMatch ~= nil then newMatch(store.mode, overrides) end
+        if not match._BindDependencies(store, required) then return end
     end
     publish(store)
     -- A map change announced but not yet run belongs to the phase that asked for it (00-core.md d.9).
@@ -213,8 +215,10 @@ end
 ---@param phase string
 ---@param duration? number
 ---@param countdown? boolean
+---@param overrides? PW.SettingValues
+---@param required? string[]
 ---@return boolean
-function match._SetPhase(phase, duration, countdown)
+function match._SetPhase(phase, duration, countdown, overrides, required)
     local store = PW._Match
     local from = store.phase
     if store.busy or not PW.Phase.CanTransition(from, phase) then
@@ -222,7 +226,7 @@ function match._SetPhase(phase, duration, countdown)
         return false
     end
     store.busy = true
-    local ok, err = pcall(transition, store, from, phase, duration, countdown)
+    local ok, err = pcall(transition, store, from, phase, duration, countdown, overrides, required)
     store.busy = false
     if not ok then
         store.log(string.format("phase transition %s -> %s: %s", from, phase, tostring(err)))
@@ -284,12 +288,12 @@ local function beginMatch(store, mode, duration, map)
     end)
     if readiness ~= "ready" then return readiness == "pending" end
     local target = map or (PW.MapChange ~= nil and PW._MapChange.map() or game.GetMap())
-    ---@type PW.PlaylistWeaponScope?
-    local weaponsScope
+    ---@type PW.PlaylistWeaponScope?, PW.PlaylistAttempt?
+    local weaponsScope, admission
     if PW.Playlist ~= nil then
-        local ok, reason, scope = PW.Playlist._CheckWeaponStart(resolved.ClassName, target)
+        local ok, reason, scope, checked = PW.Playlist._CheckWeaponStart(resolved.ClassName, target)
         if not ok then return match._RefuseStart(reason or "Weapon playlist start refused") end
-        weaponsScope = scope
+        weaponsScope, admission = scope, checked
     end
     local changer = PW.MapChange
     if changer ~= nil then
@@ -300,15 +304,19 @@ local function beginMatch(store, mode, duration, map)
         elseif step == "changelevel" then
             local accepted = changeLevel(store, changer, resolved --[[@as table]], map --[[@as string]])
             if accepted and PW.Playlist ~= nil then
-                PW.Playlist._AcceptStart(resolved.ClassName, target, weaponsScope)
+                PW.Playlist._AcceptStart(resolved.ClassName, target, weaponsScope, admission)
             end
             return accepted
         end
     end
     if not match._PinStartMap(resolved, layout) then return false end
     store.mode = resolved
-    if PW.Playlist ~= nil then PW.Playlist._AcceptStart(resolved.ClassName, target, weaponsScope) end
-    local begun = match._SetPhase("PREMATCH", duration)
+    ---@type PW.SettingValues?, string[]?
+    local overrides, required
+    if PW.Playlist ~= nil then
+        overrides, required = PW.Playlist._AcceptStart(resolved.ClassName, target, weaponsScope, admission)
+    end
+    local begun = match._SetPhase("PREMATCH", duration, nil, overrides, required)
     if not begun then match._ReleaseStartMap() end
     return begun
 end

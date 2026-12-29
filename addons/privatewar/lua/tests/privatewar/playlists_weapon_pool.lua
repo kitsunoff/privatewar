@@ -205,7 +205,16 @@ return {
                 stub(loadout, "_RegistryLookup").with(function(_, class)
                     for _, weapon in ipairs(roster) do if weapon.ClassName == class then return weapon end end
                 end)
-                stub(PW.Settings, "_ForFile").with(function() return { ["loadout.budget"] = budget } end)
+                local visible = assert(PW.Settings._CheckDef("panel", "modules", "visible",
+                    { type = "bool", default = true, weaponPlaylist = true }))
+                local definitions = table.Copy(PW.Settings._CurrentIndex()) --[[@as PW.SettingIndex]]
+                definitions[visible.id] = visible
+                stub(PW.Settings, "_CurrentIndex").with(function() return definitions end)
+                ---@type table<string, boolean>
+                local blocked = {}
+                stub(PW.Settings, "_ForFile").with(function()
+                    return { ["loadout.budget"] = budget, ["loadout.bannedweapons"] = blocked, [visible.id] = true }
+                end)
                 ---@type PW.PlaylistEntry
                 local entry = { id = "arc9_only", source = "lua", Name = "ARC9 Only", Modes = { tdm = 1 },
                     Settings = {}, Weapons = { bases = { "arc9" } }, _BorrowPresetLevels = true }
@@ -235,6 +244,28 @@ return {
                 local ordinary = assert(lib._BuildWeaponScope(entry))
                 expect(borrowed.presets).to.deepEqual(ordinary.presets)
                 expect(borrowed.digest).notTo.equal(ordinary.digest)
+                entry.id, entry.Settings = "arc9_only", { [visible.id] = false }
+                entry.RequiredModules = { "panel" }
+                local context = loadout._Context
+                ---@type boolean?
+                local effective
+                stub(loadout, "_Context").with(function(read, lookup)
+                    effective = read(visible.id) --[[@as boolean?]]
+                    return context(read, lookup)
+                end)
+                local composed = assert(lib._BuildWeaponScope(entry))
+                expect(effective).to.beFalse()
+                expect(composed.presetLevels).to.beFalse()
+                expect(composed.presets).to.deepEqual(ordinary.presets)
+                expect(assert(composed.overrides)[visible.id]).to.beFalse()
+                fifth.Unlock = 2
+                expect(lib._BuildWeaponScope(entry)).to.beNil()
+                fifth.Unlock = 1
+                blocked[fifth.ClassName] = true
+                expect(lib._BuildWeaponScope(entry)).to.beNil()
+                blocked[fifth.ClassName] = nil
+                budget, fifth.Cost = 1, 2
+                expect(lib._BuildWeaponScope(entry)).to.beNil()
             end
         },
         {
