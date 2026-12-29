@@ -159,7 +159,7 @@
 ---@field Privilege string
 ---How many recently played maps are excluded: 2.
 ---@field RecentCount integer
----Pure: resolves vote.aftermatch against the active playlist ("" = Custom); unknown values behave like "auto".
+---Pure: an available playlist always rotates; otherwise only explicit "rotation" opts in.
 ---@field ResolveAfterMatch fun(setting: string, activePlaylist: string): PW.AfterMatch
 ---Pure: up to count distinct options sampled by weight (a mode by its playlist weight, then a fitting map). The
 ---last RecentCount maps are excluded when the playlist has 3 or more fitting maps; the current match is excluded

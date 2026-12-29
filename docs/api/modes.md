@@ -845,9 +845,9 @@ Module `vote` (modes lane, T-2.13; `lua/privatewar/modules/vote/`). Source: `00-
 
 Rules (`08-lobby.md` d.5, `TASKS.md` T-2.13, mandatory cases):
 
-- `vote.aftermatch` is a Host setting. `auto` continues an active playlist with a vote and returns to the lobby in
-  Custom, without the playlists module or when the active schedule has expired. `lobby` always returns; `rotation`
-  asks for `VOTE` even in Custom. Existing guards still prevent starting a match on an expired scheduled playlist.
+- An active playlist requests `VOTE` regardless of `vote.aftermatch`. In Custom or without the playlists module,
+  `auto` and `lobby` return to the lobby; `rotation` requests a vote. Expired schedules count as Custom for this
+  setting. Existing guards still prevent starting a match on an expired scheduled playlist.
   The module answers `PW_AfterMatch` from the live setting and current playlist, without storing a decision for the match.
   Entering `VOTE` opens a session when the active mode is in the real `modes` registry; leaving it closes the session.
 - Options are map and mode pairs. The source is the active playlist (`pw_playlist_active`): its `Modes` with weights and its

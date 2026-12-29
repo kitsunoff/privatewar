@@ -48,7 +48,7 @@ local function defaultSource()
         fits = function(mode, map) return playlists._WeaponTarget(entry, mode, map) ~= nil end }
 end
 
----The active playlist id for automatic rotation; an unavailable schedule behaves like Custom.
+---The active playlist id for rotation; core also rechecks availability before entering VOTE.
 ---@return string
 local function defaultActivePlaylist()
     local playlists = rawget(PW, "Playlist") --[[@as PW.PlaylistLib?]]

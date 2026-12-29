@@ -83,7 +83,7 @@ their existing engine assertions too. Read `role_policy.lua`, `player_overrides.
 | --- | --- | --- | --- |
 | T-2.13 | ResolveAfterMatch: auto with a playlist is rotation | vote.lua | ResolveAfterMatch: auto with a playlist is rotation |
 | T-2.13 | ResolveAfterMatch: auto in Custom is lobby | vote.lua | ResolveAfterMatch: auto in Custom is lobby |
-| T-2.13 | ResolveAfterMatch: lobby and rotation override the playlist state | vote.lua | ResolveAfterMatch: lobby and rotation override the playlist state |
+| T-2.13 | ResolveAfterMatch: playlists always rotate, while Custom honors lobby and rotation | vote.lua | ResolveAfterMatch: playlists always rotate, while Custom honors lobby and rotation |
 | T-2.13 | ResolveAfterMatch: an unknown value behaves like auto | vote.lua | ResolveAfterMatch: an unknown value behaves like auto |
 | T-2.13 | PW_AfterMatch answers from the store | vote.lua | PW_AfterMatch answers from the store |
 | T-2.13 | PW_AfterMatch without the playlists module treats the game as Custom | vote.lua | PW_AfterMatch without the playlists module treats the game as Custom |
