@@ -742,8 +742,10 @@ pack-specific author must verify provenance and may add `PLAYLIST:IsAvailable() 
 unsupported installation. An empty pool, invalid result or unavailable composition is refused, not treated as Custom.
 
 On a weapon playlist, `PLAYLIST.Classes` optionally names five enabled, visible `classes` ids or is a resolver
-`(catalog, members) -> presets`, where each result holds `Name` and `Loadout`. The resolver receives copies of the
-admitted facts and the membership set. Omit `Classes` for five distinct, deterministic loadouts from the same
+`(catalog, members, check) -> presets`, where each result holds `Name` and `Loadout`. The resolver receives copies
+of the admitted facts and the membership set. `check(loadout) -> boolean` tests a complete candidate against the
+current admission rules so the resolver can try an alternative. It grants no rights: the server validates all
+five returned loadouts again. Omit `Classes` for five distinct, deterministic loadouts from the same
 pool. Presets cannot contain attachment builds. Ordinary restricted presets use the entry-level unlock policy.
 Only the official ARC9, TFA and MW Base Only generators can admit higher-level weapons as loans; the loan cannot
 satisfy purchase or reward requirements. This is not an authoring option for other playlists. All presets must pass

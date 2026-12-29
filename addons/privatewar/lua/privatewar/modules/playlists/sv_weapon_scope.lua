@@ -155,8 +155,9 @@ end
 ---@param declared any
 ---@param facts PW.PlaylistWeaponFact[]
 ---@param members table<string, true>
+---@param check PW.PlaylistPresetCheck
 ---@return PW.PlaylistPreset[]?, string?
-local function resolveCurated(declared, facts, members)
+local function resolveCurated(declared, facts, members, check)
     if not isfunction(declared) then return curated(declared) end
     ---@type PW.PlaylistWeaponFact[]
     local pool = {}
@@ -164,7 +165,7 @@ local function resolveCurated(declared, facts, members)
         if members[weapon.class] then pool[#pool + 1] = table.Copy(weapon) end
     end
     table.sort(pool, function(a, b) return a.class < b.class end)
-    local ok, provided = pcall(declared, pool, table.Copy(members))
+    local ok, provided = pcall(declared, pool, table.Copy(members), check)
     if not ok then return nil, "Classes resolver failed" end
     return curated(provided)
 end
@@ -208,10 +209,15 @@ function lib._BuildWeaponScope(entry, mode)
     if declared == nil then
         presets, reason = lib._GeneratePresets(members, facts, check)
     else
-        presets, reason = resolveCurated(declared, facts, members)
-        local perks = PW.Perks
+        ---@param value PW.Loadout
+        local function eligible(value)
+            local perks = PW.Perks
+            return istable(value) and check(value) and (perks == nil or perks._Validate(value) == nil)
+        end
+        presets, reason = resolveCurated(declared, facts, members, eligible)
+        -- Probes are advisory: validate the actual returned copies, including unchecked or changed loadouts.
         for _, preset in ipairs(presets or {}) do
-            if not check(preset.Loadout) or (perks ~= nil and perks._Validate(preset.Loadout) ~= nil) then
+            if not eligible(preset.Loadout) then
                 return nil, "Classes includes an ineligible or locked preset"
             end
         end

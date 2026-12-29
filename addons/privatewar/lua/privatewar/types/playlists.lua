@@ -31,7 +31,9 @@
 
 ---@alias PW.PlaylistWeaponPredicate fun(class: string, weapon: PW.PlaylistWeaponFact): boolean
 ---@alias PW.PlaylistWeapons { bases: string[] }|{ classes: string[] }|{ prefixes: string[] }|PW.PlaylistWeaponPredicate
----@alias PW.PlaylistClassResolver fun(catalog: PW.PlaylistWeaponFact[], members: table<string, true>): table[]
+---@alias PW.PlaylistPresetCheck fun(loadout: PW.Loadout): boolean
+---@alias PW.PlaylistClassResolver fun(catalog: PW.PlaylistWeaponFact[], members: table<string, true>,
+---check: PW.PlaylistPresetCheck): table[]
 ---@alias PW.PlaylistClasses string[]|PW.PlaylistClassResolver
 
 ---@class PW.PlaylistWeaponFact

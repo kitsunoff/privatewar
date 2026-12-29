@@ -86,6 +86,16 @@ enabled by these declarations.
 
 See the [API contract](api/modes.md#weapon-pools-and-scoped-presets) for admission and restore.
 
+## GMOD REALISM
+
+This separate ARC9 playlist runs TDM with 35 HP, no passive regeneration, 75% walk and run speed, sprint
+stamina and a reduced HUD. It checks known Firearms: Source classes against their ARC9 base, category and
+view model. A matching class prefix alone is insufficient. Players and bots share the same restricted pool.
+
+Assault, Flanker, Breacher, Overwatch and Anchor each need a legal starter. A banned weapon is skipped in
+favour of another eligible weapon for the same role. Anchor may use a rifle if no starter LMG is available.
+If any role cannot be filled the playlist is unavailable. No levels are loaned.
+
 ## Verification
 
 `playlists_content.lua` adds composition, missing dependencies, map eligibility, schema, UTC exact-boundary,
