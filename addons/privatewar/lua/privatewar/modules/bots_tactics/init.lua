@@ -203,11 +203,38 @@ local function candidates(pos, threatPos)
     return list
 end
 
+-- A snapshot, not a reservation: no stale claims on death or departure. Only inspect teammate
+-- positions, at most one 32-player lobby per new strafe leg or completed cover search.
+function lib._CombatMates(bot, teamId)
+    ---@type Vector[]
+    local mates = {}
+    if teamId == nil or bot:Team() ~= teamId then return mates end
+    ---@type fun(): (fun(): integer?, Player?)
+    local iter = player.Iterator
+    local count = 0
+    for _, entry in iter() do
+        local ply = entry --[[@as Player]]
+        if ply ~= bot and ply:Team() == teamId and ply:Alive() and not PW.IsEnemy(bot, ply) then
+            mates[#mates + 1] = ply:GetPos()
+        end
+        count = count + 1
+        if count >= 32 then break end
+    end
+    return mates
+end
+
+-- Both endpoints have already passed movement safety checks. Equal occupancy leaves the roll alone.
+function lib.PreferSafeSide(bot, teamId, left, right, roll)
+    return lib._SpacingRoll(left, right, assert(lib._CombatMates)(bot, teamId), roll)
+end
+
 ---The cover search of one bot against a threat position (one FIFO job; at most maxTraces traces).
+---@param bot Player
+---@param teamId integer?
 ---@param pos Vector
 ---@param threatPos Vector
 ---@return PW.BotCover?
-local function searchCover(pos, threatPos)
+local function searchCover(bot, teamId, pos, threatPos)
     local eye = threatPos + Vector(0, 0, threatEye)
     ---@type PW.BotCoverCandidate[]
     local traced = {}
@@ -221,7 +248,8 @@ local function searchCover(pos, threatPos)
         traces = traces + (hidden and 2 or 1)
         traced[#traced + 1] = cand
     end
-    return lib.PickCover(traced, threatPos, CurTime())
+    if #traced == 0 then return lib.PickCover(traced, threatPos, CurTime()) end
+    return lib._CoverChoice(traced, threatPos, CurTime(), assert(lib._CombatMates)(bot, teamId))
 end
 
 ---Queues a cover search when a threat is known and the cover is missing or old.
@@ -253,7 +281,7 @@ function lib._QueueCover(bot, board, f)
         local current = boardOf(bot)
         local facts = current ~= nil and current.tactics or nil
         if current == board and facts == f and PW.Ask("PW_CanSearchBotCover", bot) ~= false then
-            f.cover = searchCover(bot:GetPos(), threatPos)
+            f.cover = searchCover(bot, board.team, bot:GetPos(), threatPos)
         end
     end)
 end

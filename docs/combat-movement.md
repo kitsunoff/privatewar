@@ -17,8 +17,10 @@ No separate live toggle or second movement controller is installed.
   The planner never creates goals or writes targets, aim, fire or sprint.
 - The fight frame owns its proposal. Loss of sight, suspension, end, death and existing round/match teardown
   release only its exact drive and slide request; replacement values belonging to another writer survive.
-- Independent direction rolls allow repeated sides, not predictable mandatory alternation. Ordinary strafe legs
-  last 0.3–0.6 seconds; the existing difficulty's strafe probability is retained.
+- New strafe legs prefer the unoccupied side when both sides are safe and only one is close to a teammate.
+  Equal occupancy keeps the original roll, so repeated sides remain possible. Changing opponents starts a new
+  decision even before the previous leg expires. A slide is never redirected. Ordinary legs last 0.3–0.6 seconds;
+  the existing difficulty's strafe probability is retained.
 
 ## Safety and cost bounds
 
@@ -31,7 +33,9 @@ Dead, airborne, swimming, ladder and nav-owned movement do not enter direct stra
 Ordinary checks cover 48–96 units, with at most **eight traces per active fight update**: one hull and up to
 three support rays per side. A prospective dodge additionally checks its complete conservative launch corridor,
 `runSpeed * addonDuration * 1.5 + 32`, at most 512 units and **seventeen additional traces**. Larger corridors
-fail closed before tracing. There are no world/entity searches, new per-tick hooks or independent scheduled jobs.
+fail closed before tracing. For a new leg with two safe endpoints and a team, `PW.BotTactics.PreferSafeSide`
+examines at most 32 player entries and compares living teammates to the endpoints (distance below 72 units).
+Held legs and slides skip this sample. There are no additional traces, per-tick hooks or scheduled jobs for spacing.
 
 ## Quick Slide evidence and limits
 

@@ -195,11 +195,19 @@ suite.cases[#suite.cases + 1] = {
         stub(must(PW.BotScheduler), "Enqueue").with(function(job) queued[#queued + 1] = job end)
         stub(navmesh, "Find").with(function() return {} end)
         local found = facts().cover
-        stub(lib(), "PickCover").with(function() return found end)
+        local picks, samples = 0, 0
+        stub(lib(), "_CombatMates").with(function() samples = samples + 1 return {} end)
+        stub(lib(), "PickCover").with(function(candidates)
+            expect(#candidates).to.equal(0)
+            picks = picks + 1
+            return found
+        end)
         must(lib()._QueueCover)(ply, board, must(board.tactics))
         must(lib()._QueueCover)(ply, board, must(board.tactics))
         expect(#queued).to.equal(1)
         queued[1]()
+        expect(picks).to.equal(1)
+        expect(samples).to.equal(0)
         expect(must(board.tactics).cover).to.equal(found)
         expect(board.intent).to.equal(intent)
         expect(board.goal).to.equal(goal)

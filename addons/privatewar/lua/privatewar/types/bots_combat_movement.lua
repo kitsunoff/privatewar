@@ -21,6 +21,7 @@
 ---@field releaseGoal? PW.BotGoal exact inherited hunt goal; the Action alone may release it on acquisition
 
 ---@class PW.BotCombatMovementLib
+---@field _HeldLeg fun(f: PW.CombatMoveInput, previous: PW.CombatMovePlan?): PW.CombatMovePlan?
 ---Pure planning, without engine or blackboard writes.
 ---@field Plan fun(f:PW.CombatMoveInput,p:PW.CombatMovePlan?,a:number,b:number):PW.CombatMovePlan
 ---@field Release fun(intent: PW.BotIntent, plan: PW.CombatMovePlan?) exact-value cleanup only
