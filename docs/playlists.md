@@ -60,9 +60,10 @@ Ground War overrides `tdm.scorelimit = 150`, `tdm.timelimit = 900`. FFA Frenzy o
 Playlist matches default to Veteran unless the author sets `bots.difficulty` explicitly. Other unmentioned
 settings keep their ordinary values. Playlist overrides do not edit the host's Custom Game settings.
 
-Hardcore is **not shipped**: no existing Hardcore mode or health/damage schema implements it. An unknown
-`health.hardcore` setting from an old design example would fail real validation. Implementing new gameplay rules
-is separate work; labelling normal TDM as Hardcore would be misleading. One in the Chamber also remains absent.
+Hardcore is TDM with 35 spawn and maximum health, no passive regeneration, normal movement and unrestricted
+weapon-base selection. Ordinary unlock, ban and budget checks still apply. Radar, hitmarkers, vitals, ammo,
+equipment counters, score popups and medals are hidden. Streaks, unlocks and the scoreboard remain available.
+Hardcore requires no weapon pack. One in the Chamber remains absent.
 
 ## Weapon-base rotations
 
