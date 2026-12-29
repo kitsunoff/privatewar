@@ -16,6 +16,7 @@
 --   pw_bot_goto: the dev command, in sv_command.lua.
 
 local lib = PW.BotGoal --[[@as PW.BotGoalLib]]
+local passage = include("privatewar/modules/bots_goal/sv_yield.lua") --[[@as PW.TransitFollower]]
 local band, bor, bnot = bit.band, bit.bor, bit.bnot
 
 PW.Privilege(lib.Privilege, "superadmin")
@@ -248,6 +249,13 @@ local function legsFor(st, board, path, pos, now)
         buttons = bor(buttons, IN_USE)
     elseif door == "wait" then
         move = Vector(0, 0, 0)
+    else
+        -- Keep the ordinary stuck clock running: a failed retreat cannot defer a repath.
+        local delta = passage.Move(bot, board, pos, now, stuck.level)
+        if delta then
+            f, s = lib.MoveFor(pos, pos + delta, yaw, math.min(speed, delta:Length() / period))
+            move, buttons = Vector(f, s, 0), 0
+        end
     end
     return buttons, move, view, viewTarget
 end
