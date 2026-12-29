@@ -5,7 +5,7 @@
 -- and weapon methods.
 --
 -- Priority 100 (same as ARC9 and TFA); claims are disjoint (weapons.IsBasedOn). Not implemented (core defaults):
--- PreviewBuildStats, GetIcon, SuppressDefaultAmmo (Primary.DefaultClip is already 0), GetAmmoType, GetDisplayName.
+-- GetIcon, SuppressDefaultAmmo (Primary.DefaultClip is already 0), GetAmmoType, GetDisplayName.
 if not PW or PW.API ~= 1 then return end
 
 ADAPTER.Priority = 100
@@ -75,6 +75,81 @@ end
 ---@return PW.Stats
 function ADAPTER:GetLiveStats(wep)
     return PW.MwBase._StatsFrom(wep:GetTable() --[[@as table<string, any>]])
+end
+
+---@param list any
+---@param value any
+---@return boolean
+local function contains(list, value)
+    return istable(list) and value ~= nil and table.HasValue(list --[[@as table]], value)
+end
+
+-- A blocker may cause a live slot to revert to stock. Either direction makes the preview unsafe.
+---@param selected table<string, MwAttachment>
+---@return boolean
+local function conflict(selected)
+    for id, a in pairs(selected) do
+        for other, b in pairs(selected) do
+            if id ~= other and (contains(a.ExcludedAttachments, other) or contains(a.ExcludedCategories, b.Category)
+                or contains(b.ExcludedByAttachments, id) or contains(b.ExcludedByCategories, a.Category)) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- Static attachment stage only (notes/29 section 2.3); no entities, owner, perks or firemode hooks.
+function PW.MwBase._PreviewStats(base, customization, atts, build)
+    local lib = PW.MwBase
+    local clean, rejected = lib._Validate(customization, atts, build)
+    if next(rejected) ~= nil then return nil end
+    ---@type table<string, MwAttachment>
+    local selected = {}
+    ---@type string[]
+    local ordered = {}
+    local slots = lib._SlotsFrom(customization, atts)
+    for _, slot in ipairs(slots) do
+        local id = slot.default
+        if id == nil or not istable(atts[id]) or selected[id] ~= nil then return nil end
+        selected[id] = atts[id]
+        ordered[#ordered + 1] = id
+    end
+    if conflict(selected) then return nil end
+
+    -- Apply starts at stock and attempts picks in numeric slot order, without retrying a reverted pick.
+    -- Decline the whole preview if any step might revert a slot, even if the final pair is compatible.
+    for i, slot in ipairs(slots) do
+        local id = clean[slot.id]
+        clean[slot.id] = nil
+        if id then
+            if not istable(atts[id]) or selected[id] ~= nil then return nil end
+            selected[ordered[i]] = nil
+            selected[id] = atts[id]
+            ordered[i] = id
+            if conflict(selected) then return nil end
+        end
+    end
+    if next(clean) ~= nil then return nil end
+    local changed = table.Copy(base) --[[@as table<string, any>]]
+    for _, id in ipairs(ordered) do
+        local att = selected[id]
+        if att.Stats ~= nil and (not isfunction(att.Stats) or not pcall(att.Stats, table.Copy(att), changed)) then
+            return nil
+        end
+    end
+    return lib._StatsFrom(changed)
+end
+
+---@param class string
+---@param build PW.Build
+---@return PW.Stats?
+function ADAPTER:PreviewBuildStats(class, build)
+    local lib = PW.MwBase
+    local base, slots = lib.Stored(class), lib.Customization(class)
+    if base == nil or slots == nil then return nil end
+    local ok, stats = pcall(lib._PreviewStats, base, slots, lib.Registry(), build)
+    return ok and stats or nil
 end
 
 ---@param class string

@@ -192,6 +192,9 @@
 ---@field PickAfterDelete fun(selected: string, deleted: integer, fallback: string): string?
 ---The gunsmith model of a weapon.
 ---@field Gunsmith fun(input: PW.LoadoutUIGunsmithInput): PW.LoadoutUIGunsmith
+---Compare two fresh build copies for the focused slot; no text without a known change.
+---@field AttachmentEffect fun(build: PW.Build, slot: string, option: string,
+---previewStats: (fun(build: PW.Build): PW.Stats?), fits?: (fun(line: string): boolean)): string?
 ---A copy of a build with one build slot set (option nil or "" removes the key: the weapon's default).
 ---@field SetOption fun(build: table<string, string|false>, slotId: string, option?: string):
 ---table<string, string|false>
