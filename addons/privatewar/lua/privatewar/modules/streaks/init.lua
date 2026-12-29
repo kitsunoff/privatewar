@@ -7,6 +7,9 @@
 local lib = PW.Streaks --[[@as PW.StreaksLib]]
 
 include("privatewar/modules/streaks/sv_reveal.lua")
+include("privatewar/modules/streaks/sv_ai.lua")
+include("privatewar/modules/streaks/sv_ai_placement.lua")
+include("privatewar/modules/streaks/sv_ai_fire.lua")
 
 ---@param id string
 ---@return PW.Streak?
@@ -249,7 +252,10 @@ local function use(ply, id)
     if def.Prepare ~= nil then
         plan = PW.Call(def, "Prepare", ply)
         if not istable(plan) then
-            if PW.Devices ~= nil then PW.Devices.Feedback(ply, "DEPLOYMENT BLOCKED - FIND CLEAR LEVEL GROUND") end
+            if PW.Devices ~= nil then
+                PW.Devices.Feedback(ply, def.AIFlight and "NO FLIGHT PATH - AIM AT AN OPEN AREA"
+                    or "DEPLOYMENT BLOCKED - FIND CLEAR LEVEL GROUND")
+            end
             return false
         end
     end
