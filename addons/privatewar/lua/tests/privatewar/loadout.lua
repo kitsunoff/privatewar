@@ -3,7 +3,7 @@
 -- host gets the default loadout on spawn in a LIVE match with shortened phase ConVars, restored after.
 
 local listenerId = "PW_Test_Loadout"
-local phaseConVars = { "pw_prematch_timeout", "pw_countdown", "pw_postmatch_time", "pw_vote_aftermatch" }
+local customSmoke = include("privatewar_fixtures/custom_smoke.lua") --[[@as PW.TestCustomSmoke]]
 
 ---Fails the case when a value is nil; returns it narrowed for the type checker.
 ---@generic T
@@ -67,9 +67,10 @@ return {
         hook.Remove("PW_ValidateLoadout", listenerId)
         hook.Remove("PW_PlayerLoadout", listenerId)
     end,
-    afterEach = function()
+    afterEach = function(state)
         hook.Remove("PW_ValidateLoadout", listenerId)
         hook.Remove("PW_PlayerLoadout", listenerId)
+        if state.stopSmoke ~= nil then state.stopSmoke() end
         loadout().RemoveSlot("pwt_perk1")
     end,
     cases = {
@@ -264,26 +265,17 @@ return {
             name = "In-game smoke: the host gets the default loadout on spawn in a LIVE match",
             async = true,
             timeout = 15,
-            func = function()
-                ---@type table<string, string>
-                local saved = {}
-                for _, name in ipairs(phaseConVars) do saved[name] = must(GetConVar(name)):GetString() end
-                local function restore()
-                    for name, value in pairs(saved) do must(GetConVar(name)):SetString(value) end
-                end
-                must(GetConVar("pw_prematch_timeout")):SetString("0")
-                must(GetConVar("pw_countdown")):SetString("0")
-                must(GetConVar("pw_postmatch_time")):SetString("0.5")
-                must(GetConVar("pw_vote_aftermatch")):SetString("lobby")
+            func = function(state)
+                customSmoke.Install(state)
                 expect(match().GetPhase()).to.equal("LOBBY")
                 local tdm = must(PW.Modes.Get("tdm"))
                 expect(match().Start(tdm)).to.beTrue()
                 local function fail(message)
-                    restore()
-                    if match().GetPhase() ~= "LOBBY" then match().Abort("loadout smoke: " .. message) end
+                    state.stopSmoke()
                     error(message, 0)
                 end
                 local function waitFor(phase, deadline, after)
+                    if state.stopSmoke == nil then return end
                     if match().GetPhase() == phase then return after() end
                     if CurTime() > deadline then
                         fail("phase " .. phase .. " not reached, still " .. match().GetPhase())
@@ -292,6 +284,7 @@ return {
                 end
                 waitFor("LIVE", CurTime() + 5, function()
                     timer.Simple(0.5, function()
+                        if state.stopSmoke == nil then return end
                         local ply = must(player.GetHumans()[1])
                         local default = loadout().Default()
                         ---@type string[]
@@ -315,10 +308,7 @@ return {
                             return fail("smg1 has no reserve ammo")
                         end
                         PW._MatchRules.teamKills[1] = tdm:Setting("scorelimit")
-                        waitFor("LOBBY", CurTime() + 5, function()
-                            restore()
-                            done()
-                        end)
+                        waitFor("LOBBY", CurTime() + 5, function() done() end)
                     end)
                 end)
             end
