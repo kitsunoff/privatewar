@@ -32,6 +32,8 @@ PW.MapChange = lib
 lib._Version = 1
 local weaponVersion = 2
 lib._WeaponVersion = weaponVersion
+local policyVersion = 3
+lib._PolicyVersion = policyVersion
 lib._MaxAge = 120
 lib._FailAfter = 10
 
@@ -134,7 +136,9 @@ local fieldTypes = {
 function lib._Validate(pending, facts)
     if pending == nil then return false, "missing" end
     if not istable(pending) or not isnumber(pending.v) then return false, "corrupt" end
-    if pending.v ~= lib._Version and pending.v ~= weaponVersion then return false, "version" end
+    if pending.v ~= lib._Version and pending.v ~= weaponVersion and pending.v ~= policyVersion then
+        return false, "version"
+    end
     for field, expected in pairs(fieldTypes) do
         if type(pending[field]) ~= expected then return false, "corrupt" end
     end
@@ -143,7 +147,15 @@ function lib._Validate(pending, facts)
     local overrides = pending.playlistSettings --[[@as any]]
     if overrides ~= nil and (playlist == nil or not istable(overrides)) then return false, "corrupt" end
     local digest = pending.playlistWeapons --[[@as any]]
-    if pending.v == weaponVersion then
+    local policy = pending.playlistPolicy --[[@as any]]
+    if pending.v == policyVersion then
+        if overrides == nil or not isstring(policy) or #policy ~= 64 or not string.match(policy, "^[0-9a-f]+$") then
+            return false, "corrupt"
+        end
+    elseif policy ~= nil then
+        return false, "corrupt"
+    end
+    if pending.v == weaponVersion or (pending.v == policyVersion and digest ~= nil) then
         if playlist == nil or not isstring(digest) or #digest ~= 64 or not string.match(digest, "^[0-9a-f]+$") then
             return false, "corrupt"
         end
@@ -202,14 +214,15 @@ end
 ---@return PW.PendingMatch
 local function buildPending(store, mode, map)
     local settings = settingsFor(mode)
-    ---@type string?, string?, PW.SettingValues?
-    local playlist, digest, overrides
+    ---@type string?, string?, PW.SettingValues?, string?
+    local playlist, digest, overrides, policy
     if PW.Playlist ~= nil then
-        playlist, digest, overrides = PW.Playlist._PendingStart(tostring(mode.ClassName), map)
+        playlist, digest, overrides, policy = PW.Playlist._PendingStart(tostring(mode.ClassName), map)
     end
     local effective = PW.Settings._WithOverrides(settings, overrides)
     return {
-        v = digest ~= nil and weaponVersion or lib._Version, map = map,
+        v = policy ~= nil and policyVersion or digest ~= nil and weaponVersion or lib._Version, map = map,
+        playlistPolicy = policy,
         mode = mode.ClassName --[[@as string]], settings = settings,
         bots = store.bots(effective), teams = teamsFor(mode), createdAt = store.time(), playlistSettings = overrides,
         mapChangeCount = store.mapChangeCount(), playlist = playlist, playlistWeapons = digest
@@ -335,7 +348,7 @@ function lib._Apply()
     local playlists = PW.Playlist
     if valid.playlist ~= nil and (playlists == nil
         or not playlists._RestoreStart(valid.playlist, valid.mode, valid.map, valid.playlistWeapons,
-            valid.playlistSettings)) then
+            valid.playlistSettings, valid.playlistPolicy)) then
         store.log("pending match rejected: invalid playlist continuation")
         if match ~= nil then match.Abort("pending playlist continuation is invalid") end
         return false, "start"

@@ -109,6 +109,7 @@ local function initialize()
         if data ~= nil then
             local entry = { id = id, source = "lua", Name = data.Name, Description = data.Description,
                 Modes = data.Modes, Maps = data.Maps, Settings = data.Settings, Weapons = data.Weapons,
+                RequiredModules = data.RequiredModules,
                 Classes = data.Classes, _BorrowPresetLevels = definition._BorrowPresetLevels == true }
             st.entries[#st.entries + 1], st.definitions[id] = entry, definition
         else
@@ -171,6 +172,14 @@ local function refresh(now)
     local different = false
     for _, entry in ipairs(lib.GetList()) do
         local result, reason = lib._Evaluate(st.definitions[entry.id], now)
+        local problem = lib._RequirementProblem(entry)
+        if problem ~= nil then
+            result = { active = false, valid = false }
+            if st.weaponProblems[entry.id] ~= problem then reason = problem end
+            st.weaponProblems[entry.id] = problem
+        elseif entry.Weapons == nil then
+            st.weaponProblems[entry.id] = nil
+        end
         if entry.Weapons ~= nil then
             if not result.valid and st.weaponTargets ~= nil then st.weaponTargets[entry.id] = nil end
             if result.valid and not lib._WeaponsAvailable(entry) then result = { active = false, valid = false } end
@@ -185,7 +194,9 @@ local function refresh(now)
     end
     for id in pairs(before) do if current[id] == nil then different = true end end
     local selection = current[st.getActive()]
-    if selection ~= nil and selection.valid and st.pendingAttempt == nil then
+    if selection == nil or not selection.valid then
+        st.retained, st.selectedActive = false, false
+    elseif st.pendingAttempt == nil then
         if selection.active then
             -- Archived ids do not grant idle expired permission. Only a validated explicit selection does.
             if st.selectedId == st.getActive() then st.selectedActive = true end
@@ -253,6 +264,8 @@ end
 function lib.Pick(id)
     local entry = lib.Get(id)
     if entry == nil then return nil, "unknown playlist " .. tostring(id) end
+    local problem = lib._RequirementProblem(entry)
+    if problem ~= nil then return nil, problem end
     local st = store()
     if entry.Weapons == nil then return lib.Sample(entry, { rng = st.rng, maps = st.pool(), fits = st.fits }) end
     if (st.weaponTargets or {})[id] == nil then lib.RefreshAvailability() end

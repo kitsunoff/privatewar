@@ -130,6 +130,12 @@ Settings is a screen opened with F2 (Start on a gamepad), or from the Match menu
 Game Setup (Custom Game only) holds the match settings: the mode's limits, "Fill with bots up to N", "Bot
 difficulty", "Bot classes from", spawn protection, the Pick X budget and the other match rules.
 
+You can also set spawn and maximum health (0 keeps the mode's rules), adjust walk and run speed, turn off
+passive regeneration or limit sprint to three seconds. With stamina on, sprint recovers after a one-second
+pause and stays blocked for half a second after landing a jump. HUD switches independently control radar,
+hitmarkers, health and armor, weapon and ammo, equipment counters, score popups and medals. Hiding medals
+does not hide unlocks. Players cannot bring back hidden health or ammo by switching off the custom HUD.
+
 ## Classes and loadout
 
 - A class holds a primary, a secondary and a melee weapon, a lethal and a tactical item, three perks (one per perk

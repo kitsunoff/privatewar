@@ -60,9 +60,10 @@ Ground War overrides `tdm.scorelimit = 150`, `tdm.timelimit = 900`. FFA Frenzy o
 Playlist matches default to Veteran unless the author sets `bots.difficulty` explicitly. Other unmentioned
 settings keep their ordinary values. Playlist overrides do not edit the host's Custom Game settings.
 
-Hardcore is **not shipped**: no existing Hardcore mode or health/damage schema implements it. An unknown
-`health.hardcore` setting from an old design example would fail real validation. Implementing new gameplay rules
-is separate work; labelling normal TDM as Hardcore would be misleading. One in the Chamber also remains absent.
+Hardcore is TDM with 35 spawn and maximum health, no passive regeneration, normal movement and unrestricted
+weapon-base selection. Ordinary unlock, ban and budget checks still apply. Radar, hitmarkers, vitals, ammo,
+equipment counters, score popups and medals are hidden. Streaks, unlocks and the scoreboard remain available.
+Hardcore requires no weapon pack. One in the Chamber remains absent.
 
 ## Weapon-base rotations
 
@@ -84,6 +85,16 @@ server-side pick itself does not persist across `changelevel`. TFA CoD4 and ARC9
 enabled by these declarations.
 
 See the [API contract](api/modes.md#weapon-pools-and-scoped-presets) for admission and restore.
+
+## GMOD REALISM
+
+This separate ARC9 playlist runs TDM with 35 HP, no passive regeneration, 75% walk and run speed, sprint
+stamina and a reduced HUD. It checks known Firearms: Source classes against their ARC9 base, category and
+view model. A matching class prefix alone is insufficient. Players and bots share the same restricted pool.
+
+Assault, Flanker, Breacher, Overwatch and Anchor each need a legal starter. A banned weapon is skipped in
+favour of another eligible weapon for the same role. Anchor may use a rifle if no starter LMG is available.
+If any role cannot be filled the playlist is unavailable. No levels are loaned.
 
 ## Verification
 

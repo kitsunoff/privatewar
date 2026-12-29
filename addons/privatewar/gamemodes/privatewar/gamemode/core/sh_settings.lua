@@ -227,6 +227,10 @@ function settingsLib._CheckDef(owner, ownerKind, key, decl)
     if not knownTypes[kind] then return nil, string.format("unknown type %q", tostring(kind)) end
     if not knownScopes[scope] then return nil, string.format("unknown scope %q", tostring(scope)) end
     if ownerKind == "modes" and scope ~= "match" then return nil, "a mode setting is always \"match\"" end
+    if fields.weaponPlaylist ~= nil and (not isbool(fields.weaponPlaylist) or (fields.weaponPlaylist
+        and (ownerKind ~= "modules" or scope ~= "match" or kind == "set"))) then
+        return nil, "weaponPlaylist must be a boolean opt-in on a scalar module match setting"
+    end
     if fields.description ~= nil and not isstring(fields.description) then
         return nil, "the description must be a string"
     end
@@ -234,7 +238,7 @@ function settingsLib._CheckDef(owner, ownerKind, key, decl)
     local def = {
         id = owner .. "." .. key, owner = owner, ownerKind = ownerKind, key = key, type = kind, scope = scope,
         label = isstring(fields.label) and fields.label or key,
-        description = fields.description
+        description = fields.description, weaponPlaylist = fields.weaponPlaylist
     }
     local err = nil
     if kind == "int" or kind == "float" then err = checkRange(def, fields) end
