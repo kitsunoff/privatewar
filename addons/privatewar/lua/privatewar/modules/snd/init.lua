@@ -87,6 +87,18 @@ function lib.AdmitRoster(state)
     end
 end
 
+---The actor's own ray, independent of the input that requests an interaction.
+---@param ply Player
+---@param point Vector
+---@return boolean
+local function clearRay(ply, point)
+    local trace = util.TraceLine({ start = ply:EyePos(), endpos = point + Vector(0, 0, 8),
+        filter = { ply, PW._SND.bomb }, mask = MASK_SOLID })
+    return not trace.Hit or trace.Fraction >= 0.98
+end
+
+local useRange2 = 256 * 256
+
 ---@param state PW.SNDState
 ---@param ply Player
 ---@return boolean
@@ -96,10 +108,25 @@ local function clear(state, ply)
         if state.carrier ~= lib.Identity(ply) or not ply:KeyDown(IN_USE) then return false end
         for _, site in ipairs(state.map.sites) do if lib.Inside(site, ply:GetPos()) then point = site.approach end end
     end
-    if ply:GetPos():DistToSqr(point) > 256 * 256 then return false end
-    local trace = util.TraceLine({ start = ply:EyePos(), endpos = point + Vector(0, 0, 8),
-        filter = { ply, PW._SND.bomb }, mask = MASK_SOLID })
-    return not trace.Hit or trace.Fraction >= 0.98
+    return ply:GetPos():DistToSqr(point) <= useRange2 and clearRay(ply, point)
+end
+
+function lib.CanApproachUse(ply, target)
+    local pos, zone = ply:GetPos(), target.zone
+    if target.action == "plant" then
+        if zone and not lib.Inside(zone, pos) then return false end
+        if pos:DistToSqr(target.pos) > useRange2 then return false end
+    elseif (zone and zone.pos ~= target.pos) or not lib.InDefuseRange(pos, target.pos) then
+        return false
+    end
+    -- The mode revalidates a held input every server step, including obstructions. No second ray for its holder.
+    local mode = PW.ActiveMode --[[@as PW.SNDMode?]]
+    local state = mode and mode._SND
+    local hold = state and state.interaction
+    if hold and hold.userId == ply:UserID() and hold.generation == target.revision and hold.action == target.action then
+        return true
+    end
+    return clearRay(ply, target.pos)
 end
 
 function lib.Actors(state)
@@ -113,10 +140,14 @@ function lib.Actors(state)
     return out
 end
 
-function lib.Invalidate(state)
+function lib.Invalidate(state, departing)
+    local held = state.interaction
+    local keep = departing and held and held.userId ~= departing and held.action or nil
     for _, site in ipairs(state.map.sites) do
         for _, action in ipairs({ "plant", "hold", "defuse" }) do
-            PW.Notify("PW_ObjectiveInvalidated", "snd_" .. site.id .. "_" .. action, state.generation)
+            if action ~= keep then
+                PW.Notify("PW_ObjectiveInvalidated", "snd_" .. site.id .. "_" .. action, state.generation)
+            end
         end
     end
     PW.Notify("PW_ObjectiveInvalidated", "snd_bomb", state.generation)
@@ -142,7 +173,7 @@ PW.HookFor(MODULE, "PlayerDisconnected", function(_, ply)
     local mode = active()
     local state = mode ~= nil and mode._SND or nil
     if state == nil then return end
-    lib.Invalidate(state)
+    lib.Invalidate(state, ply:UserID())
     lib.Disconnect(state, lib.Identity(ply), ply:UserID(), lib.DropPoint(state, ply), CurTime())
     lib.Physical(state)
 end)

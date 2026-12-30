@@ -353,6 +353,45 @@ return {
             end
         },
         {
+            name = "Cover: a short armed crossing keeps aim on one recognized threat, not during an emergency",
+            func = function()
+                stub(tactics(), "Random").returns(0)
+                local a = enemy("a")
+                local seen = contact(a, Vector(900, 0, 0), true)
+                local point = Vector(-120, 160, 0)
+                local spot = cover({ pos = point, peek = point })
+                local b = board(facts({ hurtAt = now - 0.5, cover = spot }), { seen })
+                expect(brainFor(b)(now)).to.equal("take_cover")
+                expect(must(b.intent).sprint == true).to.beFalse()
+                expect(b.target).to.equal(a)
+                local hurt = board(facts({ health = 30, cover = spot }), { seen })
+                expect(brainFor(hurt)(now)).to.equal("take_cover")
+                expect(must(hurt.intent).sprint).to.beTrue()
+                local many = board(facts({ cover = spot }), { seen, contact(enemy("b"), Vector(800, 0, 0), true) })
+                expect(brainFor(many)(now)).to.equal("take_cover")
+                expect(must(many.intent).sprint).to.beTrue()
+            end
+        },
+        {
+            name = "Cover: a long escape can finish as an aimed walk without restarting sprint",
+            func = function()
+                stub(tactics(), "Random").returns(0)
+                local a = enemy("a")
+                local f = facts({ hurtAt = now - 0.5, cover = cover() })
+                local b = board(f, { contact(a, Vector(900, 0, 0), true) })
+                local think = brainFor(b)
+                expect(think(now)).to.equal("take_cover")
+                expect(must(b.intent).sprint).to.beTrue()
+                f.pos = Vector(-80, 60, 0)
+                expect(think(now + 0.1)).to.equal("take_cover")
+                expect(must(b.intent).sprint == true).to.beFalse()
+                expect(b.target).to.equal(a)
+                f.pos = Vector()
+                think(now + 0.2)
+                expect(must(b.intent).sprint == true).to.beFalse()
+            end
+        },
+        {
             name = "Sprint rules: long legs by mobility; never backwards; the next behaviour drops the sprint",
             func = function()
                 local lib = tactics()

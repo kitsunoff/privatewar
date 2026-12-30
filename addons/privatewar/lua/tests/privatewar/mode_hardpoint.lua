@@ -39,6 +39,35 @@ return {
     groupName = "PW Hardpoint rules",
     cases = {
         {
+            name = "Hardpoint support: only spare bots screen a secure occupied hill; prefer incumbents",
+            func = function()
+                local hp = lib()
+                local state = hp.NewState(layout(), fixtureRules(), 0, 1)
+                ---@type table<integer, boolean>
+                local bots = { [7] = true, [2] = true, [4] = true, [5] = false }
+                expect(hp.SupportSlots(state, 1, bots, 0, 2, {})).to.deepEqual({})
+                state.control = 1
+                local two = hp.SupportSlots(state, 1, bots, 0, 2, {})
+                expect(two[2]).to.beNil()
+                expect(two[4]).to.beNil()
+                expect(two[5] ~= nil and two[7] ~= nil and two[5] ~= two[7]).to.beTrue()
+                expect(hp.SupportSlots(state, 1, bots, 0, 3, {})).to.deepEqual({ [5] = 1 })
+                expect(hp.SupportSlots(state, 1, bots, 1, 3, {})).to.deepEqual(two)
+                bots[1] = true
+                two[1] = 3
+                local again = hp.SupportSlots(state, 1, bots, 0, 2, two)
+                expect(again[2] == nil and again[4] == nil).to.beTrue()
+                bots[2] = nil
+                expect(hp.SupportSlots(state, 1, bots, 0, 2, again)[1]).to.beNil()
+                expect(hp.SupportSlots(state, 1, { [1] = true }, 0, 2, {})).to.deepEqual({})
+                expect(hp.SupportSlots(state, 1, { [1] = false, [2] = false }, 0, 2, {})).to.deepEqual({})
+                state.contested = true
+                expect(hp.SupportSlots(state, 1, bots, 0, 2, two)).to.deepEqual({})
+                state.control, state.contested = 2, false
+                expect(hp.SupportSlots(state, 1, bots, 0, 2, two)).to.deepEqual({})
+            end
+        },
+        {
             name = "Hardpoint: configurable preset has positive finite clamped settings and no policy knobs",
             func = function()
                 local mode = must(PW.Modes.Get("hardpoint"))

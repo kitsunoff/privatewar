@@ -5,7 +5,7 @@ Private War 1.6 · 2026-12-30 · Proposal, not authorization to change gameplay 
 Start with **plant eligibility** and **the route to Alley**, not global Utility AI tuning. A bot can hold the
 right order and still fail to arrive, stop too early, or lose time to combat. Measure those failures separately.
 This is a cross-mode experiment guide, not a second backlog. The [Hardpoint record](../changes/in-progress/objective-bot-crowding.md#16-field-evidence-hardpoint-on-de_port)
-and [S&D rework](../changes/planned/snd-rework-research.md#phase-study-after-hardpoint) own scope and status.
+and [S&D rework](../changes/in-progress/snd-rework-research.md#phase-study-after-hardpoint) own scope and status.
 
 ## How to read the evidence
 

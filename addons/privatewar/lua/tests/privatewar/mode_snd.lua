@@ -34,6 +34,17 @@ local function planted()
     return state, list
 end
 
+---@return PW.SNDState, PW.SNDActor[]
+local function squad()
+    local list = actors()
+    list[1].id, list[2].id = "bot:1", "bot:2"
+    for i = 3, 5 do
+        list[i] = { id = i == 5 and "human:5" or "bot:" .. i, userId = i, team = i == 3 and 1 or 2,
+            alive = true, pos = Vector(100, 0, 0), use = false, clear = true, generation = 1 }
+    end
+    return lib().NewRound(layout(), list, 0, 1, list[1].id, "A"), list
+end
+
 ---@param userId integer
 ---@param steamId string
 ---@return Player
@@ -46,6 +57,84 @@ end
 return {
     groupName = "PW Search and Destroy",
     cases = {
+        { name = "SND: unrelated casualties cannot invalidate an accepted use visit", func = function()
+            local s, a = squad()
+            local mode = setmetatable({ _SND = s, _Rounds = { phase = "round" } },
+                { __index = must(PW.Modes.Get("snd")) }) --[[@as table<string, any>]]
+            local function victim(id)
+                return { UserID = function() return id end, IsBot = function() return true end,
+                    SetNW2Bool = function() end }
+            end
+            local interrupted = false
+            stub(PW, "Notify").with(function(event, key)
+                if event == "PW_ObjectiveInvalidated" and key == "snd_A_plant" then interrupted = true end
+            end)
+            stub(must(PW.MatchRules), "ScoreKill").with(function() end)
+            stub(lib(), "Physical").with(function() end)
+            stub(lib(), "DropPoint").returns(Vector())
+            lib().Step(s, 0, a)
+            mode:PW_PlayerKilled(victim(3))
+            expect(interrupted).to.beFalse()
+            expect(must(s.interaction).userId).to.equal(1)
+            mode:PW_PlayerKilled(victim(1))
+            expect(interrupted).to.beTrue()
+            expect(s.interaction).to.beNil()
+        end },
+        { name = "SND: accepted use protects only the actual holder until release", func = function()
+            local s, a = squad()
+            local mode = setmetatable({ _SND = s, _Rounds = { phase = "round" } },
+                { __index = must(PW.Modes.Get("snd")) }) --[[@as table<string, any>]]
+            local holder = { UserID = function() return 1 end, IsBot = function() return true end }
+            local mate = { UserID = function() return 3 end, IsBot = function() return true end }
+            expect(mode:PW_CanRunBotBehavior(holder, "fight")).to.beTrue()
+            lib().Step(s, 0, a)
+            expect(mode:PW_CanRunBotBehavior(holder, "objective")).to.beTrue()
+            expect(mode:PW_CanRunBotBehavior(holder, "take_cover")).to.beFalse()
+            expect(mode:PW_CanRunBotBehavior(mate, "take_cover")).to.beTrue()
+            a[1].use = false
+            lib().Step(s, 1, a)
+            expect(mode:PW_CanRunBotBehavior(holder, "take_cover")).to.beTrue()
+        end },
+        { name = "SND squad: escort the chosen site without sharing the carrier's use or revealing the draw",
+            func = function()
+                local s, a = squad()
+                local attack, defense = lib().Objectives(s, 1), lib().Objectives(s, 2)
+                expect(#attack).to.equal(2)
+                expect(attack[1].action).to.equal("plant")
+                expect(attack[1].eligible).to.deepEqual({ [1] = true })
+                expect(attack[2].action).to.equal("hold")
+                expect(attack[2].eligible).to.deepEqual({ [3] = true })
+                expect(attack[2].pos).to.equal(attack[1].pos)
+                s.attackSite = "B"
+                expect(lib().Objectives(s, 2)).to.deepEqual(defense)
+                expect(lib().Objectives(s, 1)[2].pos).to.equal(s.map.sites[2].approach)
+                lib().Death(s, a[1].id, 1, a[1].pos, 1)
+                expect(#lib().Objectives(s, 1)).to.equal(1)
+                expect(lib().Objectives(s, 1)[1].action).to.equal("collect")
+            end },
+        { name = "SND squad: one nearby defuser, support, human priority and prompt takeover",
+            func = function()
+                local s, a = squad()
+                lib().Step(s, 0, a)
+                lib().Step(s, 5, a)
+                local retake = lib().Objectives(s, 2)
+                expect(retake[1].action).to.equal("defuse")
+                expect(retake[1].eligible).to.deepEqual({ [4] = true })
+                expect((retake[1].urgency or 0) > 0).to.beTrue()
+                expect(retake[2].action).to.equal("hold")
+                expect(retake[2].eligible).to.deepEqual({ [2] = true })
+                local guard = lib().Objectives(s, 1)
+                expect((guard[1].urgency or 0) > 0).to.beTrue()
+                a[5].pos, a[5].use = s.pos, true
+                lib().Step(s, 6, a)
+                expect(must(s.interaction).userId).to.equal(5)
+                expect(lib().Objectives(s, 1)).to.deepEqual(guard)
+                for _, obj in ipairs(lib().Objectives(s, 2)) do expect(obj.action).to.equal("hold") end
+                a[5].use = false
+                lib().Death(s, a[4].id, 4, a[4].pos, 6.1)
+                lib().Step(s, 6.2, a)
+                expect(lib().Objectives(s, 2)[1].eligible).to.deepEqual({ [2] = true })
+            end },
         { name = "SND: the registered mode is labelled beta in its player-visible name", func = function()
             expect(must(PW.Modes.Get("snd")).Name).to.equal("(BETA) Search and Destroy")
         end },

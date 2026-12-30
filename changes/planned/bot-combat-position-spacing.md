@@ -13,4 +13,4 @@ take cover or push bots into worse positions solely to reach a spacing target.
   a position when the owner dies or moves away. Keep position queries bounded.
 - This is distinct from [narrow-passage yielding](bot-narrow-passage-yielding.md) and
   [objective crowding](../in-progress/objective-bot-crowding.md). Reuse findings in the
-  [Search & Destroy research](snd-rework-research.md) without duplicating shared movement work.
+  [Search & Destroy research](../in-progress/snd-rework-research.md) without duplicating shared movement work.

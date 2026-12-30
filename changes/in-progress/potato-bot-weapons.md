@@ -159,7 +159,7 @@ camera ownership, eligible targets or team restrictions here.
 [profile-type]: ../../addons/privatewar/lua/privatewar/types/potato.lua#L9-L27
 [profile-api]: ../../docs/api/adapter.md#L493-L516
 [spectator]: ../../addons/privatewar/lua/privatewar/modules/lobby/sv_spectator.lua#L65-L94
-[snd]: ../planned/snd-rework-research.md#investigation-tracks
+[snd]: snd-rework-research.md#investigation-tracks
 [profile-tests]: ../../addons/privatewar/lua/tests/privatewar/integration_potato.lua#L54-L114
 [runtime-tests]: ../../addons/privatewar/lua/tests/privatewar/weapons_potato.lua#L124-L194
 [give-tests]: ../../addons/privatewar/lua/tests/privatewar/weapons_potato_give.lua#L146-L155

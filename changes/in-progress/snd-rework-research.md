@@ -1,13 +1,37 @@
 # Search & Destroy rework research and decomposition
 
-Status: `planned`
+Status: `in-progress`
 Recorded: 2026-12-27
 
 Updated: 2026-12-30
 
-Start with a code audit, not a runtime rewrite. Deliver an evidence-backed defect breakdown, ownership and API
-boundaries, ordered implementation slices, existing and missing tests, and the decisions that need approval.
-Preserve the current [mode](../../design/02-modes.md) and [bot](../../design/07-bots.md) rules until revised.
+## Approved bot trial
+
+The maintainer authorized A–H on 2026-12-30, superseding the research-only gate below for bot behavior, not
+spectator features or changes to the game rules. The historical study below predates the integration control.
+
+Four rounds on the 1.6 integration (5v5 Veteran, nonplaying host, de_port) reached the fourth round across the
+swap boundary. One B plant, no A plant, no defuse. No living retaker within 320 units in any of 45 planted
+samples; 89/92 live guards outside that distance. Of 450 actual selection calls for the ordered defuser,
+339 chose search or third-party combat while the objective was ready; only 21 chose the objective. The observer
+recorded the existing selector's inputs and result without another roll. A cached weight inversion alone is not
+a bug. The trial keeps global selection intact and tests local orders and holder protection instead.
+
+In a separate four-round candidate run the bots planted at B once and at A twice. All three accepted plants
+finished in five seconds via ordinary Use; no out-of-range plant sample was observed. In round four, after
+the side swap, one defuse started 10.13 s after plant and finished in 7.5 s. No sampled overlapping users.
+Of 370 live guard samples 50 were outside 320 units, and 324 ran objective. The assigned retaker chose
+objective 760 times in 987 decisions, with survival responses still available. No retaker within 320 in
+90 of 99 planted bins: improved entry is not consistent. These are independent runs, not matched site draws;
+counts of actor checks and selection calls are not attempt counts. The original container case is unresolved.
+
+An additional four-round control and two more candidate sets changed the denominators. Across eight control
+rounds: four B plants, eight interrupted plant holds, zero defuses, 328/354 guard samples beyond 320 units.
+Across twelve candidate rounds: four A and four B plants, no interrupted plant holds, two successful defuses,
+154/910 guard samples beyond 320. One later defuse was interrupted after about 1.8 seconds. Retake participation
+remains uneven. The actor sampler saw three control bins with two concurrent users and none in the trial.
+One owner-local fix also preserves accepted use through unrelated deaths or disconnects; leaving the objective,
+release, loss of the actual holder, role change, phase change and deadlines still apply. No hidden state is sent.
 
 ## Investigation tracks
 

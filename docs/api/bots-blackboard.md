@@ -267,7 +267,10 @@ and the equipment and streak use (item 3).
   `intent.view`; not written while `PW.BotAim.OwnsView` is true, the aim then clears both, see "View ownership") and its own `IN_*` bits of
   `intent.buttons` (removed again when the goal ends). The stuck ladder, in the order of `07 d.6`: jump, crouch, back
   off, side step, repath, give up; one rung per 1 s window in which the remaining path length dropped by less than 24
-  units. Doors (`prop_door_rotating`, `func_door`, `func_door_rotating`) within 72 units of the eyes ahead: `+use`
+  units, unless the bot landed at least 24 units higher. `StuckStep` takes optional grounded Z after its
+  options; airborne samples and bouncing back to the previous landing do not count. Being closer to the next
+  waypoint cannot skip a climb more than 64 units above the actor.
+  Doors (`prop_door_rotating`, `func_door`, `func_door_rotating`) within 72 units of the eyes ahead: `+use`
   once, wait 0.75 s, again after 1.5 s. Ladders are not planned over (the graph of `PW.BotNav` has no ladder links);
   a bot already on a ladder looks toward the next waypoint and walks forward (the follower then writes `intent.view`
   itself, unstepped, even while the aim owns it).
@@ -344,12 +347,17 @@ PW.BotNav.Neighbours(id) -> integer[]           -- read-only adjacency of an are
 | Function | Meaning |
 | --- | --- |
 | `PW.BotGoal.SharedEdge(a, b) -> { from, to }?` | The overlap segment of two axis-aligned area rectangles (`PW.BotAreaExtent`, `{ lo, hi }`); `nil` when they do not touch or differ in height by more than a step drop |
-| `PW.BotGoal.PortalPoint(from, to, t, margin?) -> Vector` | The point at fraction `t` of the segment, clamped at least `margin` (default 16, half a hull width) from both ends |
+| `PW.BotGoal.PortalPoint(from, to, t, margin?, mate?) -> Vector` | The point at fraction `t` of the segment, clamped at least `margin` (default 16, half a hull width) from both ends. An optional allied waypoint biases the crossing on wide portals. |
 | `PW.BotGoal.PortalT(seed, botId, areaId) -> number` | `0.2 + 0.6 x Hash01(SubSeed(seed, botId), areaId)` |
 
 Waypoints enter each next area at its portal point instead of the closest point. Fallback to the closest point when
 the shared edge is shorter than 48 units, on a drop or without an edge. The step count and the final point are
 unchanged. Cost: two extent reads per path step when a path arrives, nothing per tick.
+
+For an objective path, `path.areas` retains the area IDs of the search. At path delivery only, compare the
+first six directed portals with the next six of one nearby moving ally (within 224 units). If both traverse
+the same opening at least 160 units wide, prefer up to 96 units of lateral spacing on the same edge. No
+extra path query, cost layer, collision change, lasting reservation or change to oncoming yielding.
 
 ### Via-point lanes (`bots_objectives`, `sh_lanes.lua`; `objective_actions/plant.lua`)
 
@@ -401,6 +409,14 @@ plus `cfg.walkMargin` (900) units.
 | `PW.BotTactics.WalkGuard(intent, f) -> boolean` | On the 5 Hz facts tick: drops a travel sprint that reached a walk zone (`intent.sprint` and `f.travelSprint` cleared); true when it did |
 
 `Travel` does not start a sprint inside a zone and records `tactics.travelSprint` and `tactics.walkZones` when it does.
+
+### Finishing a cover run
+
+During a survival sprint to cover, an armed, non-reloading bot at or above the low-health threshold can
+finish the last 224 units at a walk when it has one visible threat, recognized within the last 0.4 seconds.
+It gives the threat back to aim and keeps the same movement goal. This is a one-way change for the run;
+critical health or multiple visible enemies still permit an emergency sprint. Neither `MoveKeys` nor the
+weapon's sprint-to-fire, reaction, flash, settling and line-of-fire gates change.
 
 ### Carrier focus (`bots_tactics`, `sh_carrier.lua`)
 
@@ -907,10 +923,10 @@ legacy callers and Domination behavior stay valid; no additional engine scans or
 | --- | --- |
 | `PW.BotObjective.eligible?: table<integer, boolean>` | Server-only allow-set keyed by current `Player:UserID()`. Absent = all eligible; empty = none. Only positive integer keys with value exactly `true` survive sanitization. A malformed present allow-set rejects the objective, never becomes unrestricted. The mode supplies only role/roster/carrier eligibility, not hidden enemy facts. |
 | `PW.BotObjective.revision?: integer` | Nonnegative generation of this objective visit/state. Absent keeps legacy identity. A changed revision invalidates the previous order and interaction immediately, even inside a sticky capture/hold; stable id/action/revision keeps existing anti-dither behavior. Round/visit ids must not be reused within a match. |
-| `action = "plant" or "defuse"` | `pos` is a reachable interaction point, `radius` the authoritative maximum use distance, not a loose nav arrival radius. Require `eligible`, `revision`, finite position and positive finite radius for these new actions. No duration/progress field: the mode alone owns hold validation, clock and verdict. |
+| `action = "plant" or "defuse"` | `pos` is the interaction point. S&D plant `radius` is the site radius, not permission to press Use. Defuse `radius` is 72. Require `eligible`, `revision`, finite position and positive finite radius. The mode alone owns hold validation, clock and verdict. |
 | `PW.BotCommander.Sanitize(raw: any) -> PW.BotObjective[]` | Promote the existing private sanitizer to a pure shared function; copy only documented fields, including a copied allow-set/revision; no callbacks, roles, entity references, enemy positions or arbitrary metadata. Reject malformed new fields and duplicate ids; never mutate the source. Legacy actions keep their existing behavior/defaults. |
 | `PW.BotCommander.Eligible(objective: PW.BotObjective, botId: integer) -> boolean` | Shared pure allow-set predicate used before every assignment/retention and local fallback choice, and rechecked by the behavior before holding use. Missing module must fail closed for restricted/new actions, not make them unrestricted. |
-| `PW.BotObjective.zone?: PW.BotObjectiveZone` | Optional authoritative cylinder `{ pos: Vector, radius: number, above: number, below: number }`, finite position/dimensions, positive radius, nonnegative vertical bounds. Whitelist and copy it through sanitizer/fallback. Actual and projected nav arrival must be inside this cylinder; never trust a projected `arrived` flag alone. |
+| `PW.BotObjective.zone?: PW.BotObjectiveZone` | Optional navigation cylinder `{ pos: Vector, radius: number, above: number, below: number }`, finite position/dimensions, positive radius, nonnegative vertical bounds. Whitelist and copy it through sanitizer/fallback. Scoring and planting require actual containment; defuse uses a sphere. Hardpoint support is not a scoring arrival. |
 | `PW.BotCommander.ArrivalFits(objective, projected, radius) -> boolean` | Shared pure helper: the entire horizontal arrival disc and projected height must fit the authoritative cylinder. The objective behavior validates immediately after `SetGoal`, clearing an invalid projected goal synchronously, and separately checks actual position/height before holding. Legacy objectives without a cylinder keep their existing behavior. |
 | `PW_PlayerTeamChanging(ply, from, to, reason)` | Synchronous server notification before team mutation; brain stops its stack. Humans and bots both trigger invalidation because every bot's relationships may change. |
 | `PW_PlayerTeamChanged(ply, from, to, reason)` | Synchronous server notification after team/manager-board mirror update. Commander clears orders/hunt and its retained assignment state for all managed bots; each other owner clears only its own state. |
@@ -921,6 +937,12 @@ orders release immediately, even with the same id/action/revision. For local fal
 an ineligible best candidate must not hide an eligible second candidate. Preserve approved fields through
 `PW.BotObjectives.Resolve`, including its fallback. Re-resolve current generation/eligibility before
 interaction rather than trusting a one-second-old commander order. No new defend-cap bypass is proposed.
+
+For S&D, `PW.SND.CanApproachUse(ply, target)` checks actor-local geometry independently of Use. Plant requires
+site containment and at most 256 units in 3D to the approach. Defuse uses `InDefuseRange` (72 units in 3D),
+even outside its smaller navigation cylinder. The same server eye ray applies to both; an accepted holder
+relies on continued server validation. One direct leg and up to four offsets per visit precede a bounded pause.
+Legacy objectives without zones retain their distance semantics.
 
 For plant/defuse the behavior approaches through `SetGoal`, verifies actual distance (not only projected nav
 arrival), stops locomotion/sprint, looks at the public interaction point and holds `IN_USE` through ordinary

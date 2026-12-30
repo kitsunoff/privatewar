@@ -25,7 +25,8 @@ local function context(bot, action)
     ctx.Intent = function() return board.intent end
     ctx.ClearGoal = function() board.goal = nil end
     ctx.SetGoal = function(_, point, radius, priority)
-        board.goal = { point = point, radius = radius, priority = priority, status = "moving", since = CurTime() }
+        board.goal = { point = point, projected = point, radius = radius, priority = priority,
+            status = "moving", since = CurTime() }
         return true, "moving"
     end
     ctx.GoalStatus = function() return board.goal ~= nil and board.goal.status or nil end
@@ -98,6 +99,29 @@ local function cleanupInput(state)
     if state.parkInputBot ~= nil then state.parkInputBot() end
 end
 
+---Exercise the real objective handler without moving the actor or granting progress.
+---@param bot Player
+---@param action string
+---@param offset Vector
+---@param use boolean
+---@param check function
+local function checkApproach(bot, action, offset, use, check)
+    local ctx, behavior = context(bot, action)
+    local target = must(ctx.order).objective
+    -- Subtract toward zero to keep an exact boundary across float exponent changes at arbitrary spawns.
+    local origin = bot:GetPos()
+    if origin.x > 0 then offset.x = -offset.x end
+    target.pos = origin + offset
+    assert(target.pos:DistToSqr(origin) == offset:LengthSqr(), "fixture changed the interaction distance")
+    target.radius = action == "plant" and 320 or 72
+    target.zone = { pos = target.pos, radius = action == "plant" and 320 or 48, above = 96, below = 16 }
+    PW.Call(behavior, "OnStart", bot, ctx)
+    PW.Call(behavior, "Update", bot, ctx)
+    check(bit.band(ctx:Intent().buttons, IN_USE) ~= 0).to.equal(use)
+    if not use then check(must(ctx.board.goal).point).to.equal(target.pos) end
+    PW.Call(behavior, "OnEnd", bot, ctx)
+end
+
 return {
     groupName = "PW SND ordinary input",
     beforeAll = function(state)
@@ -112,6 +136,59 @@ return {
         if bot ~= nil and IsValid(bot) then must(PW.BotInput).SetScripted(bot, nil) bot:Kick("SND input finished") end
     end,
     cases = {
+        { name = "SND input: plant needs the 3D approach range even inside a wide site", func = function(state)
+            local bot = must(state.bot --[[@as Player?]])
+            spawnFixtureBot(bot)
+            stub(util, "TraceLine").with(function() return { Hit = false, Fraction = 1 } end)
+            checkApproach(bot, "plant", Vector(255, 0, 0), true, expect)
+            checkApproach(bot, "plant", Vector(256, 0, 0), true, expect)
+            checkApproach(bot, "plant", Vector(257, 0, 0), false, expect)
+            checkApproach(bot, "plant", Vector(250, 0, -80), false, expect)
+        end },
+        { name = "SND input: defuse uses the sphere rather than the navigation cylinder", func = function(state)
+            local bot = must(state.bot --[[@as Player?]])
+            spawnFixtureBot(bot)
+            stub(util, "TraceLine").with(function() return { Hit = false, Fraction = 1 } end)
+            checkApproach(bot, "defuse", Vector(72, 0, 0), true, expect)
+            checkApproach(bot, "defuse", Vector(73, 0, 0), false, expect)
+            checkApproach(bot, "defuse", Vector(40, 0, 0), true, expect)
+            checkApproach(bot, "defuse", Vector(40, 0, -64), false, expect)
+        end },
+        { name = "SND input: a blocked ray keeps the carrier moving instead of holding use", func = function(state)
+            local bot = must(state.bot --[[@as Player?]])
+            spawnFixtureBot(bot)
+            stub(util, "TraceLine").with(function() return { Hit = true, Fraction = 0.5 } end)
+            checkApproach(bot, "plant", Vector(180, 0, 0), false, expect)
+            checkApproach(bot, "defuse", Vector(40, 0, 0), false, expect)
+        end },
+        { name = "SND input: rejected arrivals try bounded distinct alternatives and release on success",
+            func = function(state)
+                local bot = must(state.bot --[[@as Player?]])
+                spawnFixtureBot(bot)
+                local blocked = true
+                stub(util, "TraceLine").with(function() return { Hit = blocked, Fraction = blocked and 0.5 or 1 } end)
+                local ctx, behavior = context(bot, "plant")
+                PW.Call(behavior, "OnStart", bot, ctx)
+                local attempts, last = 0, nil
+                for _ = 1, 10 do
+                    PW.Call(behavior, "Update", bot, ctx)
+                    expect(bit.band(ctx:Intent().buttons, IN_USE)).to.equal(0)
+                    local goal = ctx.board.goal
+                    if goal ~= nil and goal.status == "moving" then
+                        if last ~= nil then expect(goal.point:Distance(last) > 8).to.beTrue() end
+                        expect(must(PW.BotCommander).ArrivalFits(must(ctx.order).objective, goal.point,
+                            goal.radius)).to.beTrue()
+                        attempts, last, goal.status = attempts + 1, goal.point, "arrived"
+                    end
+                    ctx.now = ctx.now + 0.25
+                end
+                expect(attempts >= 2 and attempts <= 5).to.beTrue()
+                blocked = false
+                PW.Call(behavior, "Update", bot, ctx)
+                expect(bit.band(ctx:Intent().buttons, IN_USE) ~= 0).to.beTrue()
+                expect(ctx.board.goal).to.beNil()
+                PW.Call(behavior, "OnEnd", bot, ctx)
+            end },
         { name = "SND input: plant defuse hold use and suspend end revision range release it", func = function(state)
             local bot = must(state.bot --[[@as Player?]])
             expect(IsValid(bot)).to.beTrue()

@@ -160,8 +160,16 @@ The shared follower records `frame.state.id` and `frame.state.revision` for matc
 brain invalidation (`bots_brain/sh_stack.lua`), and `PW.BotObjectives.ValidateGoal` clears a goal whose projected
 arrival does not fit the zone (`PW.BotCommander.ArrivalFits`). Earlier, before that shared implementation landed,
 the executable HP seam case was RED; it passes in the combined run below.
-Hardpoint emits one `hold` objective for the active visit, wants every eligible living bot of the requested team,
-and invalidates the previous identity on rotation, finish and cleanup. Without the shared invalidation API,
+Hardpoint emits one `hold` objective for the active visit. Every living eligible bot still receives the order;
+not all must enter the cylinder. `SupportSlots` counts actual allied occupants, including humans. Only after
+uncontested control and three occupants may spare bots cover nearby approaches. Small teams stay inside.
+An incoming bot continues its original trip until within 480 units; slot renumbering alone cannot restart it.
+The server refreshes
+roles once per second, favoring current occupants over incoming bots and retaining incumbents. `ScreenSlot`
+returns a visit-local slot or nil. Loss or contest clears roles on the occupancy sample. Support tries at most
+three nearby projected points with clear hulls and a clear world ray back to the zone, then falls back to
+ordinary in-zone hold. A support destination is never a scoring arrival. The mode invalidates the previous
+identity on rotation, finish and cleanup. Without the shared invalidation API,
 `Objectives` fails closed with an empty list rather than claiming legacy metadata stripping is safe.
 The existing `want = 0` sticky-hold case is characterization only, **not** runtime acceptance of rotation.
 Do not access private bot stores, override generic defender/anti-dither policy or fabricate enemy contacts.

@@ -212,7 +212,13 @@ function MODE:PW_CanTakeDamage(victim, attacker)
     end
 end
 
-function MODE:PW_CanRunBotBehavior() return playing(self --[[@as PW.SNDMode]]) end
+---@param bot Player?
+---@param behavior string?
+function MODE:PW_CanRunBotBehavior(bot, behavior)
+    if not playing(self --[[@as PW.SNDMode]]) then return false end
+    local hold = self._SND.interaction
+    return hold == nil or bot == nil or behavior == nil or behavior == "objective" or hold.userId ~= bot:UserID()
+end
 
 function MODE:PW_CanUseLoadoutKind()
     local rounds = self._Rounds --[[@as PW.RoundState?]]
@@ -225,7 +231,7 @@ end
 function MODE:PW_PlayerKilled(victim, attacker, dmg)
     local state = self._SND --[[@as PW.SNDState?]]
     if state == nil then return end
-    lib().Invalidate(state)
+    lib().Invalidate(state, victim:UserID())
     local now = CurTime()
     local open = playing(self --[[@as PW.SNDMode]])
         and now < (state.phase == "planted" and state.fuse or state.deadline)

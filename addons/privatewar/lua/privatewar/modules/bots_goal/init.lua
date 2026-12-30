@@ -109,6 +109,23 @@ local function finish(st, board, status, reason, blacklist)
     unregister(st)
 end
 
+---One nearby teammate's active route, sampled only when a new objective path arrives.
+---@param bot Player
+---@return PW.BotPath?
+local function nearbyPath(bot)
+    if not PW.IsEnemy then return nil end
+    local pos, path, best = bot:GetPos(), nil, 224 * 224
+    for other, state in pairs(PW._BotGoal.states) do
+        local moving = state.registered and other ~= bot and IsValid(other) and other:Alive()
+        local distance = moving and not PW.IsEnemy(bot, other) and other:GetPos():DistToSqr(pos) or math.huge
+        if distance < best then
+            local board = lib.BoardOf(other)
+            if board and board.path and board.path.areas then path, best = board.path, distance end
+        end
+    end
+    return path
+end
+
 ---@param st PW.BotGoalState
 ---@param token table
 ---@param handle PW.NavHandle
@@ -122,8 +139,10 @@ local function onPath(st, token, handle)
         finish(st, board, "unreachable", "no path", true)
         return
     end
-    local points = assert(lib._PathWaypoints)(handle, goal.projected or goal.point, st.bot:UserID())
-    board.path = { points = points, index = 1, partial = handle.partial, watch = assert(lib._PathWatch)(handle) }
+    local mate = goal.priority == "objective" and nearbyPath(st.bot) or nil
+    local points = assert(lib._PathWaypoints)(handle, goal.projected or goal.point, st.bot:UserID(), mate)
+    board.path = { points = points, areas = handle.path, index = 1, partial = handle.partial,
+        watch = assert(lib._PathWatch)(handle) }
     st.view = nil
     if st.repathed then
         lib.StuckRestartWindow(st.stuck, lib.Remaining(points, 1, st.bot:GetPos()))
@@ -276,7 +295,8 @@ local function follow(st, board, goal, path, now)
             return
         end
     end
-    local action = lib.StuckStep(st.stuck, lib.Remaining(path.points, path.index, pos), now)
+    local action = lib.StuckStep(st.stuck, lib.Remaining(path.points, path.index, pos), now, nil,
+        st.bot:OnGround() and pos.z or nil)
     if action == nil then st.repathed = false end
     if action == "give_up" then
         finish(st, board, "failed", "stuck", true)

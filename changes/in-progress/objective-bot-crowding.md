@@ -56,7 +56,65 @@ overhead: the longest frame collection and serialization took 21.4 ms, without a
   can strip attack. Neither cached visibility nor yaw proves muzzle LOS, looking at a wall, or a missed shot.
   Attack intent, held input, and previous-interval bullet hooks are different observations; 1 Hz misses short events.
 
-### Active boundary and next experiments
+### Integration control and route isolation
+
+The approved 1.6 control repeated the same 300-second profile (106:89, 96 empty frames, 33 with four or five
+allies, 14 aligned episodes). Team 1 again had no Alley entry (0/286 living samples). Combat explains some
+failed approaches, but not the isolated failure. One actor landed 37 units higher during recovery, backed off,
+fell and then skipped a landing 89 units above it because the exit was now closer. A world-only forward ray
+hit within 40 units on 31 non-recovery samples on that subsequent leg. The wall-facing observation is real;
+it is not evidence for overriding aim. A lone bot on the same climb lost the route after 46.3 seconds.
+After accounting for grounded progress and keeping a missed climb, a solo run reached Alley in 14.2 seconds,
+returned to Middle in 10.1 and reached Alley again in 16.5. A preceding trial ended during staging when the
+fixture missed arrival; check actual distance as well as the transient goal status. No map coordinates in AI.
+
+The first navigation-only repeat finished 99:99. Team 1 recorded 79/276 living samples inside Alley and
+team 2 recorded 31/291. Both entered, but the reverse side took 50 seconds. Spawn paths and combat vary;
+this does not show a universal speedup. Total empty frames remained at 96.
+
+### Allocation comparison
+
+Nine more complete 300-bin captures, same settings; trial order 2/3/all, all/3/2, 3/all/2. The middle
+block omitted the request-local ally cost in all three policies. No fixed combat or spawn seed. Scores below
+are team 1:team 2. Empty and crowded are observed frames across 900 bins per policy. Pairs use the standard
+96-unit, 20-degree, three-sample threshold. Over-budget counts are differences of cumulative scheduler counters.
+
+| Inner target | Scores | Empty | Four or five | All five | Episodes / comparable pairs | Over budget |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| All | 83:119, 91:114, 118:98 | 244 | 210 | 51 | 46 / 4698 | 563 |
+| Two | 87:95, 119:78, 66:102 | 318 | 39 | 6 | 45 / 4394 | 637 |
+| Three | 50:152, 48:170, 105:144 | 207 | 96 | 15 | 19 / 4097 | 1042 |
+
+Reject two: fewer crowded frames but more empty time. Three retained occupancy, but its initial implementation
+had more scheduler overruns. Of 144 observed outer goals 70 started beyond 480 units and only 22 ended with
+a sampled arrival. The follow-up keeps the inner route until nearby and ignores renumbering of active slots.
+All configurations still had failures to enter Alley. The initial allocation comparison is not a performance pass.
+
+### Transit trial
+
+The next three runs with local reassignment (65:132, 106:95, 65:106) had 302 empty bins, 64 crowded,
+five with all allies inside, 682 over-budget ticks and 33 close episodes in 4,658 comparable pair samples.
+Three unmodified 1.6 controls (106:89, 29:136, 103:110) had 297 empty, 110 crowded, 40 with all five,
+707 over-budget ticks and 27 episodes in 4,730 comparable pairs. The middle reassignment trial again had
+the experimental path penalty disabled. Do not infer a convoy improvement from the first allocation trials.
+
+Rejected the request-local A* penalty. On the real de_port graph, replaying 24 paired objective trips
+from the control episodes without historical combat costs changed only two choices, reducing shared next
+areas from 91 to 88 but increasing expansions from 4,008 to 4,132. Of 96 examined upcoming portals, 30
+were at least 160 units wide. The replacement trial adjusts the crossing on those openings only.
+
+The three play-build runs (115:127, 49:137, 118:59) had 274 empty frames, 74 with four or five allies,
+seven with all five, 605 combined points and 768 over-budget ticks. Team 1 entered Alley on two visits out
+of three, team 2 on three. Side-by-side samples fell from 91 to 83, but following rose from 211 to 237;
+34 episodes in 4,589 comparable pairs versus 27 in 4,730 controls. The wide-portal experiment is not a
+demonstrated convoy fix. The changed profile is a playtest candidate, not human acceptance or a speed claim.
+
+With collection off, two 50-second windows per team size compared the integration control with the prior
+local-reassignment build (before the portal replacement). At the same 5.64 ms budget the 10-bot totals were
+100 versus 103 over-budget ticks out of 6,666, and the 20-bot totals were 354 versus 390. Zero scheduler
+errors. These windows did not measure client FPS or certify the final portal change at 20 bots.
+
+### Original boundary and next experiments
 
 See the [ranked fix hypotheses](../../notes/41-bot-fix-hypotheses.md) for the Alley control, inner/outer
 allocation trial, shared transit and view checks, and criteria for rejecting each change.
@@ -86,7 +144,7 @@ The completed profile replaces the provisional long-capture plan, not the accept
 [locked Nix workflow](../../TASKS.md#make-targets-for-deck-development) with fresh permission and a free device.
 Require a single complete capture and result, and verify eligibility, bounds and restoration on success and failure.
 Keep raw captures private, with no production telemetry, HUD, or bot input changes. See the separate
-[S&D phase study](../planned/snd-rework-research.md#phase-study-after-hardpoint) for its own fixture and evidence.
+[S&D phase study](snd-rework-research.md#phase-study-after-hardpoint) for its own fixture and evidence.
 
 ## Historical report (2026-12-02)
 

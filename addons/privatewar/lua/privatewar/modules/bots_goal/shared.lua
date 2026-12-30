@@ -85,7 +85,7 @@ end
 
 function lib.StuckReset(state)
     state.level = 0
-    state.anchor = nil
+    state.anchor, state.landing = nil, nil
 end
 
 local epsilon = 1e-6
@@ -94,20 +94,25 @@ function lib.StuckRestartWindow(state, remaining)
     state.anchor = remaining
 end
 
-function lib.StuckStep(state, remaining, now, opts)
+function lib.StuckStep(state, remaining, now, opts, groundZ)
     local window = opts ~= nil and opts.window or 1
     local minProgress = opts ~= nil and opts.minProgress or 24
     if state.anchor == nil then
-        state.anchor, state.anchorTime = remaining, now
+        state.anchor, state.anchorTime, state.landing = remaining, now, groundZ
         return lib.StuckLadder[state.level]
     end
     if now - state.anchorTime + epsilon < window then return lib.StuckLadder[state.level] end
     local progress = state.anchor - remaining
     state.anchor, state.anchorTime = remaining, now
-    if progress >= minProgress then
+    -- A short vertical step can barely change distance to a waypoint across a railing. Count a new
+    -- grounded high-water mark, not the apex of a jump or repeated visits to the same ledge.
+    local climbed = groundZ and state.landing and groundZ - state.landing >= minProgress
+    if progress >= minProgress or climbed then
+        state.landing = groundZ or state.landing
         state.level = 0
         return nil
     end
+    if state.landing == nil then state.landing = groundZ end
     if state.level < #lib.StuckLadder then
         state.level = state.level + 1
         state.levelSince = now

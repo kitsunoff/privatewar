@@ -23,6 +23,7 @@
 
 ---The blackboard field `path` (writer: bots_goal): the waypoints the follower walks.
 ---@class PW.BotPath
+---@field areas? integer[] source area IDs, starting one entry before the first portal
 ---@field points Vector[] waypoints; the last one is the projected goal (or the end of a partial path)
 ---@field index integer the waypoint the bot is walking to
 ---@field partial boolean the path ends short of the goal (the search hit its iteration cap)
@@ -124,6 +125,7 @@
 ---@field level integer 0 = not stuck; else the rung of PW.BotGoal.StuckLadder
 ---@field anchor? number remaining path length at the start of the current window
 ---@field anchorTime number
+---@field landing? number grounded height at the last progress window
 ---@field levelSince number time the current rung started
 ---@field side integer +1 right, -1 left: the side of the next side step (alternates)
 
@@ -197,7 +199,8 @@
 ---Pure: feeds the remaining path length at now; once per window a window without progress (the length dropped by
 ---less than minProgress) climbs one rung, progress resets the ladder. Returns the action of the current rung, nil
 ---when the bot is not stuck.
----@field StuckStep fun(s: PW.BotStuckState, remaining: number, now: number, o?: PW.BotStuckOpts): PW.BotStuckAction?
+---@field StuckStep fun(s: PW.BotStuckState, remaining: number, now: number, o?: PW.BotStuckOpts,
+---    groundZ?: number): PW.BotStuckAction?
 ---Pure: a new path changes the remaining length: re-anchor the window on it, keep the rung and the window timing.
 ---@field StuckRestartWindow fun(state: PW.BotStuckState, remaining: number)
 ---Pure: the path length from pos through points[index..] (0 when the path is done).
@@ -232,7 +235,7 @@
 ---nil when they do not touch or one is more than 20 units above the other (a drop).
 ---@field SharedEdge fun(a: PW.BotAreaExtent, b: PW.BotAreaExtent): PW.BotEdge?
 ---Pure: the point at share t (0..1) along an edge, at least margin (default 16) units from both ends.
----@field PortalPoint fun(from: Vector, to: Vector, t: number, margin?: number): Vector
+---@field PortalPoint fun(from: Vector, to: Vector, t: number, margin?: number, mate?: Vector): Vector
 ---Pure: the edge share of one bot for one area in a round: 0.2 + 0.6 x a seeded hash of (seed, bot, area).
 ---@field PortalT fun(seed: integer, botId: integer, areaId: integer): number
 ---Pure (sh_watch.lua): the watch points of a path: centres of areas next to the path but not on it and hiding spots.
@@ -261,7 +264,7 @@
 ---Server: drops the goal and the path of a bot and stops its legs.
 ---@field ClearGoal? fun(bot: Player)
 ---Internal (server, sv_watch.lua): the waypoints of a finished path with per-bot portal entries.
----@field _PathWaypoints? fun(handle: PW.NavHandle, final: Vector, botId: integer): Vector[]
+---@field _PathWaypoints? fun(handle: PW.NavHandle, final: Vector, botId: integer, mate?: PW.BotPath): Vector[]
 ---Internal (server, sv_watch.lua): the watch points of a finished path.
 ---@field _PathWatch? fun(handle: PW.NavHandle): PW.BotWatchPoint[]
 ---Internal (server, sv_watch.lua): the walking view point of one follower tick.

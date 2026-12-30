@@ -171,6 +171,17 @@ function BEHAVIOR:Update(_, ctx)
         if cover == nil or cover.peek == nil then return PW.BotBrain.Done("no cover") end
         start(lib, ctx, st, cover)
     end
+    -- Let the follower finish a short crossing relative to the gun, not the next portal. Once the
+    -- bot slows down, don't toggle sprint at the threshold. The ordinary aim and input gates still apply.
+    if st.phase == "move" and st.sprint and threat.visible and ctx.now - threat.time <= 0.4 then
+        local facts = lib.FactsOf(ctx)
+        local cover = st.cover --[[@as PW.BotCover]]
+        if facts.pos:DistToSqr(cover.pos) <= 224 * 224 and lib.HealthFrac(facts) >= lib.Config.lowHealth
+            and facts.clip > 0 and not facts.reloading and visibleCount(ctx) == 1 then
+            st.sprint = false
+            lib.Run(ctx, false)
+        end
+    end
     local running = st.phase == "move" and st.sprint
     if not running and ctx.target ~= threat.ent then ctx:SetTarget(threat.ent) end
     return step(lib, ctx, st)

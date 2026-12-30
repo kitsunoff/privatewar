@@ -149,6 +149,32 @@ return {
             end
         },
         {
+            name = "Hardpoint support: do not restart a distant trip; screen nearby and collapse on loss",
+            func = function()
+                local target = objective(160)
+                local order = { id = target.id, type = "hold", since = 100, priority = 1, objective = target }
+                local ctx = context(1, order, Vector(-1500, 0, 0))
+                local slot = nil
+                stub(must(PW.Hardpoint), "ScreenSlot").with(function() return slot end)
+                stub(util, "TraceLine").with(function() return { Hit = false, Fraction = 1 } end)
+                update(ctx)
+                local trip = must(ctx.board.goal)
+                slot = 1
+                update(ctx)
+                expect(rawequal(ctx.board.goal, trip)).to.beTrue()
+                must(ctx.facts).pos = Vector(-300, 0, 0)
+                update(ctx)
+                local outer = must(ctx.board.goal)
+                expect(outer.point:Distance2D(target.pos) > 160).to.beTrue()
+                update(ctx)
+                expect(rawequal(ctx.board.goal, outer)).to.beTrue()
+                slot = nil
+                update(ctx)
+                local back = must(ctx.board.goal)
+                expect(must(PW.BotCommander).ArrivalFits(target, must(back.projected), back.radius)).to.beTrue()
+            end
+        },
+        {
             name = "Hardpoint crowding: assigned bots approach distinct contained arrival discs",
             func = function()
                 local target = objective(160)
@@ -516,6 +542,26 @@ return {
                 must(ctx.facts).mode = "snd"
                 update(ctx)
                 expect(must(ctx.board.goal).point).to.equal(target.pos)
+            end
+        },
+        {
+            name = "SND screen: release the old watch angle when moving, never clear another aim owner",
+            func = function()
+                PW.ActiveMode = must(PW.Modes.Get("snd"))
+                local hold = must(must(PW.ObjectiveActions).Get("hold")) --[[@as PW.ObjectiveAction]]
+                local target = objective(160)
+                local order = { id = target.id, type = "hold", since = 100, priority = 1, objective = target }
+                local ctx = context(1, order, Vector(-40, 0, 0))
+                local look = Vector(-600, 0, 64)
+                ctx.SetTarget = function(_, point) ctx.board.target = point end
+                ctx:SetGoal(Vector(100, 0, 0), 16, "objective")
+                must(PW.BotObjectives).LookAt(ctx, look)
+                hold:Update(ctx.bot, ctx, target, { goal = ctx.board.goal, watch = look })
+                expect(ctx.board.target).to.beNil()
+                local replacement = Vector(0, 400, 64)
+                must(PW.BotObjectives).LookAt(ctx, replacement)
+                hold:Update(ctx.bot, ctx, target, { goal = ctx.board.goal, watch = look })
+                expect(ctx.board.target).to.equal(replacement)
             end
         },
         {

@@ -10,7 +10,9 @@ function lib.Advance(points, index, pos, reach)
         local point = points[index]
         local within = (point - pos):Length2D() <= reach and math.abs(point.z - pos.z) <= stepHeight
         local nextPoint = points[index + 1]
-        local past = nextPoint ~= nil and pos:Distance(nextPoint) < point:Distance(nextPoint)
+        -- A sideways recovery on the floor below a climb can be closer to the exit without passing the landing.
+        local past = nextPoint ~= nil and point.z - pos.z <= stepHeight
+            and pos:Distance(nextPoint) < point:Distance(nextPoint)
         if not within and not past then break end
         index = index + 1
     end
@@ -138,12 +140,21 @@ function lib.SharedEdge(a, b)
     return nil
 end
 
-function lib.PortalPoint(from, to, t, margin)
+function lib.PortalPoint(from, to, t, margin, mate)
     local edge = to - from
     local length = edge:Length()
     if length <= 0 then return Vector(from.x, from.y, from.z) end
     local m = math.min(margin or 16, length / 2)
     local along = math.Clamp(math.Clamp(t, 0, 1) * length, m, length - m)
+    if mate and length >= 160 and math.abs(mate.z - from.z) <= 32 then
+        local used = (mate - from):Dot(edge) / length
+        local gap = along - used
+        if math.abs(gap) < 96 then
+            local safe = math.max(m, 24)
+            local preferred = used + (gap < 0 and -96 or 96)
+            along = math.Clamp(preferred, math.min(along, safe), math.max(along, length - safe))
+        end
+    end
     return from + edge * (along / length)
 end
 

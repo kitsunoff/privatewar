@@ -59,6 +59,8 @@
 ---@field siteCarrier? string server-only: the carrier the attack site was drawn for (a new carrier draws again)
 ---@field defendSites? table<integer, string> server-only: defender bot UserID -> the only site it holds this round
 ---@field interaction? PW.SNDInteraction
+---@field defuser? string server-only retake assignment or active holder
+---@field reviewAt? number next retake distance check
 ---@field completed? PW.SNDCompletion consumed by the mode after the authoritative step, never published
 ---@field winner? integer|false
 
@@ -76,6 +78,8 @@
 ---@class PW.SNDLib
 ---@field Validate fun(data: any): boolean, string?
 ---@field Inside fun(site: PW.SNDSite|PW.BotObjectiveZone, pos: Vector): boolean
+---@field InDefuseRange fun(pos: Vector, point: Vector): boolean
+---@field CanApproachUse fun(ply: Player, target: PW.BotObjective): boolean server: geometry only, never grants progress
 ---@field NewRound fun(map: PW.SNDMapData, actors: PW.SNDActor[], now: number, generation: integer,
 ---    carrierId: string?, attackSite: string?): PW.SNDState
 ---Pure: one site id drawn uniformly with random(n) -> 1..n (math.random); nil without sites. No round memory.
@@ -99,7 +103,7 @@
 ---@field AdmitRoster fun(state: PW.SNDState) server: release held participants and request owner placement
 ---@field Actors fun(state: PW.SNDState): PW.SNDActor[] server: authoritative current input/geometry samples
 ---@field Activate fun(map: PW.SNDMapData) server: validate current-world floor, hull and mutual nav routes
----@field Invalidate fun(state: PW.SNDState) server: synchronously release old objective inputs/orders
+---@field Invalidate fun(state: PW.SNDState, departing?: integer) server: preserve unrelated accepted use
 ---@field DropPoint fun(state: PW.SNDState, ply: Player): Vector server: usable ground or authored recovery
 ---@field Physical fun(state: PW.SNDState) server: one ordinary-sight bomb prop
 ---@field Clear fun() server: remove owned prop and clear presentation
@@ -137,5 +141,5 @@
 ---@field PW_CanJoinInProgress fun(self: PW.SNDMode): boolean
 ---@field PW_CanRespawn fun(self: PW.SNDMode): boolean
 ---@field PW_CanTakeDamage fun(self: PW.SNDMode, victim?: Player, attacker?: Entity): boolean?
----@field PW_CanRunBotBehavior fun(self: PW.SNDMode): boolean
+---@field PW_CanRunBotBehavior fun(self: PW.SNDMode, bot?: Player, behavior?: string): boolean
 ---@field PW_CanUseLoadoutKind fun(self: PW.SNDMode): boolean

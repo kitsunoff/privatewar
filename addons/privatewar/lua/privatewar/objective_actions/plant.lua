@@ -47,10 +47,41 @@ local function viaLeg(ctx, target, st, pos)
     return lib.LaneStep(lane, pos, status, ctx.now)
 end
 
+---One direct leg and at most four short offsets per visit. Never redraw a moving goal.
+---@param ctx PW.BotBrainCtx
+---@param target PW.BotObjective
+---@param st table<string, any>
+---@return PW.BotTransition
+local function approach(ctx, target, st)
+    local lib, brain = assert(PW.BotObjectives), assert(PW.BotBrain)
+    local goal = ctx.board.goal
+    if goal and goal == st.approach then
+        if goal.status == "moving" then return brain.Continue() end
+        ctx:ClearGoal()
+    end
+    local index = tonumber(st.attempt) or 0
+    if index > 4 then
+        st.exhausted = st.exhausted or ctx.now
+        if ctx.now - st.exhausted >= 3 then return brain.Done("interaction approaches exhausted") end
+        return brain.Continue()
+    end
+    local point, radius = target.pos, math.min(target.radius * 0.25, 16)
+    if index > 0 then
+        local angle = ((ctx.bot --[[@as Player]]):UserID() + index) * math.pi * 0.5
+        local distance = math.min(64, (target.zone and target.zone.radius or target.radius) * 0.6)
+        point = point + Vector(math.cos(angle), math.sin(angle), 0) * distance
+        radius = math.min(radius, distance * 0.4)
+    end
+    st.attempt = index + 1
+    local accepted = ctx:SetGoal(point, radius, "objective")
+    if accepted and lib.ValidateGoal(ctx, target) then st.approach = ctx.board.goal end
+    return brain.Continue()
+end
+
 ---@param _ Player
 ---@param ctx PW.BotBrainCtx
 ---@param target PW.BotObjective
----@param st table?
+---@param st table<string, any>?
 ---@return PW.BotTransition
 function OBJECTIVEACTION:Update(_, ctx, target, st)
     local lib, brain, commander = assert(PW.BotObjectives), assert(PW.BotBrain), PW.BotCommander
@@ -60,23 +91,24 @@ function OBJECTIVEACTION:Update(_, ctx, target, st)
         return brain.Done("interaction unavailable")
     end
     local pos = lib.Facts(ctx).pos
-    local via = (st ~= nil and not commander.Inside(target, pos)) and viaLeg(ctx, target, st, pos) or nil
+    local inside = commander.Inside(target, pos)
+    local snd = PW.SND
+    local ready = inside
+    if target.zone and snd and snd.CanApproachUse and (inside or target.action == "defuse") then
+        ready = snd.CanApproachUse(ctx.bot, target)
+    end
+    local via = (st ~= nil and not inside and not st.attempt) and viaLeg(ctx, target, st, pos) or nil
     if via ~= nil then
         ctx:SetGoal(via, 64, "objective")
         return brain.Continue()
     end
     local goal = ctx.board.goal
-    local lane = st ~= nil and st.lane --[[@as PW.BotLane?]] or nil
-    local last = lane ~= nil and lane.last or nil
-    if goal ~= nil and last ~= nil and goal.point:Distance(last) <= 32 then goal = nil end -- the finished via leg
-    if goal ~= nil and not lib.ValidateGoal(ctx, target) then
+    local last = st and st.lane and st.lane.last
+    if goal and not (last and goal.point:Distance(last) <= 32) and not lib.ValidateGoal(ctx, target) then
         return brain.Done("projected outside interaction zone")
     end
-    if not commander.Inside(target, pos) then
-        ctx:SetGoal(target.pos, math.min(target.radius * 0.25, 16), "objective")
-        lib.ValidateGoal(ctx, target)
-        return brain.Continue()
-    end
+    if not ready then return approach(ctx, target, st or {}) end
+    if st then st.attempt, st.approach, st.exhausted = nil, nil, nil end
     ctx:ClearGoal()
     lib.LookAt(ctx, target.pos + Vector(0, 0, 16))
     intent.sprint, intent.drive = false, nil
