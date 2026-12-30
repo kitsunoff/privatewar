@@ -308,13 +308,37 @@ function lib.Random()
     return math.random()
 end
 
-function lib.UseEquipment(ctx, slot)
+function lib._Equipment()
+    return rawget(PW, "Equipment")
+end
+
+function lib._BotThrowable(def)
+    return def.Category == "lethal" and isstring(def.Weapon) and def.Weapon ~= "" and def.NativeAmmo == nil
+        and rawget(def, "BotThrowable") == true
+end
+
+---@param equipment PW.BotEquipmentAccess
+---@param bot Player
+---@param slot string
+---@param pick PW.BotEquipmentPick
+---@return boolean
+local function currentPick(equipment, bot, slot, pick)
+    local index = pick.index
+    if equipment.Item(bot, slot, index) ~= pick.id or equipment.Count(bot, slot, index) <= 0 then return false end
+    local ref = equipment.EntryRef ~= nil and equipment.EntryRef(bot, slot, index) or nil
+    if ref ~= pick.ref then return false end
+    local def = equipment._Lookup(pick.id)
+    return def ~= nil and def.Weapon == pick.weapon and (not pick.throwable or lib._BotThrowable(def))
+end
+
+function lib.UseEquipment(ctx, slot, pick)
+    local index = pick ~= nil and pick.index or nil
     local injected = ctx._api.useEquipment
-    if injected ~= nil then return injected(ctx.bot, slot) == true end
-    local equipment = rawget(PW, "Equipment") --[[@as table<string, any>?]]
-    local use = equipment ~= nil and equipment.Use or nil
-    if not isfunction(use) then return false end
-    return use(ctx.bot, slot) ~= false
+    if injected ~= nil then return injected(ctx.bot, slot, index) == true end
+    local equipment = lib._Equipment()
+    if equipment == nil or equipment.Use == nil then return false end
+    if pick ~= nil and not currentPick(equipment, ctx.bot, slot, pick) then return false end
+    return equipment.Use(ctx.bot, slot, nil, index) ~= false
 end
 
 local movesFile = "privatewar/modules/bots_tactics/sh_moves.lua"

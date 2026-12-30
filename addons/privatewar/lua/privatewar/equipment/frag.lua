@@ -7,6 +7,8 @@
 EQUIPMENT.Name = "Frag"
 EQUIPMENT.Category = "lethal"
 EQUIPMENT.Count = 1
+EQUIPMENT.Refillable = true
+EQUIPMENT.BotThrowable = true
 EQUIPMENT.Weapon = "weapon_pw_frag"
 EQUIPMENT.Cook = true
 EQUIPMENT.Fuse = 3

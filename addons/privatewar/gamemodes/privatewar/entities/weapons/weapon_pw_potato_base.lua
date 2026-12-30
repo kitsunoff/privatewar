@@ -95,7 +95,17 @@ if CLIENT then
         local hand = bot and bone and bot:GetBoneMatrix(bone)
         if not hand then self:DrawModel(flags) return end
         local ang = hand:GetAngles()
-        local pos = hand:GetTranslation() + ang:Right() * pose.right + ang:Up() * pose.up
+        local pos, offset = hand:GetTranslation(), ang:Right()
+        offset:Mul(pose.right)
+        pos:Add(offset)
+        offset = ang:Up()
+        offset:Mul(pose.up)
+        pos:Add(offset)
+        if pose.forward ~= nil then
+            offset = ang:Forward()
+            offset:Mul(pose.forward)
+            pos:Add(offset)
+        end
         ang:RotateAroundAxis(ang:Right(), pose.pitch)
         ang:RotateAroundAxis(ang:Forward(), pose.roll)
         self:SetRenderOrigin(pos)

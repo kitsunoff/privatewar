@@ -8,6 +8,9 @@
 ---@field filter? string[] allowed Category or Kind values of the item (weapons in practice); nil allows any
 ---@field count? integer how many items the slot holds, default 1
 ---@field distinct? boolean reject repeated item ids in this slot
+---@field distinctResources? boolean require distinct equipment SWEP classes and known ammo types
+---@field deferred? boolean a perk selection that is not granted with ordinary spawn perks
+---@field free? boolean outside Pick X, including cost overrides
 ---@field group? integer perk group (used by the perks module, not by the loadout module)
 ---@field label? string display name or "#" language key
 ---@field maxattachments? integer attachment cap of the slot (read by the gunsmith, not by the loadout module)
@@ -72,6 +75,7 @@
 ---Returns true, or false and the reason. lookup defaults to the registries (PW.Registries[kind]).
 ---@field Validate fun(ply: Player, loadout: PW.Loadout, lookup?: PW.LoadoutLookup): boolean, string?
 ---@field _PlaylistRestriction fun(loadout: PW.Loadout): string?
+---@field SameApplied fun(a: PW.Loadout?, b: PW.Loadout?): boolean equivalent ordered slot picks and builds
 ---@field _ResolvePlaylistClass? fun(ply: Player): PW.Loadout?
 ---Stores the player's class (the loadout used when the mode gives none). It is not validated here: T-4.7 repairs
 ---classes on upload. nil clears it.
@@ -87,8 +91,19 @@
 ---Internal, pure: keep the first occurrence of each id in distinct effective slots without changing the source.
 ---@field _DistinctLoadout fun(loadout: PW.Loadout, declared: table<string, PW.LoadoutSlot>,
 ---lookup: PW.LoadoutLookup): PW.Loadout
----Internal, pure (T-4.3): a reason when the same wildcard is picked twice, else nil.
----@field _WildcardError fun(slots: table<string, PW.LoadoutSlot>, loadout: PW.Loadout): string?
+---Internal: rejects repeated or mutually exclusive wildcard picks before their slot transforms.
+---@field _WildcardError fun(slots: table<string, PW.LoadoutSlot>, loadout: PW.Loadout,
+---lookup: PW.LoadoutLookup): string?
+---@field _WildcardDependency fun(def: table<string, any>): string?
+---@field _ConflictingPick fun(slot: PW.LoadoutSlot, id: string, def: table<string, any>, otherId: string,
+---otherDef: table<string, any>?): string?
+---@field _ConflictingListPick fun(slot: PW.LoadoutSlot, id: string, def: table<string, any>, kept: string[],
+---lookup: PW.LoadoutLookup): string?
+---@field _PerkPickSet fun(slots: table<string, PW.LoadoutSlot>, loadout: PW.Loadout,
+---deferred: boolean): table<string, boolean>
+---@field _DeferredConflict fun(slots: table<string, PW.LoadoutSlot>, loadout: PW.Loadout): string?
+---@field _AppliedLoadout fun(declared: table<string, PW.LoadoutSlot>, loadout: PW.Loadout,
+---lookup: PW.LoadoutLookup): PW.Loadout
 ---Internal, pure (T-4.3): the Stats tables of the wildcards among ids (unknown ids skipped).
 ---@field _WildcardStats fun(ids: string[], lookup: PW.LoadoutLookup): table<string, number>[]
 ---Internal, server (T-4.3): stores the wildcards of a loadout the player has equipped (the stat source reads them).
@@ -99,8 +114,9 @@
 ---given: the mode is trusted), else the player's class ("class"), else the default ("default").
 ---@field Resolve fun(ply: Player): PW.Loadout, string
 ---Server: strips the player's weapons, gives weapons in slot order, then provisions ammo after applying builds and bot
----preparation; selects the first given weapon; then notifies PW_LoadoutGiven(ply, loadout) so the
----modules of other slot kinds (perks) apply the loadout. Returns the classes given.
+---preparation; selects the first given weapon; then notifies PW_LoadoutGiven(ply, loadout[, nativeReissue]) so the
+---other slot owners apply the loadout. Only equipment consumes the optional internal reissue token.
+---Returns the classes given.
 ---@field Give fun(ply: Player, loadout: PW.Loadout): string[]
 ---Internal, pure: the checks of Validate without the hook. With ctx the Pick X rules apply too (builds, bans, cap,
 ---budget); without it only the slot rules.

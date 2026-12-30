@@ -74,7 +74,7 @@ tier per bot for `mix`) at creation, and a personality as soon as the bot's team
 | `team` | integer? | manager (through `teams`) | commander, perception, brain | design (`07 d.3`: "team via teams") |
 | `personality` | plain copy of a `PW.BotPersonality` file (`PW.BotProfiles.Snapshot`: `ClassName`, `Name`, every data field) | manager, once, when the team is known (4:1 rule, "Profiles") | tactics, objectives (`camp` needs `type == "stationary"`), commander | design (`07 d.10`) |
 | `difficulty` | plain copy of a `PW.BotDifficulty` tier file (`PW.BotProfiles.Snapshot`) | manager, once, at creation | perception, aim, brain, tactics, objectives | design (`07 d.10`) |
-| `tactics` | `PW.BotCombatFacts` (health, magazine, last damage, lethal count, `tactical` uses left, `tacticalItem` id or nil, last cover, `profile`) | `bots_tactics` (scheduler job, period 0.2 s) | `fight`, `take_cover`, `reload_cover`, `retaliate`, `search`, `third_party`, `throw_equipment`, `use_stim` | contract (T-5.10a; shared survival and combat facts) |
+| `tactics` | `PW.BotCombatFacts` (health, magazine, last damage, entry-one `lethal`, `tactical`, `tacticalItem`, exact `throwable` and indexed `tacticalPicks`, last cover, `profile`) | `bots_tactics` (scheduler job, period 0.2 s) | `fight`, `take_cover`, `reload_cover`, `retaliate`, `search`, `third_party`, `throw_equipment`, `use_stim` | contract (T-5.10a; shared survival and combat facts) |
 | `phase` | number (random offset in seconds) | scheduler | brain, perception | design (`07 d.3`: "random phase per bot"). **Not written to the board**: the scheduler keeps the phase of each registered id, read with `PW.BotScheduler.GetPhase(id)` ("Scheduler budget") |
 | `intent` | `PW.BotIntent` (see "Intent") | brain (movement, stance, goal request, target), aim (view, attack button) | input | design (`07 d.3`: "intents") |
 | `goal` | `PW.BotGoal?` | `bots_goal` (status and projection); the request is written through `SetGoal` | nav, brain, debug | design (`07 d.6`) |
@@ -631,8 +631,8 @@ The bucket is the rank a behaviour returns; `take_cover` and `reload_cover` retu
 | `melee` | combat | 1.6 | 0.2 / 0.4 / 0.5 | T-11.6: a visible enemy within 110 units (about 2 m), or within 350 while the gun is dry (empty magazine, no reserve), and the bot carries a melee weapon (catalogue `Kind` `"melee"`, else a melee hold type): selects it (`intent.weapon`), runs straight at the target (`drive`; a Quick Slide from 150 to 450 units) and lets the aim swing; ends when the target is lost or farther than 220 units with a gun that can shoot, then selects the previous weapon again. `reload_cover` yields to it |
 | `search` | combat | 0.3 to 0.7 (falls with the age of the contact) | 0.5 / 1 / 2 | an enemy was seen and lost (not a fight sound) within 12 s; walks the 5 search points of perception, 0.6 s pause at each, gives up after 20 s; never for the S&D bomb carrier (`07 d.17`, "Carrier focus") |
 | `third_party` | combat | 0.5 + 0.3 x `aggression` | 0.5 / 1 / 3 | gunfire or an explosion of an enemy was heard within 6 s and 3000 units and no enemy is visible; waits `third_party_delay`, flanks, then closes in; gives up after 15 s; never for the S&D bomb carrier (`07 d.17`) |
-| `throw_equipment` | combat | 1 | 0.5 / 0.5 / 12 | an enemy seen within 4 s is lost, 300 to 1800 units away, and the bot has lethal equipment (`PW.Equipment.Count`); looks at the remembered position (the aim never fires at a remembered contact), waits 0.6 s for the turn (gives up waiting after 2 s when the aim error stays above 8 degrees), then uses the lethal slot through `PW.Equipment.Use`. Works since T-4.5 (the equipment module, `equipment.md`); without the module the bot has no lethal and the behaviour never runs |
-| `use_stim` | survival | 1 | 0.5 / 0.3 / 6 | With `stim_heal` in the tactical slot, uses remaining, health at or below 50%, and no visible enemy, call `PW.Equipment.Use` on the tactical slot. Missing equipment gives zero uses and no item. Speed and armor stims are not selected |
+| `throw_equipment` | combat | 1 | 0.5 / 0.5 / 12 | A recently seen enemy is lost 300 to 1800 units away. Capture the first charged eligible lethal pick; aim at the remembered position, wait 0.6 s for the turn (at most 2 s for aim error above 8 degrees), then recheck and use that exact pick. No weapon fire at a remembered contact |
+| `use_stim` | survival | 1 | 0.5 / 0.3 / 6 | With a charged `stim_heal` in either tactical position, health at or below 50% and no visible enemy, use the exact pick. Speed and armor stims are not selected |
 | `objective` | objective | order: (0.55 + 0.45 x objective weight) x (0.5 + 0.5 x `teamwork`); local pick: 0.3 + 0.6 x score | 0.5 / 2 / none | there is an objective (the order, else `PW.BotObjectives.Resolve` over the derived objectives, see "Mode objectives"); `capture` and `hold` drift inside the zone, `defend` guards around it, `collect` and `deny` walk onto the tag |
 | `use_streak` | objective | 0.9 | 0.5 / none / 3 | `PW.BotObjectives.Facts(ctx).streak` is set; wired by T-4.6: `PW.BotObjectives.ReadyStreak(bot)` calls `PW.Streaks.Ready` (the first inventory streak whose `STREAK:BotShouldUse` agrees), `UseStreak(ctx, id)` calls `PW.Streaks.Use`; both return nothing and `false` without the streaks module (`streaks.md`) |
 | `hunt` | roam | hot spot 0.3 + 0.5 x score; roaming 0.25 | 1 / none / none | always when a hot spot (an enemy heard or lost within 20 s, a teammate's death within 45 s) or a roam point exists; otherwise roams the navmesh and sometimes pauses to look around |
@@ -641,6 +641,14 @@ The bucket is the rank a behaviour returns; `take_cover` and `reload_cover` retu
 
 - `STREAK:BotShouldUse(bot)` and `EQUIPMENT:OnUse` are owned by the loadout lane (`05-loadout.md`); the behaviour
   `use_streak` calls them through `PW.Streaks` (`ReadyStreak` to `Ready`, `UseStreak` to `Use`, T-4.6).
+  The Classic bridge returns no usable streak for Specialist; bots earn its perks through the same score path.
+
+`PW.BotTactics.UseEquipment(ctx, slot, pick?)` rechecks the indexed id, balance, weapon, eligibility and exact
+entry reference before forwarding to `PW.Equipment.Use(bot, slot, nil, index)`. An invalidated pick does not redirect
+to another entry. Bot throwing requires a lethal SWEP definition explicitly marked `BotThrowable = true`; Frag opts
+in. [Original ARC9 SWEPs](adapter.md#arc9-equipment-16-candidate) can be issued but are not considered by bot tactics,
+and managed bots cannot use the native prime/release path. This includes infinite Rock and Sonar. Existing tactical
+policy does not add Flash or deployed-device tactics. Restock follows the same finite entry rules for human and bot owners.
 
 ### `bot_personalities` (`07 d.10`)
 

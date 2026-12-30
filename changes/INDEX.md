@@ -17,6 +17,9 @@ historical test result into a current pass. Maintain one record per change and l
 
 ## Planned
 
+For the order of bot experiments, evidence levels and rollback criteria, see the
+[AI fix hypotheses](../notes/41-bot-fix-hypotheses.md). The linked mode records still own their status.
+
 - [Party modes addon](planned/party-modes-addon.md): four new modes and migration of Infection.
 - [Lambda Players behaviour research](planned/lambda-bot-behaviour-research.md): movement, aggression and weapons.
 - [GMOD REALISM](planned/realism-ruleset.md): ARC9 Firearms: Source only, with curated classes and harsher shared rules.
@@ -30,7 +33,8 @@ historical test result into a current pass. Maintain one record per change and l
 - [Postmatch pass progress](planned/postmatch-pass-progress.md): separate pass stage.
 - [Bot yielding in narrow passages](planned/bot-narrow-passage-yielding.md): prevent mutual blocking in transit.
 - [Bot combat position spacing](planned/bot-combat-position-spacing.md): distinct usable positions during firefights.
-- [Search & Destroy rework research](planned/snd-rework-research.md): code audit and decomposition before implementation.
+- [Search & Destroy rework research](planned/snd-rework-research.md): phase-specific approach, post-plant defense
+  and retake study; no runtime change.
 - [Lobby voice modes and speaker HUD](planned/lobby-voice-and-speaker-hud.md): proximity or all-lobby voice for humans
   and bots, with audible-speaker indicators.
 - [December batch integration playtest](planned/december-batch-integration-playtest.md): combine ready changes on a
@@ -41,8 +45,6 @@ unresolved choices and unimplemented work. [Approved contracts](../docs/api/feat
 human-acceptance evidence; planned status is retained.
 
 - [Fira Sans fonts](planned/fira-sans.md)
-- [Bot-only simplified weapons ("potato weapons")](planned/potato-bot-weapons.md): model policy and source identity;
-  runtime plan pending.
 - [Starter classes per installed weapon base](planned/starter-loadouts-per-base.md): deterministic, labelled per
   base ("ARC9 Run and Gun"); open questions on unlocks, visibility and bots
 - [In-game hint when no weapon base is installed](planned/no-weapon-base-hint.md): open questions on placement and
@@ -50,6 +52,11 @@ human-acceptance evidence; planned status is retained.
 
 ## In progress
 
+- [Restock](in-progress/restock.md): independent 30-second refill; scripted refill and same-kit balance checks recorded.
+- [Specialist](in-progress/specialist.md): scripted perk grants and host HUD backdrop inspected; human acceptance pending.
+- [Dual equipment](in-progress/dual-equipment.md): all 18 native ARC9 throws observed in scripted host smoke;
+  later host probes observed armed Breach reselection and same-kit reissue. The integrated static and game gates
+  passed; physical controls and P2P remain open.
 - [Battle passes](in-progress/battle-passes.md): Vanilla Pass and reward previews merged; native verification pending.
 - [Crossfire pilot](in-progress/content-pack-1.md): pack and operator rewards merged; full match verification pending.
 - [Weapon card labels](in-progress/weapon-card-class-label.md): merged; game and visual checks pending.
@@ -57,8 +64,10 @@ human-acceptance evidence; planned status is retained.
 - [Match intro and early spawn](in-progress/match-intro-freeze.md): staged actors integrated; combined game gate pending.
 - [Deck Lua evaluation and fresh-run workflows](in-progress/deck-lua-workflows.md): locked local-file evaluation,
   launch/readiness controls and fresh-run artifacts; server and Workshop smoke verified, client/timer and game gate pending.
-- [Bot crowding around objectives](in-progress/objective-bot-crowding.md): Hardpoint-only candidate tested; broader
-  reproduction, causal attribution, performance and human acceptance remain open.
+- [Bot crowding around objectives](in-progress/objective-bot-crowding.md): Hardpoint distribution merged in #26;
+  `de_port` observation complete (300/300 LIVE bins); Alley approach and matched control runs remain open.
+- [Bot-only simplified weapons ("potato weapons")](in-progress/potato-bot-weapons.md): runtime merged in #50;
+  revised CS:S grips inspected in idle views, with wider visual and performance checks pending.
 - [Weekly challenges](in-progress/weekly-challenges.md): core feature and PLAY preview locally integrated;
   guarded dev commands, API documentation, and manual acceptance remain open.
 - [Automatic Search and Destroy support for `de_` maps](in-progress/snd-de-autodetect.md): runtime merged into
@@ -85,7 +94,7 @@ None.
   Realism variants are separate work.
 - [Deck performance: frame drops while shooting with bots](done/deck-perf-frame-drops.md): bot-death stall fix
   merged into `main` (PR #19) and accepted after the 2026-11-29 playtest; see the
-  [Potato weapons follow-up](planned/potato-bot-weapons.md) for the remaining ARC9 cost.
+  [Potato weapons follow-up](in-progress/potato-bot-weapons.md) for the remaining ARC9 cost.
 - [Research: "Random Integration Pack 1" content from the Steam Workshop](done/random-integration-pack-research.md):
   shortlist and proposed playlists delivered in notes/40; the pack contents remain the maintainer's choice.
 - [Disappearing hands with ARC9 weapons while bots carry MW Base weapons](done/stim-hands-arc9.md): root cause

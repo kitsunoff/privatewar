@@ -142,3 +142,22 @@ function lib._StreakOrphan(squares, count, view)
     end
     return chosen
 end
+
+function lib._SpecialistHud(view, out, nameOf)
+    local count = math.min(#view.tiers, lib.Streaks.max)
+    ---@type integer?
+    local nextCost
+    for i = 1, count do
+        local tier = view.tiers[i]
+        local id = tier.id
+        if id ~= nil and nextCost == nil and tier.cost > view.progress then nextCost = tier.cost end
+        local name = id ~= nil and string.upper(utf8.force(nameOf(id))) or ""
+        -- Keep the name in the existing right-hand column (and never cut a UTF-8 character in half).
+        if utf8.len(name) > 12 then name = utf8.sub(name, 1, 11) .. "…" end
+        out.names[i], out.states[i] = name, tier.state
+        out.details[i] = tier.cost .. "  " .. string.upper(tier.state)
+    end
+    local unit = view.earn == "score" and " POINTS" or " KILLS"
+    local target = nextCost ~= nil and " / " .. nextCost or ""
+    out.count, out.title = count, "SPECIALIST  " .. view.progress .. target .. unit
+end

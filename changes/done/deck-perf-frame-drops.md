@@ -15,8 +15,8 @@ without turning the picture into a potato where that is avoidable.
 
 The maintainer played `de_train` (12 slots, bots) on the Deck with the integration branch and `arc9.perf` switched
 back to `deck` (it had been `off` on that device). Translated: "it got much better; not the mess it was before, now
-it is tolerable". Remaining ARC9 cost is tracked as the undecided
-[bot-only simplified weapons](../planned/potato-bot-weapons.md) idea.
+it is tolerable". At the time, [bot-only simplified weapons](../in-progress/potato-bot-weapons.md) were an
+undecided follow-up to the remaining ARC9 cost.
 
 ## User decisions (2026-11-29)
 
@@ -77,10 +77,10 @@ The fix and the dev tooling are in `main` (PR #19). The maintainer accepted the 
 playtest on the Deck. The former open items:
 
 1. Fewer or simpler ARC9 weapons in bots' hands (bots holding ARC9 add 23 to 27 ms to the average frame) is not part
-   of this record; it stays an undecided idea in [bot-only simplified weapons](../planned/potato-bot-weapons.md).
+   of this record; it was tracked separately as [bot-only simplified weapons](../in-progress/potato-bot-weapons.md).
 2. The host setting `arc9.perf` was set back to `deck` on the Deck for the playtest (see "Playtest feedback").
 3. In-game check: covered by the playtest feedback above ("much better ... now it is tolerable") and the
    maintainer's acceptance; no separate per-item sign-off of "no hitch on a bot death" was reported.
 
 Related: [Disappearing hands with ARC9 weapons while bots carry MW Base weapons](../done/stim-hands-arc9.md);
-[Bot-only simplified weapons](../planned/potato-bot-weapons.md) (follow-up option if bot-held base logic dominates).
+[Bot-only simplified weapons](../in-progress/potato-bot-weapons.md) (follow-up to the measured cost of bot-held SWEPs).

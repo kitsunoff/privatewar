@@ -54,9 +54,11 @@
 ---@field reloading boolean the adapter says the weapon reloads
 ---@field hurtAt? number CurTime() of the last damage from an enemy
 ---@field attacker? Entity who did that damage
----@field lethal integer lethal equipment left (0 without the equipment module)
----@field tactical? integer tactical equipment left, always populated by Refresh (zero without equipment)
----@field tacticalItem? string tactical item id, nil for an empty or unavailable slot
+---@field lethal integer uses left in lethal entry one (0 without the equipment module)
+---@field tactical? integer uses left in tactical entry one (0 without the equipment module)
+---@field tacticalItem? string item id in tactical entry one, nil when empty
+---@field throwable? PW.BotEquipmentPick the first charged, bot-eligible lethal entry
+---@field tacticalPicks? table<integer, PW.BotEquipmentPick> charged tactical entries by exact index
 ---@field cover? PW.BotCover the last cover found against the current threat
 ---@field profile PW.BotProfile
 ---@field speed? number horizontal speed, units per second (T-11.6)
@@ -69,6 +71,22 @@
 ---@field activeGrenade? boolean the active weapon is a grenade SWEP or a throwable, never usable by a bot
 ---@field lastUsable? string the last active gun that could shoot (written by the weapon guard)
 ---@field guardWeapon? string the intent.weapon the weapon guard (or melee on its end) wrote and will clear
+
+---An immutable snapshot of one charged entry; a running action retains the original pick.
+---@class PW.BotEquipmentPick
+---@field id string
+---@field index integer
+---@field weapon? string
+---@field throwable? boolean lethal weapon explicitly opted into bot throws
+---@field ref? table opaque equipment-owned entry identity when available
+
+---The equipment boundary used by the bot tactics library.
+---@class PW.BotEquipmentAccess
+---@field Item fun(ply: Player, slot: string, index?: integer): string?
+---@field Count fun(ply: Player, slot: string, index?: integer): integer
+---@field Use? fun(ply: Player, slot: string, opts?: PW.EquipmentUse, index?: integer): boolean
+---@field EntryRef? fun(ply: Player, slot: string, index?: integer): table?
+---@field _Lookup fun(id: string): PW.EquipmentItem?
 
 ---One carried weapon as plain data for the weapon guard.
 ---@class PW.BotWeaponEntry
@@ -114,7 +132,8 @@
 ---@field tactics? PW.BotCombatFacts facts for the combat behaviours (writer: bots_tactics)
 
 ---@class PW.BotBrainApi
----@field useEquipment? fun(bot: any, slot: string): boolean tests inject it; default PW.BotTactics.UseEquipment
+---Tests inject this in place of PW.BotTactics.UseEquipment.
+---@field useEquipment? fun(bot: any, slot: string, index?: integer): boolean
 ---@field walkable? fun(point: Vector): boolean tests inject it; default a navmesh lookup (PW.BotTactics.Walkable)
 ---@field bash? fun(bot: any): boolean tests inject it; default the adapter's BotAction "melee" (PW.BotTactics.Bash)
 
@@ -168,8 +187,10 @@
 ---@field Marked fun(board: table, key: string, now: number): boolean
 ---A number in [0, 1); tests stub it.
 ---@field Random fun(): number
----Uses an equipment slot through the ctx api (tests) or PW.Equipment.Use; false when nothing was used.
----@field UseEquipment fun(ctx: PW.BotBrainCtx, slot: string): boolean
+---Uses an equipment slot through the ctx api (tests) or PW.Equipment.Use; validates any exact pick before spending.
+---@field UseEquipment fun(ctx: PW.BotBrainCtx, slot: string, pick?: PW.BotEquipmentPick): boolean
+---@field _Equipment fun(): PW.BotEquipmentAccess?
+---@field _BotThrowable fun(def: PW.EquipmentItem): boolean
 ---Pure (T-11.6): take_cover's rank and weight; false, 0 when it is not a candidate.
 ---@field CoverWanted fun(i: PW.BotCoverInput): PW.BotRank, number
 ---Pure (T-11.6): seconds of one fight leg; shorter for a mobile profile (jitter).

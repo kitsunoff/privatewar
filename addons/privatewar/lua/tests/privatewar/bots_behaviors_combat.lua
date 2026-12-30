@@ -41,6 +41,11 @@ local function facts(over)
     return f --[[@as PW.BotCombatFacts]]
 end
 
+---@return PW.BotCombatFacts
+local function armedWithFrag()
+    return facts({ lethal = 1, throwable = { id = "frag", index = 1, weapon = "weapon_pw_frag", throwable = true } })
+end
+
 ---A fake enemy entity (plain table: behaviours never touch the engine).
 ---@param name string
 ---@return Entity
@@ -392,7 +397,7 @@ return {
             name = "Mandatory (T-5.10) throw_equipment: chosen for a fresh enemy behind cover; throws the lethal",
             func = function()
                 local a = enemy("a")
-                local b = board(facts({ lethal = 1 }), { contact(a, Vector(900, 0, 0), false, "sight", 1) })
+                local b = board(armedWithFrag(), { contact(a, Vector(900, 0, 0), false, "sight", 1) })
                 local id, state, env, calls = think(b)
                 expect(id).to.equal("throw_equipment")
                 expect(b.target).to.equal(a)
@@ -406,9 +411,9 @@ return {
                 local a = enemy("a")
                 expect(think(board(facts(), { contact(a, Vector(900, 0, 0), false, "sight", 1) })))
                     .to.equal("search")
-                expect(think(board(facts({ lethal = 1 }), { contact(a, Vector(150, 0, 0), false, "sight", 1) })))
+                expect(think(board(armedWithFrag(), { contact(a, Vector(150, 0, 0), false, "sight", 1) })))
                     .to.equal("search")
-                expect(think(board(facts({ lethal = 1 }), { contact(a, Vector(900, 0, 0), true, "sight") })))
+                expect(think(board(armedWithFrag(), { contact(a, Vector(900, 0, 0), true, "sight") })))
                     .to.equal("fight")
             end
         },

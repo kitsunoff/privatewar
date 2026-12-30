@@ -426,3 +426,12 @@ if SERVER then AddCSLuaFile("privatewar/modules/arc9/sh_categories.lua") end
 include("privatewar/modules/arc9/sh_categories.lua")
 if SERVER then AddCSLuaFile("privatewar/modules/arc9/sh_perf.lua") end
 include("privatewar/modules/arc9/sh_perf.lua")
+local sonar = "privatewar/modules/arc9/sh_sonar.lua"
+if file.Exists(sonar, "LUA") then
+    if SERVER then AddCSLuaFile(sonar) end
+    include(sonar)
+else
+    lib._RegisterSonar, lib._SonarPreflight, lib._SonarThrow, lib._SonarCreated = nil, nil, nil, nil
+end
+if SERVER then AddCSLuaFile("privatewar/modules/arc9/sh_equipment.lua") end
+include("privatewar/modules/arc9/sh_equipment.lua")

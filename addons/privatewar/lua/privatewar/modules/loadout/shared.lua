@@ -38,6 +38,7 @@ if SERVER then
     AddCSLuaFile("privatewar/modules/loadout/sh_classes_repair.lua")
     AddCSLuaFile("privatewar/modules/loadout/sh_class_visibility.lua")
     AddCSLuaFile("privatewar/modules/loadout/sh_wildcards.lua")
+    AddCSLuaFile("privatewar/modules/loadout/sh_slot_rules.lua")
     AddCSLuaFile("privatewar/modules/loadout/sh_gunsmith.lua")
     AddCSLuaFile("privatewar/modules/loadout/sh_spawn_perks.lua")
 end
@@ -46,6 +47,7 @@ include("privatewar/modules/loadout/sh_classes.lua")
 include("privatewar/modules/loadout/sh_classes_repair.lua")
 include("privatewar/modules/loadout/sh_class_visibility.lua")
 include("privatewar/modules/loadout/sh_wildcards.lua")
+include("privatewar/modules/loadout/sh_slot_rules.lua")
 include("privatewar/modules/loadout/sh_gunsmith.lua")
 include("privatewar/modules/loadout/sh_spawn_perks.lua")
 
@@ -123,15 +125,20 @@ end
 function lib._Items(value)
     if isstring(value) then return { value --[[@as string]] } end
     if not istable(value) then return nil end
-    local list = value --[[@as any[] ]]
-    if #list == 0 then return nil end
+    local list = value --[[@as table<any, any>]]
+    local size = #list
+    if size == 0 then return nil end
     ---@type string[]
     local items = {}
-    for index, item in ipairs(list) do
-        if not isstring(item) then return nil end
+    local count = 0
+    for index, item in pairs(list) do
+        if not isnumber(index) or index < 1 or index > size or index % 1 ~= 0 or not isstring(item) then
+            return nil
+        end
         items[index] = item
+        count = count + 1
     end
-    return items
+    return count == size and items or nil
 end
 
 ---@param slot PW.LoadoutSlot
@@ -142,31 +149,43 @@ local function slotError(slot, value, lookup)
     local items = lib._Items(value)
     if items == nil then return "slot " .. slot.id .. " holds neither an id nor a list of ids" end
     if #items > (slot.count or 1) then return "slot " .. slot.id .. " holds at most " .. (slot.count or 1) end
-    local seen = slot.distinct and {} --[[@as table<string, boolean>]] or nil
+    ---@type string[]
+    local kept = {}
     for _, item in ipairs(items) do
-        if seen ~= nil and seen[item] then return item .. " is picked twice in slot " .. slot.id end
-        if seen ~= nil then seen[item] = true end
         local entity = lookup(slot.kind, item)
         if entity == nil then return item .. " is not in the kind " .. slot.kind end
         if not lib._Matches(slot, entity) then return item .. " does not fit the filter of slot " .. slot.id end
+        if slot.kind == "wildcards" then
+            local missing = lib._WildcardDependency(entity)
+            if missing ~= nil then return item .. " " .. missing end
+        end
+        local conflict = lib._ConflictingListPick(slot, item, entity, kept, lookup)
+        if conflict ~= nil then return conflict end
+        kept[#kept + 1] = item
     end
     return nil
 end
 
 function lib._Validate(declared, loadout, lookup, ctx)
-    -- T-4.3: the wildcards in the loadout change the slot set it is judged by.
+    local wildcard = declared[lib.WildcardSlot]
+    local cards = loadout[lib.WildcardSlot]
+    if wildcard ~= nil and cards ~= nil then
+        local problem = slotError(wildcard, cards, lookup)
+        if problem ~= nil then return false, problem end
+    end
     local slots = lib._EffectiveSlots(declared, loadout, lookup, ctx ~= nil and ctx.maxattachments or nil)
     ---@type string[]
     local ids = table.GetKeys(loadout) --[[@as string[] ]]
+    for _, id in ipairs(ids) do if not isstring(id) then return false, "invalid slot id" end end
     table.sort(ids)
     for _, id in ipairs(ids) do
+        if id == "builds" or (id == lib.WildcardSlot and wildcard ~= nil) then continue end
         local slot = slots[id]
-        -- The reserved key "builds" is not a slot; lib._Extras checks it.
-        if id ~= "builds" and slot == nil then return false, "unknown slot " .. tostring(id) end
-        local err = id ~= "builds" and slotError(slot, loadout[id], lookup) or nil
+        if slot == nil then return false, "unknown slot " .. id end
+        local err = slotError(slot, loadout[id], lookup)
         if err ~= nil then return false, err end
     end
-    local err = lib._WildcardError(slots, loadout)
+    local err = lib._DeferredConflict(slots, loadout)
     if err ~= nil then return false, err end
     if ctx ~= nil then return lib._Extras(slots, loadout, ctx) end
     return true

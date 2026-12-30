@@ -18,6 +18,10 @@
 ---@field Icon? string material path for the spawn HUD; falls back to a monogram
 ---Pick X cost (05-loadout.md d.2); default 1.
 ---@field Cost? number
+---Only one picked wildcard may belong to an exclusive group.
+---@field ExclusiveGroup? string
+---Every named owner must be enabled or the card is unavailable.
+---@field RequiresModules? string[]
 ---Multipliers by stat id, read through PW.Stat (the loadout module registers them with PW.Perks.StatSource).
 ---@field Stats? table<string, number>
 

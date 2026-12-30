@@ -163,7 +163,7 @@ local function collect(slots, loadout, ctx)
     local list = {}
     for _, slotId in ipairs(sortedKeys(loadout)) do
         local slot = slots[slotId]
-        if slot ~= nil and slot.kind ~= "streaks" then slotItems(slot, loadout, ctx, list) end
+        if slot ~= nil and slot.kind ~= "streaks" and not slot.free then slotItems(slot, loadout, ctx, list) end
     end
     return list
 end

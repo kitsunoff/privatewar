@@ -18,7 +18,10 @@ end
 ---@param ctx PW.BotBrainCtx
 ---@return PW.BotTransition
 function BEHAVIOR:Update(_, ctx)
-    local tactics = PW.BotTactics
-    if tactics ~= nil and tactics.UseEquipment(ctx, "tactical") then return PW.BotBrain.Done("stim used") end
+    local tactics, stims = PW.BotTactics, PW.Stims
+    if tactics ~= nil and stims ~= nil then
+        local _, pick = stims._StimWanted(tactics.FactsOf(ctx), tactics.Visible(ctx) ~= nil)
+        if pick ~= nil and tactics.UseEquipment(ctx, "tactical", pick) then return PW.BotBrain.Done("stim used") end
+    end
     return PW.BotBrain.Done("no stim")
 end

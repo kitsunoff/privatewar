@@ -44,19 +44,35 @@ end
 ---@param slot PW.LoadoutSlot
 ---@param value any
 ---@param ctx PW.LoadoutContext
----@param removed string[]
+---@param removed string[]?
+---@param blocked? table<string, boolean> ids already used by ordinary perks
+---@param forIssue? boolean check the live dependencies of each wildcard
 ---@return string[]
-local function repairSlot(slot, value, ctx, removed)
+local function repairSlot(slot, value, ctx, removed, blocked, forIssue)
     ---@type string[]
     local kept = {}
     local items = lib._Items(value)
     if items == nil then
-        note(removed, slot.id, "not a list of ids")
+        if removed ~= nil then note(removed, slot.id, "not a list of ids") end
         return kept
     end
+    -- Keep duplicates in ordinary perk slots visible as validation errors, as with wrong perk groups.
+    -- A trusted grant still applies the first-occurrence rule through _DistinctLoadout.
+    local repairConflicts = (slot.kind ~= "perks" or slot.deferred)
+        and (slot.distinct or slot.distinctResources or slot.kind == "wildcards")
     for _, id in ipairs(items) do
         local problem = itemProblem(slot, id, #kept, ctx)
-        if problem ~= nil then note(removed, id, problem) else kept[#kept + 1] = id end
+        if problem == nil and blocked ~= nil and blocked[id] then problem = "already equipped as a spawn perk" end
+        if problem == nil and repairConflicts then
+            local def = ctx.lookup(slot.kind, id) or {}
+            if forIssue and slot.kind == "wildcards" then problem = lib._WildcardDependency(def) end
+            problem = problem or lib._ConflictingListPick(slot, id, def, kept, ctx.lookup)
+        end
+        if problem == nil then
+            kept[#kept + 1] = id
+        elseif removed ~= nil then
+            note(removed, id, problem)
+        end
     end
     return kept
 end
@@ -115,27 +131,126 @@ local function repairBuilds(slots, loadout, repaired, ctx, removed)
     if next(kept) ~= nil then repaired[buildsKey] = kept end
 end
 
+---@param slot PW.LoadoutSlot
+---@param kept string[]
+---@return string|string[]|nil
+local function slotValue(slot, kept)
+    if #kept == 0 then return nil end
+    if (slot.count or 1) == 1 then return kept[1] end
+    return kept
+end
+
+---@param declared table<string, PW.LoadoutSlot>
+---@param loadout PW.Loadout
+---@param ctx PW.LoadoutContext
+---@param removed string[]?
+---@param issue? boolean
+---@return string|string[]|nil
+local function repairWildcards(declared, loadout, ctx, removed, issue)
+    local slot = declared[lib.WildcardSlot]
+    local value = loadout[lib.WildcardSlot]
+    if slot == nil or value == nil then return nil end
+    local kept = repairSlot(slot, value, ctx, removed, nil, issue)
+    return slotValue(slot, kept)
+end
+
+---@param declared table<string, PW.LoadoutSlot>
+---@param id string
+---@param value any
+---@param removed string[]
+local function removedSlot(declared, id, value, removed)
+    if declared[id] == nil then return note(removed, id, "unknown slot") end
+    local items = lib._Items(value)
+    if items == nil then return note(removed, id, "not a list of ids") end
+    for _, item in ipairs(items) do note(removed, item, "slot " .. id .. " displaced by a wildcard") end
+end
+
 function lib._RepairClass(declared, loadout, ctx)
-    local slots = lib._EffectiveSlots(declared, loadout, ctx.lookup, ctx.maxattachments)
     ---@type PW.Loadout
     local repaired = {}
     ---@type string[]
     local removed = {}
-    for _, slotId in ipairs(sortedKeys(loadout)) do
-        local slot = slots[slotId]
-        if slotId ~= buildsKey and slot == nil then
-            note(removed, slotId, "unknown slot")
-        elseif slotId ~= buildsKey then
-            local kept = repairSlot(slot, loadout[slotId], ctx, removed)
-            if #kept == 1 and (slot.count or 1) == 1 then
-                repaired[slotId] = kept[1]
-            elseif #kept > 0 then
-                repaired[slotId] = kept
-            end
+    ---@type PW.LoadoutSlot[]
+    local deferred = {}
+    ---@type string[]
+    local cardRemoved = {}
+    local wildcard = lib.WildcardSlot
+    repaired[wildcard] = repairWildcards(declared, loadout, ctx, cardRemoved)
+    local slots = lib._EffectiveSlots(declared, repaired, ctx.lookup, ctx.maxattachments)
+    for _, id in ipairs(sortedKeys(loadout)) do
+        if id == buildsKey then continue end
+        if id == wildcard and declared[id] ~= nil then
+            for _, problem in ipairs(cardRemoved) do removed[#removed + 1] = problem end
+            continue
+        end
+        local slot = slots[id]
+        if slot == nil then
+            removedSlot(declared, id, loadout[id], removed)
+        elseif slot.deferred then
+            deferred[#deferred + 1] = slot
+        else
+            repaired[id] = slotValue(slot, repairSlot(slot, loadout[id], ctx, removed))
+        end
+    end
+    if #deferred > 0 then
+        local ordinary = lib._PerkPickSet(slots, repaired, false)
+        for _, slot in ipairs(deferred) do
+            repaired[slot.id] = slotValue(slot, repairSlot(slot, loadout[slot.id], ctx, removed, ordinary))
         end
     end
     repairBuilds(slots, loadout, repaired, ctx, removed)
     return repaired, removed
+end
+
+---@param slot PW.LoadoutSlot
+---@param ctx PW.LoadoutContext
+---@param value any
+---@param occupied? table<string, boolean>
+---@return string|string[]|nil
+local function appliedSlot(slot, ctx, value, occupied)
+    local before = lib._Items(value)
+    if before == nil then return nil end
+    local after = repairSlot(slot, value, ctx, nil, occupied)
+    if #before == #after then return isstring(value) and value or before end
+    return slotValue(slot, after)
+end
+
+function lib._AppliedLoadout(declared, loadout, lookup)
+    local wildcard = lib.WildcardSlot
+    ---@type PW.LoadoutContext
+    local ctx = { lookup = lookup, budget = 0, maxattachments = 0 }
+    local cards = repairWildcards(declared, loadout, ctx, nil, true)
+    ---@type PW.Loadout
+    local active = {}
+    if cards ~= nil then active[wildcard] = cards end
+    local slots = lib._EffectiveSlots(declared, active, lookup)
+    local out = table.Copy(loadout) --[[@as PW.Loadout]]
+    for id, value in pairs(loadout) do
+        local slot = slots[id]
+        if id == wildcard then
+            if cards == nil then
+                out[id] = nil
+            elseif not lib.SameApplied({ [wildcard] = value }, active) then
+                out[id] = cards
+            end
+        elseif id ~= buildsKey then
+            if slot == nil then
+                out[id] = nil
+            elseif slot.kind == "equipment" then
+                out[id] = appliedSlot(slot, ctx, value)
+            elseif slot.deferred then
+                out[id] = nil -- Ordinary slots are the only source of overlap checks below.
+            end
+        end
+    end
+    out = lib._DistinctLoadout(out, declared, lookup)
+    for _, slot in pairs(slots) do
+        if slot.deferred then
+            out[slot.id] = appliedSlot(slot, ctx, loadout[slot.id], lib._PerkPickSet(slots, out, false))
+        end
+    end
+    -- A grant that did not change any picks keeps the original notification payload identity.
+    return lib.SameApplied(loadout, out) and loadout or out
 end
 
 function lib._ClassStatus(slots, loadout, ctx, check)
@@ -219,8 +334,9 @@ function lib._ClassRows(entry, nameOf)
     ---@type { [1]: string, [2]: string }[]
     local rows = {}
     local loadout = entry.loadout
+    local slots = lib._EffectiveSlots(PW._Loadout.slots, loadout, lib._RegistryLookup)
     for _, slotId in ipairs(slotOrder(loadout)) do
-        local slot = PW._Loadout.slots[slotId]
+        local slot = slots[slotId]
         ---@type string[]
         local names = {}
         for index, id in ipairs(lib._Items(loadout[slotId]) or {}) do

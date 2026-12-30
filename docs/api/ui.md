@@ -187,14 +187,16 @@ triggers, face buttons and bumpers are fire, aim, jump, reload, use, flashlight 
 
 | Function | Contract |
 | --- | --- |
-| `PW.UI.Gamepad.Action(code, facts) -> action?` | Facts: `phase`, `rootOpen`, `enabled`. An action only in `LIVE`, with no `PWRoot` open and the setting on |
+| `PW.UI.Gamepad.Action(code, facts) -> action?` | Facts: `phase`, `rootOpen`, `enabled`, optional `specialist`. An action only in `LIVE` with no root/scoreboard open and the setting on. Specialist rejects streak actions |
 | `PW.UI.Gamepad.Command(action) -> string?` | The console command of the action (owned by the streaks and equipment modules) |
 | `PW.UI.Gamepad.Glyph(action, hints, enabled) -> string?` | The HUD glyph when `hints` is `"gamepad"` and the buttons are on; `nil` means the keyboard key |
 | `PW.UI.Gamepad.HudGlyph(action) -> string?` | Client. `Glyph` for the current ConVars; the streak and equipment HUD lines use it |
 
 The glue (`PlayerButtonDown`, local player, first prediction) runs the command with `RunConsoleCommand`; the module
-then checks the inventory and the server checks the rest. While a button acts, its engine bind is swallowed
-(`PlayerBindPress`). Client setting `pw_ui_kit_gamepad` (module `ui_kit`, setting `gamepad`, bool, default on, shown on
+then checks the inventory and the server checks the rest. The glue swallows routed actions in `PlayerBindPress`; the
+equipment d-pad routing itself does not check for a charge. D-down and D-left address physical positions 1 and 2,
+including remapped layouts, without cycling. Specialist leaves D-up/D-right and streak keyboard binds alone.
+Client setting `pw_ui_kit_gamepad` (module `ui_kit`, setting `gamepad`, bool, default on, shown on
 the Personal settings screen) turns the buttons and their HUD glyphs off. Engine input is not covered by the tests
 (the local manual checklist (not published), section 36).
 
@@ -1165,14 +1167,15 @@ network traffic. It draws the notice `PW.Jip.Notice` (`Spectating — you join n
 
 ### Built-in element `equipment`
 
-`lua/privatewar/hud/equipment.lua` (T-4.5; `05-loadout.md` d.11), `Order = 30`, `Phases = { "LIVE" }`. One line per held
-equipment slot at the bottom right (design position: right edge 1880, lowest baseline 900, 30 units per line), above the
-custom weapon panel (or native ammo fallback): the key hint in brackets, the item name and the uses left, for example
-`[G] FRAG x1`. The key is the value
-of the slot's client ConVar (`pw_key_lethal`, `pw_key_tactical`), so a rebind shows at once. An empty slot is not drawn; a
-spent one (count 0) is drawn in `text_muted`. The data are the player's NW2 values (`equipment.md`), so the element causes
-no traffic; the text of a slot is rebuilt only when its item, count or key changes. Nothing is drawn for a dead player.
-`pw_hud 0` hides it.
+`lua/privatewar/hud/equipment.lua` (T-4.5 and 1.6), order 30, `LIVE`. The two physical positions have fixed rows at
+the right edge (1880, baselines 870 and 900), above the ammo panel. Each present entry shows the actual bind or
+gamepad glyph, item, count (`∞` for native Rock), active SWEP tint and rounded-up Restock seconds when due. Absent
+rows leave their space unused; spent inactive items are dimmed. That tint is not a detonator status: an armed native
+remote may still be selectable at zero. The owner-only [equipment projection](equipment.md) supplies deadlines,
+not per-second messages. Text is cached between changes; the HUD uses ordinary player visibility and `pw_hud`.
+
+Specialist reuses the streak HUD area for passive ordered perk milestones rather than Classic inventory and key
+hints. It shows whole progress, units and tier state using the owner snapshot; radar notices remain independent.
 
 ## Screen `loadout_classes` (T-4.7)
 
@@ -1318,7 +1321,7 @@ Editor (`sh_editor.lua`):
 | --- | --- |
 | `SlotLabel(slot, index)` | The row label in capitals; `#n` is added for a slot with more than one place (for example `PERK 1 #2`) |
 | `LockText(entity, requirement)` | Short lock text and reason; from the definition when `requirement` (a live `PW.UnlockRequirement`) is nil |
-| `Editor(input)` | `{ rows, slots, cost, meter, check? }` over the effective slot set (a perk such as Greed adds rows). Row order: weapons, equipment, perks by group, wildcards, streaks, other kinds after |
+| `Editor(input)` | `{ rows, slots, cost, meter, check?, earnedPerks, warning? }` over effective slots. Dual equipment shows numbered rows and omits the displaced slot. Specialist shows ordered zero-cost reward rows with kill/score thresholds instead of streak rows, and warns when Continuity is a spawn perk |
 | `Options(input, row, slots)` | The choices of a row, `NONE` first. An option carries `locked`, `reason` and `lockText`; progression text comes from the unlock requirement |
 | `Budget(cost, budget)` | `{ cost, budget, state, text, fraction }`, state `ok`, `full`, `over` or `unlimited` |
 | `Normalize(input, value)`, `SetItem(input, rowId, id)` | Drops what the effective slots no longer hold; sets or clears one place (`<slot>#<n>`). A new first weapon drops that weapon's build |

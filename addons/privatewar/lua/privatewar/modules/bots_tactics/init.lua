@@ -1,7 +1,7 @@
 -- Bots tactics, server glue (T-5.10). Thin wrappers around the pure helpers in shared.lua:
 --   Facts: one scheduler tick per managed bot (period 0.2 s, id "tactics:<UserID>") writes board.tactics: health,
 --     the magazine through the weapon adapter (GetClip, IsReloading, GetAmmoType), the last damage from an enemy,
---     lethal equipment left (PW.Equipment.Count when the equipment module exists, else 0) and the profile.
+--     charged indexed equipment picks and the profile.
 --   Cover search: while a threat is known, at most once per Config.coverEvery seconds per bot, one job in the global
 --     FIFO of the scheduler (07 d.3: expensive jobs). It samples navmesh hiding spots and area centres near the bot
 --     (navmesh.Find), scores them without traces, then traces the best few against the threat (at most 12 traces).
@@ -102,6 +102,7 @@ local function weaponList(bot, f)
     local list = f.weapons or {}
     f.weapons = list
     local adapters = rawget(PW, "Adapters") --[[@as PW.AdaptersLib?]]
+    local equipment = PW.Equipment
     local n = 0
     for _, wep in ipairs(bot:GetWeapons()) do
         if IsValid(wep) then
@@ -110,6 +111,7 @@ local function weaponList(bot, f)
             list[n] = entry
             entry.class, entry.kind = wep:GetClass(), kindOf(wep)
             entry.grenade = (wep --[[@as table<string, any>]]).PWGrenade == true
+                or (equipment ~= nil and equipment.IsNativeOwned ~= nil and equipment.IsNativeOwned(bot, wep))
             entry.clip, entry.capacity, entry.reserve = -1, 0, 0
             if adapters ~= nil and not entry.grenade then ammoFacts(bot, wep, adapters, entry) end
             if entry.grenade and f.active == entry.class then f.activeGrenade = true end
@@ -132,17 +134,47 @@ local function moveFacts(bot, f)
     weaponList(bot, f)
 end
 
+---@param equipment PW.BotEquipmentAccess
+---@param bot Player
+---@param slot string
+---@param index integer
+---@param id string?
+---@param count integer
+---@param previous PW.BotEquipmentPick?
+---@return PW.BotEquipmentPick?
+local function equipmentPick(equipment, bot, slot, index, id, count, previous)
+    if id == nil or count <= 0 then return nil end
+    local def = equipment._Lookup(id)
+    if def == nil then return nil end
+    local throwable = slot == "lethal" and lib._BotThrowable(def)
+    if slot == "lethal" and not throwable then return nil end
+    local ref = equipment.EntryRef ~= nil and equipment.EntryRef(bot, slot, index) or nil
+    if previous ~= nil and previous.index == index and previous.id == id and previous.weapon == def.Weapon
+        and previous.ref == ref and previous.throwable == throwable then return previous end
+    return { index = index, id = id, weapon = def.Weapon, ref = ref, throwable = throwable }
+end
+
 ---@param bot Player
 ---@param facts PW.BotCombatFacts
 local function equipmentFacts(bot, facts)
-    local equipment = PW.Equipment
+    local equipment = lib._Equipment()
     if equipment == nil then
         facts.lethal, facts.tactical, facts.tacticalItem = 0, 0, nil
+        facts.throwable, facts.tacticalPicks = nil, nil
         return
     end
     facts.lethal = equipment.Count(bot, "lethal")
     facts.tactical = equipment.Count(bot, "tactical")
     facts.tacticalItem = equipment.Item(bot, "tactical")
+    local previous = facts.throwable
+    facts.throwable = equipmentPick(equipment, bot, "lethal", 1, equipment.Item(bot, "lethal"), facts.lethal, previous)
+        or equipmentPick(equipment, bot, "lethal", 2, equipment.Item(bot, "lethal", 2),
+            equipment.Count(bot, "lethal", 2), previous)
+    local tactical = facts.tacticalPicks or {}
+    facts.tacticalPicks = tactical
+    tactical[1] = equipmentPick(equipment, bot, "tactical", 1, facts.tacticalItem, facts.tactical, tactical[1])
+    tactical[2] = equipmentPick(equipment, bot, "tactical", 2, equipment.Item(bot, "tactical", 2),
+        equipment.Count(bot, "tactical", 2), tactical[2])
 end
 
 ---@param board PW.BotBoard

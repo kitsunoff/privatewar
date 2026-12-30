@@ -6,7 +6,89 @@ Owner: `orchestrator`
 
 Recorded: 2026-12-02
 
-Updated: 2026-12-02
+Updated: 2026-12-30
+
+## 1.6 field evidence: Hardpoint on de_port
+
+In the authorized Deck run on clean `3eea3bf`, ten Veteran bots played 5v5 in Custom Hardpoint with Potato weapons
+enabled, a 300 s match, 60 s visits and score limit 1000. Guest joins were disabled. A scoped dev-only pregame fixture
+held the listen host as a nonplaying spectator after countdown began and filtered initial team assignment and spawn
+order; the assignment/spawn filters detached at LIVE. The observer and bot roster were checked in every sampled frame.
+No bot decision, input, or scoring rule was changed. Two preceding preflights stopped in PREMATCH with zero frames;
+the earlier connectivity-only **0/300** record is historical. No samples were combined across attempts.
+
+The [opt-in capture](../../scripts/deck/hp-capture.lua) and [local schema-2 query](../../scripts/deck/runtime-query.sh)
+(`--hardpoint`) confirmed **300/300 LIVE bins, 3,000 bot rows, no omissions**, a finished time-limit result of **86:133**
+(team 2 wins), and capture-hook cleanup. Bins were at most 15 ms late. This validates one bounded capture, not observer
+overhead: the longest frame collection and serialization took 21.4 ms, without an observer-off control. The ordinary
+[schema-1 workflow](../../scripts/deck/runtime-query.md) is separate.
+
+### Observations and limits
+
+- **On-point concentration is real, but not necessarily a pile-up.** Four or five living allies were inside the
+  active cylinder in **95/300** frames, including all five in 31. There were 74 empty frames and no sampled contest.
+  Only 38/692 on-point bot samples were in the inner quarter of the radius; 441/692 were at 50–75% of radius.
+  The [authored cylinders](../../addons/privatewar/lua/privatewar/maps/de_port.lua#L20-L32) have radius 160 and
+  vertical bounds +96/−16. Four-or-five counts by visit were Middle 9/61, BombsiteA 23/59, House 10/61, Alley 25/60,
+  then Middle 28/59. Co-occupancy is not hull overlap, immobility or proof of poor coverage.
+- **Close aligned movement was off-site.** The [geometry query](../../scripts/deck/hp-query-geometry.jq) found
+  **20 pair episodes**, all outside the active cylinder, with at least three consecutive same-life samples:
+  planar gap <96 units, heading gap ≤20°, both horizontal speeds ≥25 units/s and vertical gap ≤32 units. At this
+  cutoff, 138/176 aligned pair samples had more along-track than cross-track separation; <72 units/≤15° found 16
+  episodes and <120 units/≤30° found 29. The height filter is not a floor test; routes, walls, spawn funnels and
+  collisions were not measured.
+- **Team 1 at Alley is the clearest follow-up.** Team 1 had no sampled entry (0/279 living bot samples), was never
+  sampled closer than 498 horizontal units from centre, and accounted for six aligned episodes there. All 271 of its
+  samples with known orders matched the visit, `objective` was active in 275/279, and 180/249 comparable
+  same-goal steps made progress toward their goal. Team 2 controlled 54/60 sampled frames. This shows an
+  approach/arrival asymmetry, not that the path was blocked or the objective ignored.
+- **Rank matters more than raw weight.** In 2,765/2,797 living samples with a unique cached row for the active
+  behavior, it was in the highest cached rank; in 998 of those a heavier candidate existed in a lower rank.
+  The [selection code](../../addons/privatewar/lua/privatewar/modules/bots_brain/shared.lua#L60-L127) applies rank
+  before near-best weighting, with minimum run and commitment. Cached scores, stack and entry/resume reasons are
+  not the ready set, final roll or transition history; do not rerun scoring, RNG, perception or navigation to infer them.
+- **Sprint and aiming differed, but the threat mix did too.** In 710 moving samples with sprint intent, none had
+  aim ownership or attack held; eye yaw was within 20° of travel in 562/710 versus 656/1,143 when not sprinting.
+  Only 2 sprinting samples had a fresh cached visible contact, versus 79 nonsprinting; aim owned the view in
+  78/79 of the latter and attack was held in 31/79. Cover-only moving samples with a fresh visible contact numbered
+  just 2 sprinting and 8 nonsprinting. [Cover entry](../../addons/privatewar/lua/privatewar/bot_behaviors/take_cover.lua#L145-L176)
+  can sprint for survival; [input rules](../../addons/privatewar/lua/privatewar/modules/bots_input/shared.lua#L184-L212)
+  can strip attack. Neither cached visibility nor yaw proves muzzle LOS, looking at a wall, or a missed shot.
+  Attack intent, held input, and previous-interval bullet hooks are different observations; 1 Hz misses short events.
+
+### Active boundary and next experiments
+
+See the [ranked fix hypotheses](../../notes/41-bot-fix-hypotheses.md) for the Alley control, inner/outer
+allocation trial, shared transit and view checks, and criteria for rejecting each change.
+
+The Hardpoint distribution shipped in `a421373` (#26); narrow-passage yielding (#45) and combat spacing (#46) are
+already present. [Mode demand](../../addons/privatewar/lua/privatewar/modules/hardpoint/init.lua#L106-L130) is still
+all eligible living bots, with an order at the centre and objective radius `min(48, zone.radius / 4)`. The
+[Hardpoint-specific hold handler](../../addons/privatewar/lua/privatewar/objective_actions/hold.lua#L163-L270)
+seeks contained projected goals with arrival radius 16 and checks competing goals and occupancy. It promises no permanent
+slot; the historical generic drift calculation below is not the current Hardpoint destination. Keep centre, order,
+goal, projected goal and feet separate.
+
+1. Repeat `de_port` under matched settings and a second authored layout plus an open `gm_construct` control. Match
+   bot count, content and seeds where available; alternate run order. Track each visit, team and life separately.
+   Compare first entry, dwell, sectors, exclusive scoring and transit episodes; use observer-off runs to measure
+   scheduler deferrals and frame costs before expanding collection.
+2. Prioritize team 1's Alley approach, plus a counterexample from team 2. Trace route length, goal progress, spawn
+   funnels and choke capacity. Check actual wall/floor proximity using synchronized private views or a separately
+   budgeted world-only probe. For unresolved combat windows, collect existing aim/line-of-fire decisions and input
+   edges at a higher rate, stratified by visible threat, reload and ladder. Do not infer policy faults from yaw.
+3. Only with maintainer approval, test a specific policy alternative (for example, 2–3 on point with reachable outer
+   angles and collapse inward for small teams, loss or contest), or a separate survival-sprint change. Preserve scoring,
+   active-zone urgency, fairness and no pre-rotation; review [modes d.8](../../design/02-modes.md#L131-L135) and the
+   [all-eligible HP contract](../../docs/api/hardpoint.md#shared-bot-integration-and-map-ownership) first.
+
+The completed profile replaces the provisional long-capture plan, not the acceptance criteria. Use only the
+[locked Nix workflow](../../TASKS.md#make-targets-for-deck-development) with fresh permission and a free device.
+Require a single complete capture and result, and verify eligibility, bounds and restoration on success and failure.
+Keep raw captures private, with no production telemetry, HUD, or bot input changes. See the separate
+[S&D phase study](../planned/snd-rework-research.md#phase-study-after-hardpoint) for its own fixture and evidence.
+
+## Historical report (2026-12-02)
 
 The maintainer reports bots crowding together around a Hardpoint. In a separate review, the orchestrator inspected two
 existing private before screenshots and observed several characters close to the objective: at WineCellar, three
@@ -24,7 +106,7 @@ before/after live captures and short comparative profiles have since run. Short 
 revealed repeated close S&D pairs as a lead, without establishing objective-related crowding. Broader map coverage,
 controlled multi-bot comparisons and human acceptance remain pending.
 
-## Candidate verification and review
+## Historical candidate verification and review
 
 - The candidate was improved after independent review, with new tests written before code. It is locally integrated
   and has passed static checks and the full game test suite with one skip; design and capture/scoring rules are unchanged.
@@ -115,17 +197,10 @@ controlled multi-bot comparisons and human acceptance remain pending.
 
 ## Existing facts and boundaries
 
-- [Hardpoint objectives](../../addons/privatewar/lua/privatewar/modules/hardpoint/init.lua#L106-L129) produce one
-  `hold` objective per side at the active zone centre, with `want` equal to the number of eligible living bots on
-  that side and objective radius `min(48, zone.radius / 4)`. This is a code fact, not proof of physical crowding or
-  its cause.
-- [Shared objective movement](../../addons/privatewar/lua/privatewar/objective_actions/movement.lua#L12-L30) uses that
-  objective radius for its approach and, on arrival, chooses zone movement points within 0.6 times that radius of
-  the zone centre. At a scoring-zone radius of 160, the objective radius and arrival tolerance are 40, and drift
-  targets are at most 24 units from the centre. These approach and drift areas overlap; they do not prove the cause
-  of the observed frames. Projected `ArrivalFits` checks the centre's height, not the entire vertical arrival volume.
-  Actual navigation projection, goal validation, geometry and paths require verification; actual player collisions
-  and the cause of the observed frames have not been established.
+- The original candidate motivation was [shared objective movement](../../addons/privatewar/lua/privatewar/objective_actions/movement.lua#L12-L30):
+  with a 160-unit scoring radius, a generic 40-unit objective/arrival radius gave drift targets at most 24 units
+  from centre. This is not the shipped Hardpoint goal rule. Projected `ArrivalFits` checks the centre's height,
+  not the entire vertical arrival volume. Actual paths and collision still need direct evidence.
 - Domination and S&D share hold/capture movement routes; short live proximity observations are recorded above. The
   follow-up S&D trace found most nearby pairs far from their assigned hold points and near defender spawns, with combat
   behaviours active. Causation, routes between samples, and other maps remain unverified. Broader checks of Domination's
@@ -155,21 +230,11 @@ controlled multi-bot comparisons and human acceptance remain pending.
 
 ## Investigation plan and remaining scope
 
-- Reproduce the reported behaviour with the maintainer's help; confirm the map and record the active zone, team and bot
-  counts, setup and time, and distinguish approach paths from positions while defending. Compare against a baseline
-  and measure occupancy, spacing and capture or scoring outcomes; do not infer a cause from a still image alone.
-- Trace mode objectives, eligible bots and commander assignments through behaviour selection, goal radius, movement,
-  projection, pathing, stuck recovery and collision. Investigate the relationship between authored zone dimensions,
-  valid walkable space and actual stopping or drift positions, as well as alternative causes. Compare Hardpoint on
-  `gm_construct` and an authored CS:S map such as `de_dust2` when available; inspect individual zones, narrow rooms,
-  obstacles, vertically stacked floors and constrained approaches rather than treating a map as uniform.
+- Reproduce the original report with the maintainer's help; `de_port` does not identify the map or circumstances of
+  the December 2 screenshots. Use the field methodology above to distinguish transit from on-point spacing.
 - Inspect Domination and other applicable objective modes and their own capture or interaction rules separately.
   Check whether they exhibit similar symptoms before expanding the reported scope; do not assume their behaviour or
   fixes are identical to Hardpoint. S&D-specific work remains in its related record.
-- The current candidate distributes Hardpoint holders within the scoring objective; surrounding permanent defenders
-  were not authorized and are not introduced. Continue evaluating capture and scoring reliability, contested zones,
-  reassignment and rotation, fairness, bot count, gameplay feel and bounded navigation cost. Remaining inside the
-  scoring volume when needed matters more than spacing for its own sake.
 - For narrow, obstructed, partly inaccessible or unreachable zones, investigate safe and reachable fallback behaviour
   and avoid stuck or invalid goals; do not silently change map availability or generate layouts. Respect the authored
   map-data rules in [map data](../../design/03-mapdata.md#decisions) d.4 and d.6.
@@ -189,10 +254,9 @@ controlled multi-bot comparisons and human acceptance remain pending.
   and confirmation that the Deck is free, use only the locked Deck workflow to check representative supported maps,
   objective zones and modes, including constrained and unreachable cases, with varied team sizes. The maintainer's
   gameplay acceptance is separate from automated results. No Deck access or game test is authorized by this record.
-- Required merge gates remain `nix develop --command make check` and `nix develop --command make test`; the latter
-  needs explicit Deck permission and availability. Both commands passed for the current candidate as recorded above,
-  with one game test skipped. Two short performance profiles are recorded above; no conclusive performance or
-  human-acceptance pass is claimed.
+- Any future runtime change requires `nix develop --command make check` and `nix develop --command make test`; the
+  latter needs explicit Deck permission and availability. The December 2 candidate's passing gates and two short
+  profiles are historical. The new field capture is not a game-suite, performance or human-acceptance pass.
 
 ## Questions for the maintainer
 

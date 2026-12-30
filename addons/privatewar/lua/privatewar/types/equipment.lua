@@ -1,11 +1,11 @@
 ---@meta
----@alias PW.EquipmentCountSource fun(ply: Player, slot: string, itemId: string): number?
+---@alias PW.EquipmentCountSource fun(ply: Player, slot: string, itemId: string, index?: integer): number?
 
 ---@class PW.EquipmentLib
 ---@field CountSource fun(ply: Player, id: string, fn?: PW.EquipmentCountSource)
 ---@field _ComposeCount fun(base: number, legacy: any, sources: table<string, PW.EquipmentCountSource>,
----ply: Player, slot: string, itemId: string): integer
----@field _ResolveCount fun(ply: Player, slot: string, itemId: string, base: number): integer
+---ply: Player, slot: string, itemId: string, index?: integer): integer
+---@field _ResolveCount fun(ply: Player, slot: string, itemId: string, base: number, index?: integer): integer
 -- Types of equipment (T-4.5; 05-loadout.md d.11). Source: lua/privatewar/kinds/equipment.lua (the kind),
 -- lua/privatewar/modules/equipment/ (shared.lua: slots, pure rules; sh_grenades.lua: grenade rules and ammo types;
 -- init.lua: per-player state, spawn and death hooks, the grenade SWEPs; cl_init.lua: slot keys select the grenade),
@@ -19,18 +19,32 @@
 ---@field Name string
 ---Required. Uses per life; refilled on spawn. Rounded down; negative counts as 0.
 ---@field Count number
+---Explicit opt-in to server-owned, in-life restoration of a finite charge.
+---@field Refillable? boolean
+---True when the ordinary bot throw behavior may actively choose this item.
+---@field BotThrowable? boolean
 ---Required. Runs on the instance when a grenade is released, a weapon-less key is used, or a bot acts, through PW.Call.
 ---Returning false refuses the use: the count is kept and the cooldown does not start.
----@field OnUse fun(self: PW.EquipmentItem, owner: Player, opts?: PW.EquipmentUse): boolean?
+---Explicit true may also return a server-only callback to undo a created effect if spending cannot commit.
+---@field OnUse fun(self: PW.EquipmentItem, owner: Player, opts?: PW.EquipmentUse): boolean?, PW.EquipmentUseUndo?
 ---The grenade SWEP class the item gives (T-11.4): the count is that SWEP's ammo; nil means no weapon (used through
 ---PW.Equipment.Use or the slot key).
 ---@field Weapon? string
+---Original SWEP reserve name for an externally firing item; the live SWEP owns its controls and spends its own ammo.
+---@field NativeAmmo? string
+---Intrinsic infinite native use. No Stockpile count composition, no Restock and no automatic bot use.
+---@field NativeInfinite? boolean
+---Read-only native state query for empty selection (for example an armed detonator). Does not authorize firing.
+---@field CanSelectEmpty? fun(wep: Weapon): boolean
 ---Whether holding attack cooks the grenade (its fuse runs in hand, capped at PW.Equipment.CookCap).
 ---@field Cook? boolean
 ---Slot filter value ("lethal", "tactical"); the built-in slots accept only their own category.
 ---@field Category? string
 ---Pick X cost (05-loadout.md d.2); default 1.
 ---@field Cost? number
+
+---Optional no-argument effect rollback. Called at most once on rejected commit after an explicit success.
+---@alias PW.EquipmentUseUndo fun()
 
 ---How a slot is used: the cook time and whether the grenade goes off in hand (T-11.4).
 ---@class PW.EquipmentUse
@@ -48,6 +62,24 @@
 ---@field instance PW.Instance the item's instance for this life
 ---@field last number clock of the last use, -math.huge when never used
 
+---Fully initialized entries in the live equipment owner, rather than legacy injected store rows.
+---@class PW.EquipmentLiveEntry : PW.EquipmentEntry
+---@field ammo? string validated reserve type for a native grenade
+---@field native? boolean original SWEP owns the act of firing
+---@field nativeWeapon? Weapon exact entity granted to this entry; may be invalidated by native disposal
+---@field infinite? boolean intrinsic infinite native item, with no finite grants
+---@field slot string category in the installed equipment plan
+---@field index integer one-based position inside the category
+---@field base integer unmodified starting uses
+---@field cap integer effective current capacity, distinct from remaining count
+---@field limit integer finite resource maximum
+---@field bonus? integer earned Stockpile increment preceding deferred grant
+---@field busy? boolean entry-level transaction guard
+---@field due? number Restock server deadline
+---@field paused? number Restock remaining interval while play is frozen
+---@field wake? string currently scheduled native timer
+---@field refillable boolean explicit opt-in copied from the live definition
+
 ---What _CanUse reads of an entry.
 ---@class PW.EquipmentUseFacts
 ---@field count integer
@@ -57,13 +89,24 @@
 ---Internal (server): per-player state and injectable engine calls.
 ---@class PW.EquipmentStore
 ---@field players table<any, table<string, PW.EquipmentEntry>> weak-keyed: player -> slot -> entry
+---@field plans table<Player, PW.EquipmentPlan>
+---@field generation table<Player, integer>
+---@field life table<Player, table>
+---@field changing table<Player, table>
+---@field revoking table<Player, boolean>
+---@field blocked table<Player, boolean>
+---@field stockpile table<Player, boolean>
+---@field restock table<Player, PW.EquipmentRestock>
+---@field sent table<Player, string>
+---@field pending table<Player, PW.EquipmentPendingIssue>
 ---@field lookup fun(id: string): PW.EquipmentItem? the item definition; default the equipment registry (valid only)
 ---@field resolve fun(ply: any): PW.Loadout the player's loadout now; default PW.Loadout.Resolve
----@field publish fun(ply: any, slot: string, id: string, count: integer) mirrors a slot to the client (NW2)
+---@field publish fun(ply: any, slot: string, id: string, count: integer, index?: integer) mirrors legacy entry one
 ---@field clock fun(): number
 ---@field phase fun(): string the match phase; Use works in LIVE only
 ---@field alive fun(ply: any): boolean
----@field afterThrow fun(ply: any, slot: string, count: integer) after a release: schedules the switch back
+---After a release, schedule the weapon switch back.
+---@field afterThrow fun(ply: any, slot: string, count: integer, index?: integer)
 ---@field previous table<any, string> weak-keyed: player -> class of the weapon held before a grenade
 ---@field throwing table<any, number> weak-keyed: player -> clock time the bot throw window ends (poll running)
 
@@ -71,14 +114,66 @@
 ---@class PW.EquipmentStoreOptions
 ---@field lookup? fun(id: string): PW.EquipmentItem?
 ---@field resolve? fun(ply: any): PW.Loadout
----@field publish? fun(ply: any, slot: string, id: string, count: integer)
+---@field publish? fun(ply: any, slot: string, id: string, count: integer, index?: integer)
 ---@field clock? fun(): number
 ---@field phase? fun(): string
 ---@field alive? fun(ply: any): boolean
----@field afterThrow? fun(ply: any, slot: string, count: integer)
+---@field afterThrow? fun(ply: any, slot: string, count: integer, index?: integer)
+
+---@class PW.EquipmentPlan
+---@field layout integer 0 ordinary, 1 double lethal, 2 double tactical
+---@field ids table<string, string> bounded internal keys, including an intentionally empty first position
+
+---Opaque, one-shot proof captured by Loadout.Give immediately before it strips the old kit.
+---@class PW.EquipmentNativeReissueToken
+
+---@class PW.EquipmentNativeReissueRow
+---@field weapon Weapon formerly owned exact entity
+---@field count integer confirmed and already-entitled native charges
+
+---@class PW.EquipmentNativeReissue
+---@field owner Player
+---@field store PW.EquipmentStore
+---@field generation integer
+---@field applied PW.Loadout exact applied payload of the authorized issue
+---@field rows table<PW.EquipmentLiveEntry, PW.EquipmentNativeReissueRow>
+
+---@class PW.EquipmentPendingIssue
+---@field nativeReissue? PW.EquipmentNativeReissue
+
+---@class PW.EquipmentRestock
+---@field instance PW.Instance
+---@field handle PW.EquipmentRefillHandle
+
+---Opaque server identity. Copies and client values do not identify an equipped entry.
+---@class PW.EquipmentEntryRef
+
+---@class PW.EquipmentRefillPolicy
+---@field max integer Maximum finite delta request permitted for this source.
+---@field authorize fun(ref: PW.EquipmentEntryRef, evidence: any): number? Rechecked for each attempted grant.
+
+---A one-shot scoped server opportunity; only its issuing handle can spend it.
+---@class PW.EquipmentOpportunity
+
+---Server notification after full revocation, including dead or empty owners; never on ordinary death.
+---@alias PW.EquipmentRevokedListener fun(ply: Player)
+---Server notification after a committed positive refill grant, not a permission hook.
+---@alias PW.EquipmentRestoredListener fun(ply: Player, slot: string, index: integer, itemId: string, delta: integer)
+
+---@alias PW.TryRestoreEquipment fun(handle: PW.EquipmentRefillHandle, ref: PW.EquipmentEntryRef,
+---token: PW.EquipmentOpportunity): integer, string
+
+---@class PW.EquipmentRefillHandle
+---@field Issue fun(self: PW.EquipmentRefillHandle, ref: PW.EquipmentEntryRef, evidence: any): PW.EquipmentOpportunity?
+---@field TryRestore PW.TryRestoreEquipment
+---@field Retire fun(self: PW.EquipmentRefillHandle)
 
 ---Server: uses an entry of a slot with options; returns whether a grenade (or the item) was used.
----@alias PW.EquipmentSpend fun(ply: Player, slot: string, entry: PW.EquipmentEntry, opts?: PW.EquipmentUse): boolean
+---@alias PW.EquipmentSpend fun(ply: Player, slot: string, entry: PW.EquipmentLiveEntry,
+---opts?: PW.EquipmentUse): boolean
+
+---@alias PW.StageEquipmentAmmo fun(ply: Player, entry: PW.EquipmentLiveEntry, target: integer,
+---allowGive?: boolean, quiet?: boolean): boolean, function?
 
 ---Grenade SWEP class per slot id.
 ---@alias PW.SlotWeapons table<string, string>
@@ -127,32 +222,52 @@
 ---@field AmmoTypes string[]
 ---Uses left in a slot: the server state on the server (mirrored into the grenade SWEP's ammo); on the client the
 ---ammo of the grenade SWEP when the player holds it, else the networked value; 0 when the slot is empty.
----@field Count fun(ply: Player, slot: string): integer
+---@field Count fun(ply: Player, slot: string, index?: integer): integer
 ---The item id in a slot (server state or the networked value), nil when empty.
----@field Item fun(ply: Player, slot: string): string?
+---@field Item fun(ply: Player, slot: string, index?: integer): string?
+---@field Capacity fun(ply: Player, slot: string, index?: integer): integer
+---Absolute simulation deadline, owner-only on the client.
+---@field Deadline fun(ply: Player, slot: string, index?: integer): number?
+---@field Position fun(ply: Player, position: integer): string?, integer? Physical position, even if unfilled.
+---@field EntryRef? fun(ply: Player, slot: string, index?: integer): PW.EquipmentEntryRef?
+---@field RegisterRefillSource? fun(instance: PW.Instance, policy: PW.EquipmentRefillPolicy): PW.EquipmentRefillHandle?
+---@field ExpandStockpile? fun(ply: Player, instance: PW.Instance): boolean
+---@field _StartRestock? fun(ply: Player, instance: PW.Instance)
+---@field _StopRestock? fun(ply: Player, instance: PW.Instance)
 ---Server. Uses a slot: in LIVE, for a living player with uses left and the cooldown passed, calls OnUse on the
 ---slot's instance through PW.Call; the slot is equipped from the loadout first when the player has no state yet.
 ---For an item with a grenade SWEP it selects the SWEP, throws and switches back to the previous weapon once the
 ---grenade is held (from BotHold, checked every BotPoll up to BotPollMax). Returns true when the item was used
 ---(count decreased). Bots call it directly.
----@field Use? fun(ply: Player, slot: string, opts?: PW.EquipmentUse): boolean
+---@field Use? fun(ply: Player, slot: string, opts?: PW.EquipmentUse, index?: integer): boolean
+---Server. Verifies the exact issued entity against the current entry; does not require an active weapon or ammo.
+---@field IsNativeOwned fun(ply: Player, wep: Weapon): boolean
+---Server. Checks live active ownership and finite reserve/cooldown before prime; armed bypasses the new-use cost only.
+---@field CanUseNative fun(ply: Player, wep: Weapon, armed?: boolean): boolean
+---Server. Observe a finite post-fire native ammo debit once. Never grants, shoots or spends ammo.
+---@field RecordNativeUse fun(ply: Player, wep: Weapon): boolean
 ---Server: only uses a weapon-less entry; a grenade slot is never spent through a key packet.
----@field _ClientUse? fun(ply: Player, slot: string): boolean
+---@field _ClientUse? fun(ply: Player, slot: string, index?: integer, generation?: integer, ordinary?: boolean): boolean
 ---Server: the release of a grenade SWEP (the SWEP calls it): uses the SWEP's slot with the cook options; after the
 ---last grenade the player returns to the previous weapon. Returns whether a grenade was thrown.
 ---@field _Release? fun(ply: Player, wep: Weapon, opts?: PW.EquipmentUse): boolean
 ---Server: gives the grenade SWEP of every equipped slot with ammo = count. On the first give of a life the count is
 ---the answer of PW_EquipmentCount (a perk or wildcard may change it).
 ---@field _GiveWeapons? fun(ply: Player)
+---@field _CaptureNativeReissue? fun(ply: Player, applied: PW.Loadout): PW.EquipmentNativeReissueToken?
+---@field _TakeNativeReissue fun(ply: Player, applied: PW.Loadout,
+---token?: PW.EquipmentNativeReissueToken): PW.EquipmentNativeReissue?
+---@field _ReissueNative fun(ply: Player, proof: PW.EquipmentNativeReissue)
 ---@field _IsGrantingWeapon? fun(ply: Player, class: string): boolean synchronous scoped inventory delivery only
+---@field _IsQuietGrant fun(ply: Player, class: string): boolean synchronous original SWEP Give without selection
 ---Server: the slot's entry when the player may use it now (LIVE, alive; equipped first when not yet), else nil.
----@field _UsableEntry? fun(ply: Player, slot: string): PW.EquipmentEntry?
+---@field _UsableEntry? fun(ply: Player, slot: string, index?: integer): PW.EquipmentLiveEntry?
 ---Server: uses an entry (the use rule, OnUse with the options, the count, the cooldown, the publish).
 ---@field _Spend? PW.EquipmentSpend
 ---Server: the bot path of an item with a grenade SWEP: select it, throw, switch back once the grenade is held.
 ---@field _BotThrow? PW.EquipmentSpend
 ---Server: the default afterThrow of the store: after the last grenade, switch back after SwitchDelay.
----@field _AfterThrow? fun(ply: Player, slot: string, count: integer)
+---@field _AfterThrow? fun(ply: Player, slot: string, count: integer, index?: integer)
 ---Server: the PlayerSwitchWeapon body: remembers the weapon held before a grenade.
 ---@field _Remember? fun(ply: Player, old: Weapon?, new: Weapon?)
 ---Server: selects the weapon held before the grenade (or another non-grenade weapon). Returns the class.
@@ -190,8 +305,10 @@
 ---Server: the inflictor of a grenade's damage: the SWEP that threw it while its owner holds it, else the owner's
 ---SWEP of that class, else the fallback (the projectile). Weapon XP of a grenade kill goes to the grenade SWEP.
 ---@field _Inflictor? fun(owner: Entity, wep?: Weapon, class?: string, fallback: Entity): Entity
----The ammo type of a SWEP class (its Primary.Ammo), nil when unknown or "none".
----@field _AmmoOf fun(class: string): string?
+---The ammo type of a SWEP class: legacy Primary.Ammo, or SWEP.Ammo checked against explicit native metadata.
+---@field _AmmoOf fun(class: string, nativeAmmo?: string): string?
+---Total native charges, including a charge that currently occupies the original SWEP's primary clip.
+---@field _NativeCount fun(ply: Player, wep: Weapon, ammo: string): integer
 ---The definition of a registered, valid item id.
 ---@field _Lookup fun(id: string): PW.EquipmentItem?
 ---The grenade SWEP class of an item id.
@@ -204,6 +321,35 @@
 ---@field _KeySlot fun(button: integer, codes: table<string, integer>): string?
 ---Pure: how a pressed key handles the item, or nil for an empty or spent slot.
 ---@field _KeyAction fun(itemId: string?, weaponClass: string?, count: integer): "select"|"use"|nil
+---@field _PositionAction fun(ply: Player, position: integer): "select"|"use"|nil, string?
+---@field _PositionOf fun(layout: integer, position: integer): string?, integer?
+---@field _EntryKey fun(slot: string, index?: integer): string?
+---@field _Generation fun(ply: Player): integer?
+---@field _Layout fun(ply: Player): integer
+---@field _WeaponEntry fun(ply: Player, class: string): string?, integer?
+---@field _StateNet string
+---@field _PositionNet string
+---@field _Playable fun(ply: Player, strictObserver?: boolean): boolean
+---@field _Entries fun(ply: Player): table<string, PW.EquipmentLiveEntry>?
+---@field _Entry fun(ply: Player, slot: string, index?: integer): PW.EquipmentLiveEntry?
+---@field _EntryCurrent fun(ply: Player, entry: PW.EquipmentLiveEntry): boolean
+---@field _PushView fun(ply: Player)
+---@field _Publish fun(ply: Player, entry: PW.EquipmentLiveEntry)
+---@field _AmmoLimit fun(ammo: string?): integer
+---@field _NativeAmmoMatches fun(wep: Weapon, ammo: string): boolean
+---@field _NativeResourceFree fun(ply: Player, entry: PW.EquipmentLiveEntry): boolean
+---@field _NativeAmmoReserved fun(ply: Player, ammo: integer): boolean
+---@field _NativePickupConflict fun(ply: Player, wep: Weapon): boolean
+---@field _MirrorSpawn fun(ply: Player, entry: PW.EquipmentLiveEntry): boolean
+---@field _StageAmmo PW.StageEquipmentAmmo
+---@field _StripEntry fun(ply: Player, entry: PW.EquipmentLiveEntry)
+---@field _RetireEntry fun(ply: Player, entry: PW.EquipmentLiveEntry)
+---@field _Apply fun(ply: Player, loadout: PW.Loadout)
+---@field _DisableItem fun(definition: PW.Entity)
+---@field _SyncRestock fun(ply: Player, entry: PW.EquipmentLiveEntry)
+---@field _CancelRestock fun(ply: Player, entry: PW.EquipmentLiveEntry)
+---@field _PauseRestock fun(ply: Player, entry: PW.EquipmentLiveEntry, pause: boolean)
+---@field _DropRestock fun(ply: Player)
 ---Pure: NW2 key of a slot's item id.
 ---@field _ItemKey fun(slot: string): string
 ---Pure: NW2 key of a slot's count.

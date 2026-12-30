@@ -9,6 +9,29 @@ jamming, `cl_init.lua` keys and radar data). Kind: `kinds/streaks.lua`. Streaks:
 `design/05-loadout.md` d.9, d.10, `design/01-extensibility.md` d.12, d.16. It builds on `core.md` (`PW.Instance`,
 `PW.Net.Receive`, settings), `loadout.md` (slots) and `modes.md` (`PW_ScoreEvent`).
 
+## 1.6 Specialist contract (integration in progress)
+
+The applied `specialist` wildcard routes the existing earn setting to three ordered perk thresholds instead of
+the ordinary inventory. Thresholds are 3/6/9 kills or 300/600/900 points. No Classic use, bot activation or
+Classic earned/activated notifications while Specialist is active. Keep already earned unused Classic inventory
+parked until a legal Classic return, with Classic progress reset and already deployed effects not retired merely by
+the switch. Death clears Specialist progress and earned perks even with Continuity or ordinary persistence enabled.
+The shared reveal services remain available.
+
+The same authoritative `PW_ScoreEvent` and `streaks.chain` filter feed both tracks. Specialist additionally rejects
+match-win awards, nonfinite values, dead/observing owners, intro freeze, preparing/intermission, and match teardown.
+Progress is capped at tier three. Crossed tiers are consumed in order before construction, so a blank, unavailable,
+duplicate or failed tier cannot grant twice or block later tiers. Successful grants notify only
+`PW_SpecialistPerkEarned(ply, id, instance)`. A changed applied kit, round boundary, role revocation, match end,
+definition/module retirement or reload cannot carry earned effects into an unrelated life.
+
+`PW.Streaks.Specialist(ply)` returns nil outside an active Specialist life, otherwise a read-only view with
+generation, revision, `earn`, whole `progress` and three ordered `tiers` (`id?`, `cost`, state `empty`, `locked`,
+`active` or `withheld`). Do not mutate the view. `pw_specialist_state` is server to human owner only: UInt32 revision
+and active bit; active adds score-unit bit, UInt10 whole progress, and three string ids (at most 64 characters,
+empty for none) with UInt2 state (0..3 in the order above). The client discards stale revisions; no grant command.
+See [incremental perks](perks.md#16-incremental-perks-integration-in-progress).
+
 ## Kind `streaks`
 
 The approved K1–K4 addition is frozen separately in [support devices](support-devices.md).
@@ -95,10 +118,10 @@ The HUD radar draws `Blips()` and `Jammed()`: see `ui.md`, "Radar (element `rada
 
 ## `PW.Reveal(viewer, targets, duration, realSourceOwner?, sourceToken?) -> integer`
 
-Server. The only path that sends enemy positions (`DESIGN.md` net rule). `viewer` is a player or a team index; the
-positions of the visible `targets` go to the human players of the viewer's side, and the viewer's bots get a `radar`
-stimulus (`PW.Bot.AddStimulus`). A target hidden by an active Counter-UAV of the target's side is filtered out. At most
-127 blips per message. Returns the number revealed.
+Server. The only path that sends enemy positions (`DESIGN.md` net rule). A player `viewer` receives the pulse alone;
+a team index sends it to eligible members of that team. Human recipients get radar blips and bot recipients get a
+`radar` stimulus (`PW.Bot.AddStimulus`). A target hidden by an active Counter-UAV of the target's side is filtered
+out. At most 127 blips per message. Returns the number revealed.
 
 `PW_CanReveal(viewer, target, realSourceOwner)` runs before target positions, human packets and bot stimuli.
 The optional fifth argument is a server-only opaque table/instance/record; it never replaces the real source
@@ -106,6 +129,11 @@ owner for concealment, relationships or Counter-UAV, and is never serialized. Fo
 stay compatible; legacy pulses retain independent observed snapshots until their normal expiry.
 Tagged calls require a finite positive duration before any position is read. Removing an expired pulse during
 another owner's cleanup does not retire a still-active periodic producer or its current bot observation.
+
+[ARC9 Sonar](adapter.md#arc9-equipment-16-candidate) calls `PW.Reveal(owner, targets, 3, owner, entryRef)` only at an
+authorized projectile's detonation. Candidates are living, non-observing enemies within 500 units. Passing the
+owner as player viewer (not a team) preserves Ghost/CUAV filtering without broadcasting a native target list or
+sharing the pulse with allies; retirement uses the exact equipment entry reference.
 
 `PW.Streaks.RetireRevealSource(token)` uses raw identity, including for tokens with an equality metamethod.
 Nil/unknown/repeated retirement is a no-op. Only a changed active contribution triggers human reset/replay;

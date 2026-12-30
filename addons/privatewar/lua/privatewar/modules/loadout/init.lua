@@ -155,7 +155,18 @@ function lib.Give(ply, loadout)
     local issue = authorize(ply, loadout)
     if issue == nil then return {} end
     loadout = issue.loadout
-    local applied = lib._DistinctLoadout(loadout, PW._Loadout.slots, lib._RegistryLookup)
+    local lookup = lib._RegistryLookup
+    if loadout[lib.WildcardSlot] ~= nil and PW.Ask("PW_CanUseLoadoutKind", ply, "wildcards") == false then
+        lookup = function(kind, id)
+            if kind ~= "wildcards" then return lib._RegistryLookup(kind, id) end
+        end
+    end
+    local applied = lib._AppliedLoadout(PW._Loadout.slots, loadout, lookup)
+    if not live(issue) then return {} end
+    local equipment = PW.Equipment
+    local nativeReissue = equipment ~= nil and equipment._CaptureNativeReissue ~= nil
+        and equipment._CaptureNativeReissue(ply, applied) or nil
+    if not live(issue) then return {} end
     ply:StripWeapons()
     ply:RemoveAllAmmo()
     ---@type string[]
@@ -190,7 +201,10 @@ function lib.Give(ply, loadout)
     end
     if given[1] ~= nil then ply:SelectWeapon(given[1]) end
     -- T-4.4: other slot kinds (perks) apply the new loadout here, on spawn and when a mode gives a new loadout.
-    if live(issue) then PW.Notify("PW_LoadoutGiven", ply, applied) end
+    if live(issue) then
+        if nativeReissue ~= nil then PW.Notify("PW_LoadoutGiven", ply, applied, nativeReissue)
+        else PW.Notify("PW_LoadoutGiven", ply, applied) end
+    end
     return given
 end
 

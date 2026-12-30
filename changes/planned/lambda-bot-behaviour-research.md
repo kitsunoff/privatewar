@@ -35,7 +35,7 @@ decisions needs the maintainer's approval.
    reaction times, aim error model.
 3. Weapons: Lambda's own weapon system (likely not real SWEPs): what is simplified (hitscan, no viewmodel, instant
    reload, spread model), how firing while moving is handled, and which simplifications our real-SWEP bots (ARC9,
-   TFA, MW Base adapters) could adopt. Cross-check with `changes/planned/potato-bot-weapons.md`.
+   TFA, MW Base adapters) could adopt. Cross-check with [Potato weapons](../in-progress/potato-bot-weapons.md).
 4. Navigation: nav usage, path smoothing, corner handling, stuck recovery.
 5. Performance: per-bot cost, think rates, how many bots they target.
 

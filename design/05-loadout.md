@@ -281,6 +281,30 @@ Inherited from `04-weapons.md`:
 
     Implementation and mounted acceptance are tracked separately; this decision is not a pass claim.
 
+17. **Private War 1.6 loadout exceptions (maintainer approval, 2026-12-30).** These rules amend the
+    corresponding parts of decisions 1–2, 4–5, 8–9, 11, 14 and 16 for humans and bots. Other classes retain
+    ordinary streaks, equipment and Pick X rules.
+
+    - Double Lethal and Double Tactical are mutually exclusive, one point each. Replace the opposite slot,
+      never add a third position. Two items of one category must be different. Pay for each actual item.
+      G / D-down addresses the first position, 4 / D-left the second, following rebinding. Selection is not
+      a throw. Weapon-less items use the exact addressed entry. Include the [18 confirmed ARC9 candidates](../changes/in-progress/dual-equipment.md#mounted-equipment-inventory-and-integration)
+      through the optional integration. Issue the genuine equipped SWEPs on spawn, with native handling on selection
+      and use rather than PW SWEP wrappers. Sonar retains its native SWEP but routes the launch through
+      `ARC9_ShootEntHook` to a derived projectile whose detonation reveals only to
+      its owner through `PW.Reveal`, with no native target list. Registration is not evidence of working gameplay.
+    - Stockpile grants one extra use and raises capacity by one **per finite equipped item**, once per life. Restock
+      (group 1) restores one spent use independently per eligible item every 30 seconds after consumption, up to its
+      effective maximum including Stockpile. No banking at full. The equipment owner authorizes all sources
+      server-side. Ordinary ammunition resupply is unchanged. ARC9 Rock intentionally keeps its native infinite
+      use; it does not gain finite charges, a Restock timer or autonomous bot use.
+    - Specialist costs one wildcard point. It replaces streaks without another toggle. Three ordered additional
+      perk choices cost no further points, may share a group, and must be distinct from one another and all
+      equipped perks. They are not equipped at spawn. Use the existing kill/score setting and grant automatically
+      at 3/6/9 kills or 300/600/900 points. Recompute cached effects on grant without re-equipping ordinary
+      perks. Earning Stockpile immediately adds one charge and one capacity per finite equipped item, not a full refill.
+      Death clears earned perks and progress unconditionally. Continuity explicitly does not apply to Specialist.
+
 ## Interfaces
 
 TBD.

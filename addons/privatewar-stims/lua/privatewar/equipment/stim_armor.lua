@@ -2,6 +2,7 @@ EQUIPMENT.Name = "Armor Stim"
 EQUIPMENT.Description = "Adds one armor plate (50)."
 EQUIPMENT.Category = "tactical"
 EQUIPMENT.Count = 1
+EQUIPMENT.Refillable = true
 EQUIPMENT.Cost = 1
 EQUIPMENT.Unlock = 1
 EQUIPMENT.Sound = "items/battery_pickup.wav"

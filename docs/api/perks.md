@@ -10,6 +10,18 @@ effects and disable cleanup). Kind: `lua/privatewar/kinds/perks.lua`. Perks: `lu
 It builds on `loadout.md` (slots, validation, `PW_LoadoutGiven`), `adapter.md` (`PW.SetStatMods`) and `core.md`
 (`PW.Instance`, `PW.HookFor`).
 
+## 1.6 incremental perks (integration in progress)
+
+Per `05-loadout.md` d.17, only ordinary picks participate in spawn collection. [Specialist](streaks.md#16-specialist-contract-integration-in-progress)
+grants one additional owner instance after each qualifying threshold. Check the applied plan and reject duplicates
+before construction. Publish only a live instance, recompute cached stats and effects without refreshing other
+perks, and remove earned instances on retirement. Server `PW.Perks.IsEarned(ply, instance)` checks exact identity,
+not merely a perk id. `PW_SpecialistPerkEarned(ply, id, instance)` notifies after publication once; the equipment
+owner uses this to distinguish earned Stockpile from an ordinary spawn count source and to arm earned Restock.
+`PW.Perks.Get(ply)` includes active earned ids. `PerkSource = "specialist"` is installed on the earned instance
+before `OnEquip`; it does not change the registry definition. Neither `OnEquip` nor the notification is an addon
+grant API. Earned removal recomposes cached effects without re-equipping ordinary perks.
+
 ## Kind `perks`
 
 One file per perk in `lua/privatewar/perks/`, class table `PERK`. Never auto-subscribed (`KIND.Subscribe = "never"`):
@@ -69,8 +81,9 @@ Weapon keys (`reload_time`, `draw_time`, `ads_time`, `sprint_to_fire`, `recoil`,
 they changed. A base honours a key only if its adapter lists it in `SupportedStatMods`. **The HL2 fallback adapter
 supports no stat mods, so the stat perks (Ready Up, Sleight of Hand) have no visible effect on HL2 weapons.** Player
 stats require an explicit consumer: `move_speed` applies to ordinary walk/run through
-`PW.PlayerOverrides`; `fall_damage` scales the ordinary fall baseline once; `flash_strength`
-resolves flash impairment before human packets/DSP and bot perception/aim.
+`PW.PlayerOverrides`; `fall_damage` scales the ordinary fall baseline once; `flash_strength` resolves PW flash
+impairment before human packets/DSP and bot perception/aim. The original ARC9 M84 and GO Flashbang do not call that
+effect path; [Flash Guard compatibility](adapter.md#arc9-equipment-16-candidate) is unresolved, not a design exception.
 
 ## `PW.Perks`
 
@@ -85,8 +98,9 @@ resolves flash impairment before human packets/DSP and bot perception/aim.
 
 ## When it recomputes
 
-The only trigger is the notification `PW_LoadoutGiven(ply, loadout)`, fired at the end of `PW.Loadout.Give` (see
-`loadout.md`): the spawn in LIVE, or a mode giving a new loadout. A class edit therefore applies on the next spawn.
+Ordinary refresh follows `PW_LoadoutGiven(ply, loadout)`, fired at the end of `PW.Loadout.Give` on a LIVE spawn or
+mode issue. An equal live applied kit does not re-equip its perks. A class edit applies on the next spawn.
+Incremental grants and retirement recompute through the perk owner separately.
 A stat source whose answer changes later is not polled; call `PW.Perks.Refresh` or give the loadout again.
 Direct `Refresh` also keeps only the first occurrence of each id in effective slots that set `distinct`.
 
@@ -112,18 +126,23 @@ The twelve expansion perks (all `Cost = 1`, `Unlock = 1`):
 | `fleet_foot` | 1 | `Stats = { move_speed = 1.10 }` |
 | `flash_guard` | 1 | `Stats = { flash_strength = 0.5 }` |
 | `soft_landing` | 1 | `Stats = { fall_damage = 0.5 }` |
-| `stockpile` | 1 | One extra lethal and tactical use per life ([equipment](equipment.md)) |
+| `stockpile` | 1 | One extra use and capacity per finite equipped item; earned Stockpile expands without refilling the deficit ([equipment](equipment.md)) |
 | `quick_draw` | 2 | `Stats = { draw_time = 0.75 }` |
 | `recoil_control` | 2 | `Stats = { recoil = 0.8 }` |
 | `sightline` | 2 | `Stats = { ads_time = 0.8 }` |
 | `scavenger` | 2 | Direct enemy weapon kills restore reserve ammunition |
-| `continuity` | 3 | Keeps earned streak progress through death |
+| `continuity` | 3 | Keeps Classic streak progress through death; does not work with Specialist |
 | `ghost` | 3 | Owner-only `PW_CanReveal` veto |
 | `quiet_steps` | 3 | `SilentFootsteps = true` |
 | `retaliation` | 3 | Reveals a direct attacker (see below) |
 
 Presets: Assault `flak_jacket`, `sleight_of_hand`, `continuity`; Close quarters and Run and gun `ready_up`,
 `sleight_of_hand`, `continuity` (see `loadout.md`).
+
+1.6 adds `restock` (group 1, cost 1, unlock 1). It restores only opted-in equipment charges at the cadence in
+[equipment](equipment.md#refill-source-handles-server-only), not weapon reserves. It never restores health/armor
+or replays a stim effect. Infinite Rock is not eligible. Unequipping stops future refills without taking back
+charges already restored.
 
 ## Approved expansion contract
 

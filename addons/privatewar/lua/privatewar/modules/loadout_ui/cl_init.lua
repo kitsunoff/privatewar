@@ -116,6 +116,7 @@ function lib.LiveInput(value)
     local uiStore = PW.UI ~= nil and PW.UI.Store or nil
     return {
         declared = PW._Loadout.slots, order = PW._Loadout.order, loadout = value, ctx = ctx,
+        earn = setting("streaks.earn") == "score" and "score" or "kills",
         isNew = uiStore ~= nil and uiStore.IsUnlockNew or nil,
         list = function(kind)
             local registries = rawget(PW, "Registries") --[[@as table<string, PW.Registry>?]]

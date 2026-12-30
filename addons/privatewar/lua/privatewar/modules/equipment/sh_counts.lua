@@ -9,12 +9,12 @@ function lib.CountSource(ply, id, fn)
     sources[ply] = next(list) ~= nil and list or nil
 end
 
-function lib._ComposeCount(base, legacy, contributors, ply, slot, itemId)
+function lib._ComposeCount(base, legacy, contributors, ply, slot, itemId, index)
     local count = lib._CountFor(base, legacy)
     local ids = table.GetKeys(contributors) --[[@as string[] ]]
     table.sort(ids)
     for _, id in ipairs(ids) do
-        local ok, value = pcall(contributors[id], ply, slot, itemId)
+        local ok, value = pcall(contributors[id], ply, slot, itemId, index)
         if ok and isnumber(value) and value >= 0 and value < math.huge then
             count = count + math.floor(value --[[@as number]])
         end
@@ -22,7 +22,7 @@ function lib._ComposeCount(base, legacy, contributors, ply, slot, itemId)
     return count
 end
 
-function lib._ResolveCount(ply, slot, itemId, base)
-    local legacy = PW.Ask("PW_EquipmentCount", ply, slot, itemId, base)
-    return lib._ComposeCount(base, legacy, sources[ply] or {}, ply, slot, itemId)
+function lib._ResolveCount(ply, slot, itemId, base, index)
+    local legacy = PW.Ask("PW_EquipmentCount", ply, slot, itemId, base, index)
+    return lib._ComposeCount(base, legacy, sources[ply] or {}, ply, slot, itemId, index)
 end

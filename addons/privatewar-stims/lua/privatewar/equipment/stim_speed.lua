@@ -2,6 +2,7 @@ EQUIPMENT.Name = "Speed Stim"
 EQUIPMENT.Description = "Walk and run speed +20% for 6 seconds. Two per life."
 EQUIPMENT.Category = "tactical"
 EQUIPMENT.Count = 2
+EQUIPMENT.Refillable = true
 EQUIPMENT.Cost = 1
 EQUIPMENT.Unlock = 1
 EQUIPMENT.Sound = "items/battery_pickup.wav"

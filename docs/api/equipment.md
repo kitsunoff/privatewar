@@ -25,11 +25,16 @@ One file per item in `lua/privatewar/equipment/` with an `EQUIPMENT` table. Fold
 | --- | --- | --- | --- |
 | `Name` | string | yes | Display name (the HUD upper-cases it) |
 | `Count` | number | yes | Uses per life, refilled on spawn; rounded down, negative counts as 0 |
-| `OnUse` | `function(self, owner, use?) -> boolean?` | yes | Runs on the item's instance (`PW.Call`) when the slot is used: the release of the item's grenade SWEP, or `PW.Equipment.Use`. `use` is `PW.EquipmentUse` (below). Returning `false` refuses the use: the count is kept and the cooldown does not start |
+| `OnUse` | `function(self, owner, use?) -> boolean?, function?` | yes | Runs on the item's instance via `PW.Call` for PW-controlled use, not native fire. `false` refuses without spending or starting cooldown. A successful legacy `nil` still works while the entry remains valid. `true, undo` can supply an effect rollback if commit fails |
 | `Weapon` | string | no | The grenade SWEP class the item gives; the count is that SWEP's ammo. A weapon-less item instead calls `OnUse` directly through the slot request or `PW.Equipment.Use` |
 | `Cook` | boolean | no | Whether holding attack cooks the grenade (its fuse runs in hand) |
 | `Category` | string | no | The slot filter value: `"lethal"` or `"tactical"`; the built-in slots accept only their own category |
 | `Cost` | number | no | Pick X cost (`loadout.md`), default 1 |
+| `Refillable` | boolean | no | Explicit opt-in to finite, server-owned charge restoration |
+| `BotThrowable` | boolean | no | Explicit opt-in to ordinary lethal bot throws for a weapon-backed item; Frag opts in, ARC9 equipment does not |
+| `NativeAmmo` | string | no | Declares an original SWEP that controls firing and debits its own engine reserve; must match the SWEP's registered ammo |
+| `NativeInfinite` | boolean | no | Intrinsic infinite native use; excludes finite count composition, Stockpile and refill |
+| `CanSelectEmpty` | `function(wep) -> boolean` | no | Read-only definition callback that can enable selection at zero charges; not permission to fire or detonate |
 
 `PW.EquipmentUse`: `cooked` (seconds cooked in hand, 0 for an item that does not cook), `drop` (the cook reached the cap:
 the grenade goes off in hand), `death` (the owner died while cooking: the live grenade drops at the body), `weapon` (the
@@ -71,7 +76,7 @@ max 9), so an empty grenade is skipped by the weapon wheel and the bumpers.
 | Death while cooking | Drops the live grenade at the body (`DoPlayerDeath`, `_DropOnDeath`): the item's `OnUse` runs with `death = true`; it goes off after the remaining fuse with the dead thrower as the attacker (user decision 2026-11-07) |
 
 The cook state lives in the SWEP's data table float 0 (`CurTime` when the pin was pulled, 0 when idle), predicted on the
-owner's client. Bots never cook through the SWEP: they throw through `PW.Equipment.Use`.
+owner's client. Bots never cook through the SWEP: eligible bot throws use `PW.Equipment.Use`.
 
 ## Slots and the module library
 
@@ -84,15 +89,15 @@ The slots `lethal` and `tactical` (kind `equipment`, filter `{ slot }`) are decl
 | --- | --- |
 | `Slots` | `{ "lethal", "tactical" }` |
 | `Keys` | Per slot `{ command, convar, default }`: `lethal` is `pw_lethal`, `pw_key_lethal`, `g`; `tactical` is `pw_tactical`, `pw_key_tactical`, `4` |
-| `Cooldown` | 0.75 seconds between two uses of one slot |
+| `Cooldown` | 0.75 seconds between uses of the same entry |
 | `CookCap`, `SwitchDelay`, `BotHold`, `DeathMinFuse`, `AmmoTypes` | 3 s; 0.5 s; 0.3 s; 0.1 s; `{ "pw_frag", "pw_flash" }` |
 | `BotPoll`, `BotPollMax` | 0.25 s; 3 s: after a bot throw the switch back is checked every `BotPoll` seconds until `BotPollMax` |
 | `BotThrowing(ply, now?)` | Server. Whether a bot throw of the player is still inside its window (the switch back has not happened yet); the bot weapon guard (`bots-blackboard.md`) leaves the selection alone meanwhile |
-| `Count(ply, slot)` | Uses left (integer). Server: the server state, mirrored into the grenade SWEP's ammo. Client: the ammo of the slot's grenade SWEP when the player holds it, else the networked value; 0 when the slot is empty |
-| `Item(ply, slot)` | The item id in the slot, `nil` when empty |
-| `Use(ply, slot, use?)` | Server. In `LIVE` outside the match or round intro freeze, for a living player with uses left and the cooldown passed, uses the slot; equips the player first when they have no state yet. For an item with a grenade SWEP: selects the SWEP (giving it when missing), calls `OnUse` with `use` and the SWEP, and returns to the previous weapon once the grenade is in hand: from `BotHold` after the throw it checks every `BotPoll` seconds, up to `BotPollMax`, because a weapon base may finish the switch to the grenade only after its holster animation (the return is not fixed at `BotHold`). For an item without one: calls `OnUse` directly. On success the count drops, the cooldown starts and the count is published. Returns whether the item was used. **Bots use this function directly** (`bot_behaviors/throw_equipment.lua`) |
-| `Revoke(ply)` | Server. Removes the owner's live projectiles (`PW.Throwables.Revoke`), cancels a cook, strips the grenade SWEPs, zeroes their ammo, ends the instances and forgets the previous weapon ([role policy](role-policy.md)) |
-| `_Release(ply, wep, use?)` | Server. The grenade SWEP's release: uses the SWEP's slot (only when the slot's item names this SWEP class) with `use` and the SWEP; then the store's `afterThrow` (after the last grenade: switch back after `SwitchDelay`). Returns whether a grenade was thrown |
+| `Count(ply, slot, index?)` | Uses left (integer), or 0 when empty. Server: authoritative balance. Client: local owner's ammo when the corresponding SWEP is owned (reserve plus nonnegative `Clip1()` for native items), otherwise the projected balance. Infinite native items use the numeric sentinel below |
+| `Item(ply, slot, index?)` | Item id at that index, or `nil`; client reads only the local owner |
+| `Use(ply, slot, use?, index?)` | Server. Checks `LIVE`, life, role, intro freeze, charges and cooldown. Weapon-less use calls `OnUse` directly; the PW grenade bot path selects the SWEP, passes it to `OnUse` and polls for delayed holster/return (`BotHold`, `BotPoll`, `BotPollMax`). A successful commit debits a charge, sets cooldown and publishes. Returns success; native items refuse this path |
+| `Revoke(ply)` | Server. Removes owned PW throwables, cancels a PW cook, strips equipment SWEPs and clears owned ammo, ends instances and forgets the previous weapon. Native providers own their separate projectile cleanup ([role policy](role-policy.md)) |
+| `_Release(ply, wep, use?)` | Server. Spends the exact entry for the owned, active SWEP; on success schedules the normal empty return |
 | `_ClientUse(ply, slot)` | Server. Resolve a usable entry; reject missing entries and any item with a grenade SWEP. Return whether spending the weapon-less use succeeded |
 | `_KeyAction(itemId, weaponClass, count)` | Shared, pure. Return nil for no item or no charge, `"select"` for a grenade SWEP or `"use"` for a weapon-less item |
 | `_GiveWeapons(ply)` | Server. Gives every equipped slot's grenade SWEP (when missing) and sets its ammo to the count. On the first give of a life the count is the answer of `PW_EquipmentCount` |
@@ -104,23 +109,88 @@ The slots `lethal` and `tactical` (kind `equipment`, filter `{ slot }`) are decl
 | `_CookState`, `_CookedFuse`, `_ShouldSwitchBack`, `_ReturnWeapon`, `_SlotWeapon`, `_KeyWeapon`, `_CountFor`, `_WeaponOf`, `_ThrowOptions` | Pure grenade rules: `"idle"`, `"hold"`, `"throw"` or `"overcook"` and the seconds cooked; the fuse less the cook; whether a count means switching back; the weapon to return to; the grenade SWEP of a slot or a pressed key when it has ammo; the count after a `PW_EquipmentCount` answer; the SWEP class of an item; the `PW.ThrowOptions` of a use |
 | `_AmmoOf`, `_Lookup`, `_ItemWeapon` | Shared: the ammo type of a SWEP class; the valid definition of an item id; the SWEP class of an item id |
 
-Life cycle (server): the spawn hook equips in `LIVE` only, resolving the loadout through `PW.Loadout.Resolve` (so a mode's
-`PW_PlayerLoadout` and a picked class count) and refilling every count. After the loadout's weapons are given
-(`PW_LoadoutGiven`, one tick later so perks and wildcards are equipped) the grenade SWEPs are given with ammo = count; a
-new loadout in the same life gives them again with the count left. Death (`PostPlayerDeath`), disconnect and the end of
-the match (`PW_MatchEnd`) end the instances and empty the slots; `PW_RoundPreparing` revokes every owner
-(`Revoke`). Equipment is spent on death and refilled on spawn. `PW_CanUseLoadoutKind(ply, "equipment")` answering
-exactly `false` blocks equipping, using and giving the grenade SWEPs. Independently, the intro freeze refuses new
-server-side uses through `Use`, `_Release` and `_ClientUse` before switching weapons, starting a cooldown or
-consuming a charge. It does not change equipment given at spawn or remove effects already in play.
+In `LIVE`, spawn initializes equipment; `PW_LoadoutGiven` applies the actual issued equipment plan and schedules
+weapon delivery/count composition one tick later. An identical plan in the same life does not refill counts.
+When `PW.Loadout.Give` strips that kit, equipment can reissue a native SWEP only with pre-strip proof of the
+exact owned weapon and unchanged live entry with a positive balance matching its ammo. The deferred grant
+verifies the replacement and mirrors only the remaining balance. A missing, depleted or unproven original is
+not restored by a repeated give; a depleted finite entry needs an authorized refill. A changed equipment plan
+retires its instances, weapons, ammo and old entry references. A failed initial native grant
+retires its entry. Death, disconnect and match end clear inventory. Round end blocks use and clears deadlines;
+round preparation and equipment role denial revoke equipment. Disabled definitions retire their entries without
+reindexing; reload does not adopt old inventory or refill entitlements.
 
-State reaches the client as NW2 values of the player, written only when they change: `pw_eq_<slot>` (item id string,
-empty when none) and `pw_eqn_<slot>` (count); the count is also the grenade SWEP's ammo.
+## 1.6 equipment contract (integration in progress)
+
+`05-loadout.md` d.17 extends the single-item rules. `Item`, `Count` and `Use` default to entry one, not a sum or fallback.
+`Position(ply, position)` maps physical position 1 or 2 to `(slot, index)` even if empty: lethal 1 / tactical 1,
+lethal 1 / 2 or tactical 1 / 2. `Capacity` and `Deadline` take the same arguments as `Count`; a deadline is absolute
+simulation time or nil.
+
+`pw_equipment_state_v2` sends changed projections only to the human owner: UInt32 generation (0 for none), UInt2
+layout (ordinary / Double Lethal / Double Tactical), then two position records. Each is a presence bit followed if
+present by string id, UInt8 count and capacity, and a presence bit plus optional float deadline. No countdown ticks.
+Legacy NW2 `pw_eq_<slot>` and `pw_eqn_<slot>` still mirror entry one; local readers fall back before the first owner
+snapshot. They do not read equipment for spectated players.
+
+`pw_equipment_use_v2` accepts exactly 33 bits (UInt1 zero-based position, UInt32 nonzero applied generation), at
+4 per second, maximum 5 bytes, `LIVE` only. Ordinary layouts reject it and remapped layouts reject legacy requests.
+Both requests are weapon-less only and never trust a client's item, count or source.
+
+### Addon use and selection
+
+PW grenade-base items use a registered, isolated finite `Primary.Ammo` type. `PWSlot` remains category metadata,
+not exact identity. For original native SWEPs, `Weapon` and `NativeAmmo` declare the class and expected reserve;
+the equipment owner issues and tracks the exact entity and rejects conflicting weapon or ammo ownership. The finite
+balance is reserve plus `max(0, wep:Clip1())`. When mirroring a grant or refill, set only the reserve remainder after
+counting loaded charges and verify the combined balance; do not treat a native transfer into the clip as a spend.
+`CanSelectEmpty(wep)` on the native item definition can enable selection for an armed remote, not use or
+detonation. For [ARC9](adapter.md#arc9-equipment-16-candidate), clearing the device's engine owner to `NULL`
+does not invalidate a verified SWEP/device/entry pairing; a foreign owner does. Non-native SWEPs retain the
+optional `PWCanSelectEmpty(wep)` callback with the same selection-only meaning.
+
+- `IsNativeOwned(ply, wep)` checks the exact entity against its current entry, without requiring an active
+  weapon or a charge.
+- `CanUseNative(ply, wep, armed?)` checks active ownership, playable life/role, reserve ownership and finite
+  balance/cooldown. The provider must first verify an armed detonator before passing `true`, which skips the
+  new-throw charge check. Infinite items likewise skip finite balance and cooldown checks.
+- `RecordNativeUse(ply, wep)` observes an exact one-unit post-fire drop in that combined balance once, mirrors the resulting
+  balance and starts cooldown/Restock as applicable. It does not fire, grant or debit ammo. The provider must
+  validate the launch and owns effects and native input; `Use`, `_Release` and weapon-less net requests do not
+  fire native SWEPs. The built-in PW cook and return rules above are not imposed on those weapons.
+
+If `OnUse` returns `true, undo` and post-use admission or ammo commit fails, the owner calls `undo()` at most once
+under `pcall`. Only retire effects created by that call, not newer or foreign state. Cooked death drop is outside
+the spend transaction. Server `PW_EquipmentRevoked(ply)` notifies after full revocation, not ordinary death;
+it is a cleanup event, not permission to grant. See [ARC9 equipment](adapter.md#arc9-equipment-16-candidate).
+
+### Refill source handles (server only)
+
+- `EntryRef(ply, slot, index?)` returns an opaque exact-entry reference. `RegisterRefillSource(instance, policy)`
+  requires a live player-owned PW instance, integral `max` in 1..255 and `authorize(ref, evidence)` returning a
+  positive integral amount or nil. The handle binds the exact instance, owner, life and equipment store.
+- `handle:Issue(ref, evidence)` accepts a fresh server-created evidence table for an opted-in, depleted, non-busy
+  exact entry. Evidence cannot be issued twice. A newer opportunity supersedes the old one for that entry;
+  the receipt expires after one second. `handle:Retire()` invalidates pending work.
+- `handle:TryRestore(ref, opportunity) -> delta, reason` consumes the matching receipt on attempt. The owner rechecks
+  admission and identity around authorization and ammo staging, clamps to missing capacity and can restore a missing
+  SWEP for that exact entry without selecting it. For a native disposable this is a scoped grant of the original
+  class, not a new life or a reset to full. A committed positive grant publishes and notifies
+  `PW_EquipmentRestored(ply, slot, index, itemId, delta)`. No arbitrary setter, client refill RPC, cooldown reset or
+  effect replay. Server Lua is trusted, not sandboxed.
+
+Restock schedules independent 30 s deadlines for depleted, opted-in entries. Further spends cannot postpone a
+deadline. Continued deficit starts a fresh interval, and intro freeze pauses remaining time. Earning Restock with
+an existing deficit starts a fresh playable interval, not an immediate grant. `ExpandStockpile(ply, instance)` is
+separate: the exact active earned Stockpile instance can add +1 current and +1 capacity per finite entry within its
+limit, once per life, preserving deficit and timing. Neither path changes ordinary ammo resupply. Native infinite
+Rock has no refill receipt or countdown; numeric count/capacity readers carry the `1` selection sentinel, not a
+finite throw count.
 
 ## Hook `PW_EquipmentCount`
 
-`PW_EquipmentCount(ply, slot, itemId, count) -> number?`: question (`PW.Ask`), server. Asked once per life when the
-grenade SWEPs are first given, after the perks and wildcards of the loadout are equipped. A number replaces the count
+`PW_EquipmentCount(ply, slot, itemId, count, index) -> number?`: question (`PW.Ask`), server. Asked once per entry's
+first grant, after perks and wildcards are equipped. A finite number replaces the count
 (rounded down, at least 0) and becomes the SWEP's ammo; `nil` keeps it. The first listener that answers wins (GMod hook
 order). A perk answers it from its instance: `self:Hook("PW_EquipmentCount", function(perk, ply, slot, id, count) ...
 end)`.
@@ -131,12 +201,13 @@ Approved by `design/05-loadout.md` d.16; implemented after observed test-first R
 The legacy question above retains its first-answer meaning. It is not converted into a chain.
 
 - `PW.Equipment.CountSource(ply, id, fn?)`: register/replace an owner-local additive source;
-  nil removes it. `fn(ply, slot, itemId)` returns an additional count, not a replacement.
+  nil removes it. `fn(ply, slot, itemId, index)` returns an additional count, not a replacement. Old callbacks can
+  ignore the trailing index; a category-only answer may apply to both entries of that category.
   Sources run in sorted id order, after the single legacy answer has been resolved.
 - Ignore failed, negative, non-number and nonfinite source answers; floor finite nonnegative
   additions. `_ComposeCount(base, legacyAnswer, sources, ply, slot, itemId)` is the pure seam.
-- Resolve exactly once on the first grant of each life after perks/wildcards equip. Stockpile
-  contributes +1 to lethal and tactical only. Repeated grants, weapon switches or selecting a
+- Stockpile contributes +1 to each finite lethal or tactical entry, within its resource limit. A spend before the
+  deferred grant remains a deficit. Repeated identical grants, weapon switches or selecting a
   different class midlife do not refill spent counts. Cached count and grenade ammo remain
   authoritative. Removing a source does not take back already-granted uses or grant more.
 - A perk unregisters its source on unequip. Source ownership is separate from equipment
@@ -146,7 +217,7 @@ Tests: `equipment_count_sources.lua`; the existing grenade inventory/cooking cas
 
 ## Keys
 
-`pw_equipment_use` handles weapon-less equipment only. The client sends exactly two bits, the one-based index in
+`pw_equipment_use` handles ordinary weapon-less equipment only. The client sends exactly two bits, the one-based index in
 `PW.Equipment.Slots`. `PW.Net.Receive` uses the equipment module as owner, phase `LIVE`, `who = "any"`,
 rate 4 and `maxLen = 1`. Invalid bit lengths or unknown slot indices are ignored. The server checks the current
 life, charge and cooldown before spending, and never throws a grenade through this message.
@@ -154,16 +225,14 @@ life, charge and cooldown before spending, and never throws a grenade through th
 Keys (client): the default physical keys are the client ConVars `pw_key_lethal` (default `g`) and `pw_key_tactical`
 (default `4`), saved with the player's settings; a key name is anything `input.GetKeyCode` takes. The console commands
 `pw_lethal` and `pw_tactical` do the same for players who bind keys themselves (`bind x pw_tactical`); the gamepad
-d-pad down and left run them (`ui.md`, "Gamepad buttons in a match"). A press in `LIVE` selects the slot's grenade SWEP
-(`input.SelectWeapon`) when the player holds it with ammo; it never throws. A weapon-less item with charges sends
-the slot request instead, without switching weapons. The weapon wheel and the bumpers
-(`invnext`, `invprev`) reach the grenades too. While the player holds an item in a slot during `LIVE`, the engine bind
-of that key is swallowed (`PlayerBindPress`), so the tactical key `4` does not also switch to weapon slot 4. `F` stays
-the flashlight.
+d-pad down and left run them. These are positions, not category cycling. A press in `LIVE` selects a usable owned
+SWEP (`input.SelectWeapon`), never throws, or sends an exact weapon-less use request without switching weapons.
+The weapon wheel and bumpers still reach grenades. The equipment keyboard handler swallows the engine bind only
+when an action is available; see [gamepad input](ui.md#gamepad-buttons-in-a-match) for d-pad routing.
 
-HUD element `equipment` (`hud/equipment.lua`, order 30, phase `LIVE`): one line per held slot at the bottom right, above
-the HL2 ammo panel: the key hint in brackets, the item name and the uses left (`[G] FRAG x1`, the grenade SWEP's ammo);
-an empty slot is not drawn, a spent one is dimmed.
+HUD element `equipment` (`hud/equipment.lua`, order 30, phase `LIVE`): two fixed physical rows above the ammo panel.
+A row shows its current bind, item, charges (`∞` for Rock), active SWEP highlight and rounded-up Restock seconds if
+due. An absent row is not drawn; a spent, unselected row is dimmed.
 
 ## `PW.Throw` and `PW.Throwables`
 
@@ -225,5 +294,7 @@ No DSP getter, general audio mixer or unrelated audio-state restoration is intro
 
 ## Bots
 
-The behaviour `throw_equipment` (`bots-blackboard.md`) calls `PW.Equipment.Use(bot, "lethal")` after looking at the last
-known position of an enemy that was lost behind cover 300 to 1800 units away.
+The behaviour `throw_equipment` chooses the first eligible charged lethal position, then rechecks the exact pick
+after aiming at the last known position of a recently lost enemy. Optional Heal Stim can use either tactical index;
+ARC9 originals can be issued as equipment but have no autonomous bot use in this candidate. See
+[bot behaviours](bots-blackboard.md).

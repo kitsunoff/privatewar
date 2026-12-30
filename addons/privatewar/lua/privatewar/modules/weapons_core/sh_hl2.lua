@@ -5,6 +5,7 @@
 ---@field kind PW.WeaponKind
 ---@field category? string
 ---@field name string
+---@field ammo? string known reserve, including before a stock weapon entity is initialized
 ---@field stats PW.Stats
 
 ---@alias PW.StockHL2Weapons table<string, PW.StockHL2Weapon>
@@ -49,7 +50,7 @@ local hl2 = {
         slot = 3, kind = "throwable", name = "Frag Grenade", stats = { damageNear = 125, damageFar = 125 }
     },
     weapon_slam = {
-        slot = 3, kind = "throwable", name = "S.L.A.M.", stats = { damageNear = 150, damageFar = 150 }
+        slot = 3, kind = "throwable", name = "S.L.A.M.", ammo = "slam", stats = { damageNear = 150, damageFar = 150 }
     }
 }
 

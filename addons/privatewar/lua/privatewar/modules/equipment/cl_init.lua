@@ -41,18 +41,38 @@ local function selectWeapon(ply, class)
 end
 
 ---@param ply Player
----@param slot string
----@param index integer
-local function keyAction(ply, slot, index)
+---@param position integer
+---@return string?, string?
+local function actionFor(ply, position)
     if not IsValid(ply) or not ply:Alive() or PW.Phase.GetPhase() ~= "LIVE" then return end
-    local id = lib.Item(ply, slot)
-    local class = lib._ItemWeapon(id)
-    local action = lib._KeyAction(id, class, lib.Count(ply, slot))
+    local action, class = lib._PositionAction(ply, position)
+    if action == "select" and (class == nil or not IsValid(ply:GetWeapon(class))) then return nil end
+    return action, class
+end
+
+---@type table<integer, integer>
+local pressedAt = {}
+
+---@param ply Player
+---@param position integer
+local function keyAction(ply, position)
+    local action, class = actionFor(ply, position)
+    local frame = FrameNumber()
+    if action == nil or pressedAt[position] == frame then return end
+    pressedAt[position] = frame
     if action == "select" then
         selectWeapon(ply, class)
     elseif action == "use" then
-        net.Start("pw_equipment_use")
-        net.WriteUInt(index, 2)
+        if lib._Layout(ply) == 0 then
+            net.Start("pw_equipment_use")
+            net.WriteUInt(position, 2)
+        else
+            local generation = lib._Generation(ply)
+            if generation == nil then return end
+            net.Start(lib._PositionNet)
+            net.WriteUInt(position - 1, 1)
+            net.WriteUInt(generation, 32)
+        end
         net.SendToServer()
     end
 end
@@ -62,18 +82,18 @@ local slotIndices = {}
 for index, slot in ipairs(lib.Slots) do
     slotIndices[slot] = index
     concommand.Add(lib.Keys[slot].command, function()
-        keyAction(LocalPlayer(), slot, index)
+        keyAction(LocalPlayer(), index)
     end, nil, "Select or use the " .. slot .. " equipment")
 end
 
 PW.HookFor(MODULE, "PlayerButtonDown", function(_, ply, button)
     if not IsFirstTimePredicted() or ply ~= LocalPlayer() then return end
     local slot = lib._KeySlot(button, currentCodes())
-    if slot ~= nil then keyAction(ply, slot, slotIndices[slot]) end
+    if slot ~= nil then keyAction(ply, slotIndices[slot]) end
 end)
 
 PW.HookFor(MODULE, "PlayerBindPress", function(_, ply, _, pressed, code)
     if not pressed or PW.Phase.GetPhase() ~= "LIVE" then return end
     local slot = lib._KeySlot(code, currentCodes())
-    if slot ~= nil and lib.Item(ply, slot) ~= nil then return true end
+    if slot ~= nil and actionFor(ply, slotIndices[slot]) ~= nil then return true end
 end)
