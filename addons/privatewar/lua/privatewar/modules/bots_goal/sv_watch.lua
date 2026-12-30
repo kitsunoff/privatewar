@@ -23,17 +23,30 @@ end
 ---@param area CNavArea
 ---@param seed integer
 ---@param botId integer
+---@param mate Vector?
 ---@return Vector
-local function entryOf(prev, area, seed, botId)
+local function entryOf(prev, area, seed, botId, mate)
     local edge = lib.SharedEdge(extentOf(prev), extentOf(area))
     if edge == nil or edge.from:Distance(edge.to) < minEdge then
         return area:GetClosestPointOnArea(prev:GetCenter())
     end
-    local point = lib.PortalPoint(edge.from, edge.to, lib.PortalT(seed, botId, area:GetID()))
+    local point = lib.PortalPoint(edge.from, edge.to, lib.PortalT(seed, botId, area:GetID()), 16, mate)
     return area:GetClosestPointOnArea(point) or point
 end
 
-function lib._PathWaypoints(handle, final, botId)
+---Match directed portals only. Oncoming traffic remains the yielding layer's responsibility.
+---@param path PW.BotPath?
+---@param from integer
+---@param to integer
+---@return Vector?
+local function sharedLeg(path, from, to)
+    if not path or not path.areas then return nil end
+    for i = path.index, math.min(path.index + 5, #path.areas - 1) do
+        if path.areas[i] == from and path.areas[i + 1] == to then return path.points[i] end
+    end
+end
+
+function lib._PathWaypoints(handle, final, botId, mate)
     local ids = handle.path or {}
     local seed = PW.BotNav.RoundSeed()
     ---@type PW.BotGoalStep[]
@@ -41,7 +54,8 @@ function lib._PathWaypoints(handle, final, botId)
     for i = 2, #ids do
         local prev, area = navmesh.GetNavAreaByID(ids[i - 1]), navmesh.GetNavAreaByID(ids[i])
         if prev ~= nil and area ~= nil then
-            steps[#steps + 1] = { entry = entryOf(prev, area, seed, botId), center = area:GetCenter() }
+            local used = mate and i <= 7 and sharedLeg(mate, ids[i - 1], ids[i]) or nil
+            steps[#steps + 1] = { entry = entryOf(prev, area, seed, botId, used), center = area:GetCenter() }
         end
     end
     if handle.partial then

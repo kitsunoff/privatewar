@@ -132,7 +132,10 @@ Inherited from `01-extensibility.md`:
      1 point per second, score limit 250, match limit 10 minutes, tied scores draw. Only exclusive living
      occupancy scores; empty and contested zones score zero regardless of unequal counts. No additional
      personal score or XP for occupancy. Eligible occupants of the scoring, uncontested zone receive
-     challenge-only `objective_time` for the seconds sampled. Bots pursue the active zone, without pre-rotation.
+      challenge-only `objective_time` for the seconds sampled. Bots pursue the active zone, without pre-rotation.
+      With uncontested control, spare bots may cover nearby approaches once a small inner group (including
+      human occupants) is in place. The group size is a tactical target, not a limit. Loss or contest brings
+      support back inside; support positions do not extend the scoring volume.
    - **Infection:** a separate optional addon, not mandatory built-in content; default 3 rounds, configurable
       including 1. Reseed initial infected each round, preferring no repeat where possible. User-approved
       playtest revision (2026-11-08): the first valid native-fist hit by a living infected immediately converts

@@ -489,8 +489,8 @@ missing id falls back to the first site). `PickAttackSite(sites, random)` is pur
 `random(n) -> 1..n` (`math.random`), nil without sites, no memory of earlier rounds; the mode calls it once per round.
 `RefreshAttackSite(state, random)` is pure: when the bomb is carried by a different attacker than the one the site
 was drawn for (a pickup of the dropped bomb), it draws again and returns true. `state.attackSite` and
-`state.siteCarrier` are server-only: they are never in snapshots and the attackers' plant objective is the only
-consumer; defenders hold every site.
+`state.siteCarrier` are server-only: they are never in snapshots. Only attacking orders use the chosen site:
+plant for the carrier and a separate hold for other living attacking bots. Defenders still hold every site.
 `SplitDefenders(state, random) -> table<userId, siteId>` is pure: with two or more defending bots and two sites, one
 bot per site (drawn with `random(n) -> 1..n`, `math.random`) is pinned to hold only that site; every other bot keeps the
 nearest-site rule; with fewer than two bots it returns an empty table. `AssignDefenders(state, random)` stores the result
@@ -498,6 +498,14 @@ in `state.defendSites` (once per round, in `PrepareRound`) and returns it. `stat
 site id) is server-only like `attackSite`: it is never in snapshots, and `Objectives` removes a pinned bot from the
 eligible list of the other site's `hold` objective.
 `Step` returns the round verdict and explicit planted-timeout deferral; it never awards rewards or damages players.
+
+After planting, attackers guard the public site regardless of private defuse activity. The defending side
+assigns one living bot to defuse, initially by distance to the public bomb. Once per second the mode rechecks
+the distance advantage, narrowing the reassignment margin when the fuse minus 7.5 seconds is tight. Death
+or disconnection bypasses the interval. An accepted human or bot holder takes priority. Other bots receive
+hold orders, not local fallback permission to use the bomb. These are AI assignments, not player restrictions.
+The holder alone stays on the objective action while the server continues to accept Use. The mode neither
+simulates a button nor grants progress from an order. No changes to recipient snapshots or scoring.
 
 The server roster binds a stable participant identity to the current connection UserID and a once-only life ticket.
 JIP/reconnect/replacement cannot reuse that ticket; the next round rebuilds the roster before playable spawning.

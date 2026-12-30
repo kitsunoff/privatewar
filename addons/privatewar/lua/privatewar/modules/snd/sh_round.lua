@@ -1,6 +1,10 @@
 -- One bomb and one held interaction. Deadline equality wins; completed plants survive subsequent actor death.
 local lib = PW.SND --[[@as PW.SNDLib]]
 
+function lib.InDefuseRange(pos, point)
+    return pos:DistToSqr(point) <= 72 * 72
+end
+
 ---@param state PW.SNDState
 ---@param actor PW.SNDActor
 ---@return boolean
@@ -19,7 +23,7 @@ local function interactionFor(state, actor)
         for _, site in ipairs(state.map.sites) do
             if lib.Inside(site, actor.pos) then return "plant", site.id end
         end
-    elseif state.phase == "planted" and actor.team == 2 and actor.pos:DistToSqr(state.pos) <= 72 * 72 then
+    elseif state.phase == "planted" and actor.team == 2 and lib.InDefuseRange(actor.pos, state.pos) then
         return "defuse", state.site
     end
     return nil
@@ -89,6 +93,37 @@ local function counts(state, actors)
     return attacker, defender
 end
 
+---Sample only living allied bots. A human never has to race a bot to keep an accepted hold.
+---Prefer a stable claimant; allow an appreciably closer teammate to rescue a stalled or late route.
+---@param state PW.SNDState
+---@param actors PW.SNDActor[]
+---@param now number
+local function retake(state, actors, now)
+    if state.interaction then
+        state.defuser = state.interaction.id
+        state.reviewAt = nil
+        return
+    end
+    local previous = state.defuser and state.roster[state.defuser]
+    if previous and previous.alive and previous.connected and state.reviewAt and now < state.reviewAt then return end
+    state.reviewAt = now + 1
+    local best, nearest, current = nil, math.huge, math.huge
+    for _, actor in ipairs(actors) do
+        if actor.team == 2 and valid(state, actor) and string.sub(actor.id, 1, 4) == "bot:" then
+            local distance = actor.pos:Distance(state.pos)
+            if actor.id == state.defuser then current = distance end
+            if distance < nearest or (distance == nearest and actor.id < (best or "")) then
+                best, nearest = actor.id, distance
+            end
+        end
+    end
+    local slack = state.fuse - now - 7.5
+    local late = slack < 3 + current / 240
+    if current == math.huge or nearest + (late and 96 or 384) < current then
+        state.defuser = best
+    end
+end
+
 function lib.Step(state, now, actors)
     if state.phase == "resolved" then return state.winner, false end
     if state.phase == "planted" and now >= state.fuse then
@@ -108,6 +143,7 @@ function lib.Step(state, now, actors)
     hold(state, now, actors)
     complete(state, now)
     if state.phase == "resolved" then return state.winner, false end
+    if state.phase == "planted" then retake(state, actors, now) end
     local attacker, defender = counts(state, actors)
     if defender == 0 then
         state.winner = (attacker > 0 or state.phase == "planted") and 1 or false

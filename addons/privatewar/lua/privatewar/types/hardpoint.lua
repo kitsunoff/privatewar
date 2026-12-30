@@ -114,6 +114,9 @@
 ---@field Think fun(mode: PW.HardpointMode)
 ---@field Cleanup fun(mode: PW.HardpointMode)
 ---@field Objectives fun(mode: PW.HardpointMode, side: integer): PW.BotObjective[]
+---@field SupportSlots fun(state: PW.HardpointState, side: integer, bots: table<integer, boolean>,
+---    humans: integer, target: integer, previous: table<integer, integer>): table<integer, integer>
+---@field ScreenSlot fun(mode: PW.HardpointMode, id: integer): integer?
 ---@field Send fun(snapshot: PW.HardpointSnapshot, recipient?: Player)
 ---@field ClientSnapshot? PW.HardpointSnapshot
 
@@ -126,6 +129,8 @@
 ---@field state PW.HardpointState
 ---@field revision integer
 ---@field nextSample number
+---@field nextRoles? number
+---@field support? table<integer, integer> allied bot UserID to current visit support slot
 ---@field actors PW.HardpointActor[]
 ---@field sample PW.HardpointSample
 ---@field objectiveId string

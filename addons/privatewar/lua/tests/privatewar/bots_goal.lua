@@ -253,6 +253,19 @@ return {
             end
         },
         {
+            name = "Stuck: a new higher landing earns another jump but bouncing back to it does not",
+            func = function()
+                local s = lib().NewStuck()
+                expect(lib().StuckStep(s, 500, 0, nil, 0)).to.beNil()
+                expect(lib().StuckStep(s, 500, 1, nil, 0)).to.equal("jump")
+                expect(lib().StuckStep(s, 490, 1.4)).to.equal("jump")
+                expect(lib().StuckStep(s, 485, 2, nil, 36)).to.beNil()
+                expect(lib().StuckStep(s, 485, 3, nil, 36)).to.equal("jump")
+                lib().StuckStep(s, 500, 3.5, nil, 0)
+                expect(lib().StuckStep(s, 485, 4, nil, 36)).to.equal("crouch")
+            end
+        },
+        {
             name = "Stuck input: each rung has its own move and buttons; the side alternates",
             func = function()
                 local jump = must(lib().StuckInput("jump", 0, 1))
@@ -277,6 +290,30 @@ return {
                 expect(lib().Advance(points, 1, Vector(150, 0, 0), 24)).to.equal(2)
                 expect(lib().Advance(points, 2, Vector(200, 190, 0), 24)).to.equal(4)
                 expect(lib().Advance(points, 1, Vector(100, 0, 200), 24)).to.equal(1)
+            end
+        },
+        {
+            name = "Portal: give a nearby ally space on a wide opening, not a narrow or vertical passage",
+            func = function()
+                local start, finish = Vector(), Vector(240, 0, 0)
+                local mate = Vector(80, 16, 0)
+                local free = lib().PortalPoint(start, finish, 0.4)
+                local spaced = lib().PortalPoint(start, finish, 0.4, 16, mate)
+                expect(spaced:Distance2D(mate) >= 96).to.beTrue()
+                expect(spaced:Distance(free) <= 96 and spaced.x <= 216 and spaced.y == 0).to.beTrue()
+                expect(lib().PortalPoint(start, finish, 0.4, 16, Vector(80, 0, 80))).to.equal(free)
+                expect(lib().PortalPoint(start, finish, 0.4, 16, Vector(220, 0, 0))).to.equal(free)
+                expect(lib().PortalPoint(start, Vector(96, 0, 0), 0.5, 16, mate)).to.equal(Vector(48, 0, 0))
+            end
+        },
+        {
+            name = "Follower: a sideways recovery below a missed climb cannot skip the landing",
+            func = function()
+                local points = { Vector(0, 0, 88), Vector(272, -235, 128) }
+                local below = Vector(213, 88, 0)
+                expect(below:Distance(points[2]) < points[1]:Distance(points[2])).to.beTrue()
+                expect(lib().Advance(points, 1, below, 32)).to.equal(1)
+                expect(lib().Advance(points, 1, below + Vector(0, 0, 88), 32)).to.equal(2)
             end
         },
         {

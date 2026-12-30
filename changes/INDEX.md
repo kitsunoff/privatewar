@@ -33,8 +33,6 @@ For the order of bot experiments, evidence levels and rollback criteria, see the
 - [Postmatch pass progress](planned/postmatch-pass-progress.md): separate pass stage.
 - [Bot yielding in narrow passages](planned/bot-narrow-passage-yielding.md): prevent mutual blocking in transit.
 - [Bot combat position spacing](planned/bot-combat-position-spacing.md): distinct usable positions during firefights.
-- [Search & Destroy rework research](planned/snd-rework-research.md): phase-specific approach, post-plant defense
-  and retake study; no runtime change.
 - [Lobby voice modes and speaker HUD](planned/lobby-voice-and-speaker-hud.md): proximity or all-lobby voice for humans
   and bots, with audible-speaker indicators.
 - [December batch integration playtest](planned/december-batch-integration-playtest.md): combine ready changes on a
@@ -52,6 +50,7 @@ human-acceptance evidence; planned status is retained.
 
 ## In progress
 
+- [Search & Destroy bot trial](in-progress/snd-rework-research.md): interaction geometry, site support and retakes.
 - [Restock](in-progress/restock.md): independent 30-second refill; scripted refill and same-kit balance checks recorded.
 - [Specialist](in-progress/specialist.md): scripted perk grants and host HUD backdrop inspected; human acceptance pending.
 - [Dual equipment](in-progress/dual-equipment.md): all 18 native ARC9 throws observed in scripted host smoke;
@@ -65,7 +64,7 @@ human-acceptance evidence; planned status is retained.
 - [Deck Lua evaluation and fresh-run workflows](in-progress/deck-lua-workflows.md): locked local-file evaluation,
   launch/readiness controls and fresh-run artifacts; server and Workshop smoke verified, client/timer and game gate pending.
 - [Bot crowding around objectives](in-progress/objective-bot-crowding.md): Hardpoint distribution merged in #26;
-  `de_port` observation complete (300/300 LIVE bins); Alley approach and matched control runs remain open.
+  1.6 control and allocation trials recorded; convoy frequency and larger-team budget remain open.
 - [Bot-only simplified weapons ("potato weapons")](in-progress/potato-bot-weapons.md): runtime merged in #50;
   revised CS:S grips inspected in idle views, with wider visual and performance checks pending.
 - [Weekly challenges](in-progress/weekly-challenges.md): core feature and PLAY preview locally integrated;

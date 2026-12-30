@@ -76,18 +76,56 @@ local function holdFor(state, site)
     return obj
 end
 
+---Only real bot teammates receive screening orders. Exclude the interacting player from local fallback too.
+---@param state PW.SNDState
+---@param team integer
+---@param site PW.SNDSite
+---@param exclude string?
+---@param out PW.BotObjective[]
+local function support(state, team, site, exclude, out)
+    local guard = objective(state, team, site, "hold", 128)
+    local allowed = assert(guard.eligible)
+    for id, member in pairs(state.roster) do
+        if id == exclude or string.sub(id, 1, 4) ~= "bot:" then allowed[member.userId] = nil end
+    end
+    if next(allowed) == nil then return end
+    guard.urgency = 0.5
+    out[#out + 1] = guard
+end
+
+---@param state PW.SNDState
+---@param team integer
+---@param site PW.SNDSite
+---@return PW.BotObjective[]
+local function planted(state, team, site)
+    if team == 1 then
+        local guard = objective(state, team, site, "hold", 128)
+        guard.pos, guard.urgency = state.pos, 0.5
+        return { guard }
+    end
+    local obj = objective(state, team, site, "defuse", 1)
+    obj.pos, obj.radius = state.pos, 72
+    obj.zone = { pos = state.pos, radius = 48, above = 48, below = 16 }
+    local primary = state.defuser
+    if primary == nil then return { obj } end
+    local member = state.roster[primary]
+    ---@type PW.BotObjective[]
+    local out = {}
+    if member and member.alive and member.connected and string.sub(primary, 1, 4) == "bot:" then
+        obj.eligible = { [member.userId] = true }
+        if not state.interaction then obj.urgency = 1 end
+        out[1] = obj
+    end
+    support(state, team, site, primary, out)
+    return out
+end
+
 function lib.Objectives(state, team)
     if state.phase == "resolved" or (team ~= 1 and team ~= 2) then return {} end
     if state.phase == "planted" then
         local site = state.map.sites[1]
         for _, entry in ipairs(state.map.sites) do if entry.id == state.site then site = entry end end
-        local obj = objective(state, team, site, team == 1 and "hold" or "defuse", team == 1 and 128 or 1)
-        obj.pos = state.pos
-        if team == 2 then
-            obj.radius = 72
-            obj.zone = { pos = state.pos, radius = 48, above = 48, below = 16 }
-        end
-        return { obj }
+        return planted(state, team, site)
     end
     if team == 1 and state.phase == "dropped" then
         return { { id = "snd_bomb", pos = state.pos, radius = 32, action = "collect", weight = 1, want = 1,
@@ -96,7 +134,9 @@ function lib.Objectives(state, team)
     if team == 1 then
         local site = state.map.sites[1]
         for _, entry in ipairs(state.map.sites) do if entry.id == state.attackSite then site = entry end end
-        return { objective(state, team, site, "plant", 1) }
+        local entry = { objective(state, team, site, "plant", 1) }
+        support(state, team, site, state.carrier, entry)
+        return entry
     end
     ---@type PW.BotObjective[]
     local out = {}

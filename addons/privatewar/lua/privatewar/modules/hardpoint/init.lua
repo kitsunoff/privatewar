@@ -14,9 +14,63 @@ end
 
 ---@param runtime PW.HardpointRuntime
 local function identity(runtime)
+    runtime.support, runtime.nextRoles = nil, nil
     runtime.objectiveId = "hp_" .. runtime.state.generation .. "_" .. runtime.state.visit
     runtime.objectiveRevision = runtime.state.visit
     runtime.invalidated = false
+end
+
+-- A support slot is a preference, never a reservation against rescuing the hill.
+function hp.SupportSlots(state, side, bots, humans, target, previous)
+    ---@type table<integer, integer>
+    local slots = {}
+    if state.finished or state.contested or state.control ~= side then return slots end
+    ---@type integer[]
+    local ids = {}
+    local inside = humans
+    for id, present in pairs(bots) do
+        ids[#ids + 1] = id
+        if present then inside = inside + 1 end
+    end
+    if inside < target or #ids + humans <= math.max(3, target) then return slots end
+    table.sort(ids, function(a, b)
+        if bots[a] ~= bots[b] then return bots[a] end
+        if (previous[a] == nil) ~= (previous[b] == nil) then return previous[a] == nil end
+        return a < b
+    end)
+    local keep = math.max(0, target - humans)
+    for i = keep + 1, #ids do slots[ids[i]] = i - keep end
+    return slots
+end
+
+---@param runtime PW.HardpointRuntime
+---@param now number
+local function roles(runtime, now)
+    local state = runtime.state
+    local side = state.control
+    if side == 0 or state.contested or state.finished then
+        runtime.support, runtime.nextRoles = nil, nil
+        return
+    end
+    if runtime.lastControl == side and runtime.nextRoles and now < runtime.nextRoles then return end
+    runtime.nextRoles = now + 1
+    ---@type table<integer, boolean>
+    local bots = {}
+    local humans = 0
+    local zone = state.layout.zones[state.index]
+    for _, ply in players() do
+        if ply:Team() == side and ply:Alive() and ply:GetObserverMode() == OBS_MODE_NONE
+            and not ply:GetNW2Bool("pw_spectating", false) then
+            local inside = hp.Inside(zone, ply:GetPos())
+            if ply:IsBot() then bots[ply:UserID()] = inside elseif inside then humans = humans + 1 end
+        end
+    end
+    runtime.support = hp.SupportSlots(state, side, bots, humans, 3, runtime.support or {})
+end
+
+function hp.ScreenSlot(mode, id)
+    local runtime = mode._Hardpoint
+    return runtime and runtime.support and runtime.support[id]
 end
 
 ---@param runtime PW.HardpointRuntime
@@ -82,6 +136,7 @@ function hp.Think(mode)
     local effects = hp.Step(runtime.state, runtime.sample)
     if effects.rotated or effects.finish ~= nil then invalidate(runtime) end
     if effects.rotated then identity(runtime) end
+    roles(runtime, now)
     local state = runtime.state
     if effects.rotated or effects.finish ~= nil or state.control ~= runtime.lastControl
         or state.contested ~= runtime.lastContested or state.scores[1] ~= runtime.lastFirst
