@@ -55,9 +55,11 @@ function MODULE:PW_WeaponsLoaded()
     lib.SetHudHidden(true)
     precacheOnStartup()
     lib.ApplyPerf()
+    lib._RegisterEquipment()
 end
 
 PW.HookFor(MODULE, "ShutDown", function()
+    lib._CleanupEquipment()
     lib.SetLocked(false)
     lib.SetHudHidden(false)
     lib.RestorePerf()

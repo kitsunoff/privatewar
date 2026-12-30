@@ -1,7 +1,8 @@
 # Runtime sample query
 
-Analyze saved schema-1 runtime sample artifacts locally; this command never contacts a device. Pass both the synchronous
-stdout and fresh console artifact because `begin` may be in stdout while samples and `end` are in the console:
+Analyze saved runtime sample artifacts locally; the query never contacts a device. The default profile reads schema 1.
+For the explicit schema-2 profile, see [Hardpoint study](#hardpoint-study-opt-in-schema-2). For schema 1, pass both
+the synchronous stdout and fresh console artifact because `begin` may be in stdout while samples and `end` are in the console:
 
 ```bash
 nix develop --command bash scripts/deck/runtime-query.sh run.log run.log.console
@@ -96,3 +97,124 @@ Neither changed counters between unobserved samples nor goal identity across gap
 phase/round events, other-phase samples, duplicate timestamps, life boundaries, entity changes and configured time gaps
 break pairs. Older logs without these fields remain `NOT_MEASURED`; an empty sampled path is not proof that no route
 exists. All defaults are illustrative and not calibrated against a representative map set.
+
+## Hardpoint study (opt-in schema 2)
+
+`--hardpoint` selects a separate, fixed study profile. It accepts only bare JSONL from a single bounded capture, not
+schema-1 console lines, fresh-run logs or `--anomalies` configurations. See the
+[completed `de_port` observation](../../changes/in-progress/objective-bot-crowding.md) for the field findings and next
+experiments. This is dev-only observation, not production telemetry or a general match recorder.
+
+### Prepare and arm
+
+Live steps require explicit authorization, a confirmed-free Deck, and the [locked Nix workflow][deck]. Use an isolated
+multiplayer `de_port` listen server with `pw_dev` on and capacity for ten bots plus the host. Set Custom Hardpoint (no
+playlist), 300-second match, 60-second visits, score limit 1000, and a stable 5v5 roster of managed Veteran bots. Record
+whether Potato weapons are enabled and keep it unchanged. Disable guest joins for the isolated run. Do not overlap with
+game tests or another sampler.
+
+There is **no host parking or roster setup built in**. Before arming, the only human must be the listen host, already
+parked as a non-solid, no-target roaming spectator outside the intro participant roster. The capture does not admit,
+park, move, spawn or restore anyone and does not start the match or change gameplay settings. Use a separately
+authorized fixture or workflow to establish those conditions, and restore separately. If you cannot establish them, do
+not attempt to arm by bypassing the capture checks.
+
+From the repository root, assemble a single server Lua file in a private temporary directory. `build` is a lowercase
+hexadecimal revision label (7–40 characters) for the code actually deployed. The example assumes that revision is
+the current `HEAD`; verify this before using the label. The payload is passed as a function to the sampler, not deployed
+as an addon or loaded from a remote path.
+
+```bash
+umask 077
+scratch=$(mktemp --directory)
+build=$(git rev-parse --short HEAD)
+{
+    printf '%s\n' 'local function hardpoint(...)'
+    cat scripts/deck/hp-capture.lua
+    printf '\n%s\n' 'end' 'local function sample(...)'
+    cat scripts/deck/runtime-sample.lua
+    printf '\nend\nsample({profile = "hp", build = "%s"}, hardpoint)\n' "$build"
+} >"$scratch/arm.lua"
+```
+
+After the setup is ready, evaluate the bundle from `LOBBY` or early Hardpoint `PREMATCH`, before LIVE:
+
+```bash
+nix develop --command make lua-eval LUA="$scratch/arm.lua" REALM=server
+```
+
+Record the returned run token. The sampler must see the start and the authoritative time-limit result; a started
+match or an armed status alone does not count. It samples the first observed tick in each one-second LIVE bin,
+never backfills missing bins, and has wall-clock
+limits of 120 seconds while armed and 420 seconds after start. The host and roster are checked throughout the
+collection; configuration drift, early finish, missing bins or absent result cannot yield a complete capture.
+
+### Export and validate
+
+Before reloading or leaving the map, use small Lua files with the same locked server evaluator. To read status, use
+`print(util.TableToJSON(assert(PWDevHPCapture).Status(), false))`. Wait for terminal `ok` or `aborted`; verify the run
+token and record the declared page, byte, row, frame and sample counts. Pages reside in server memory, not in the
+console. Capture hooks are removed on termination; the export handle remains until discarded or lost on map change.
+
+For each index from 1 through `pages`, evaluate the following Lua, substituting the recorded token and index.
+The `print` wrapper appends a newline, so remove exactly the final LF from the page first. Use Make's
+`--no-print-directory` and redirect inside the Nix shell (not outside `nix develop`, whose startup may print).
+Save only successful synchronous stdout to a separate file per page. Never include stderr, status, the console or
+other runs. Check every transfer's exit status.
+
+```lua
+local capture = assert(PWDevHPCapture)
+assert(capture.Status().run == "RECORDED_RUN_TOKEN", "unexpected capture")
+local page = capture.Page(1)
+assert(page:sub(-1) == "\n", "page lacks its closing LF")
+print(page:sub(1, -2))
+```
+
+For example, save that probe as `page.lua` and transfer its output to `page-001.jsonl`:
+
+```bash
+nix develop --command bash -c '
+    make --no-print-directory lua-eval LUA="$1/page.lua" REALM=server >"$1/page-001.jsonl"
+' bash "$scratch"
+```
+
+Each page is at most 48 KiB minus two bytes, within the 65,536-byte evaluator stdout limit. Preserve byte order and line
+endings; concatenate numerically ordered pages without a separator or pass them in order to the query. Compare their
+total bytes and line count with `Status().bytes` and `Status().rows`; the end row's `bytes` counts the body *before*
+that end row. Run the validator locally, for example:
+
+```bash
+nix develop --command bash scripts/deck/runtime-query.sh --hardpoint "$scratch/capture.jsonl"
+nix develop --command bash scripts/deck/runtime-query.sh --hardpoint --timeline "$scratch/capture.jsonl"
+nix develop --command bash scripts/deck/hp-query-selftest.sh
+```
+
+A complete report requires ordered begin/end boundaries and clocks, one frame for each of 300 LIVE bins, ten unique
+roster-matched rows per frame (3,000 total), consistent life, observer, zone, visit, and score evidence, no omissions,
+and a valid time-limit result plus cleanup declaration. The capture is capped at 8,000 rows and 8 MiB; the reader
+also bounds total input size. An incomplete capture emits coverage diagnostics, no visit analysis, and exits nonzero.
+Do not combine attempts, sort rows to make a broken stream pass, or interpret malformed or missing data as zero.
+The validator checks structural evidence, not provenance; compare the archived run setup and status before using it.
+
+After export, release retained pages with `assert(PWDevHPCapture).Discard("RECORDED_RUN_TOKEN")`. For an active run
+that must stop, call `Abort` with the exact run token first (then export diagnostics if needed, or discard). Check
+terminal status, hook removal and separate fixture restoration on success and failure. Never reload a live match to
+recover an export while someone else is using it.
+
+### Interpret and keep private
+
+- Report coverage and known/unknown denominators per visit and team. Keep cylinder occupancy, order positions,
+  goals, projected goals and bot feet separate. Quantized coordinates near boundaries can disagree with engine
+  occupancy; dwell counts observed bins, not uninterrupted seconds.
+- Aligned movement uses planar distance and yaw, speed and a vertical-gap proxy. Proximity does not prove collision,
+  common floor, blocked routes or poor coverage. A single map/run cannot establish a bot policy change.
+- Utility rows, target/contact visibility, aim state and reload are cached or sampled. They do not give the ready set,
+  selection roll, complete transitions or current muzzle LOS. Attack intent, held input and prior-interval bullet
+  hooks are different observations; none counts confirmed shots or hits. At 1 Hz short events can be missed.
+- Scheduler and collection timings are sampled instrumentation, not client FPS or an observer-off comparison.
+  This workflow does not replace device, performance or human acceptance tests.
+- Keep raw pages, run/status records, Lua setup fixtures, console artifacts and screenshots out of Git and publication.
+  Raw data contains run-local IDs, coordinates and internal game state. The report uses capture-local bot labels and
+  omits raw IDs, coordinates and free-form reasons, but review any derived output before sharing, especially timelines.
+
+[deck]: ../../TASKS.md#make-targets-for-deck-development

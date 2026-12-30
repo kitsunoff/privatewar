@@ -8,6 +8,18 @@
 if not SERVER or not PW or not PW.Match then error('runtime-sample needs the Private War server realm') end
 local tag = 'privatewar_dev_runtime_sample'
 if timer.Exists(tag) then error('runtime-sample already active') end
+---@type {profile:string,build:string}?, function?
+local config, startLong = ...
+if config ~= nil then
+    assert(config.profile == 'hp' and type(startLong) == 'function', 'unknown runtime profile or missing HP payload')
+    startLong(config, tag)
+    return
+end
+local long = rawget(_G, 'PWDevHPCapture') --[[@as HpCaptureHandle?]]
+if long then
+    local status = long.Status().status
+    assert(status ~= 'armed' and status ~= 'capturing', 'runtime-sample already active')
+end
 local run = game.GetMap() .. ':' .. tostring(os.time()) .. ':' .. tostring(engine.TickCount())
 ---@type string[]
 local hooks = {}

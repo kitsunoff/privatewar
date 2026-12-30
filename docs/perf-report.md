@@ -682,10 +682,10 @@ A/B in the scenes above, alternating, 30 s per run (none won in every pair, so n
 | `arc9_muzzle_light 0` (own shots) | ARC9 / HL2 | on 42.0/176, off 38.1/136, on 42.5/175, off 37.7/140, on 38.2/132 | 3 to 5 ms and 35 to 40 fewer long frames per pair, inside the spread of identical runs (38.2/132 with the light on); p99 and p99.9 not better: not added |
 | `arc9_fx_adsblur_new 0` (aiming down sights) | ARC9 / HL2, `+attack2` | on 40.2/142, off 44.2/164, on 48.4/223, off 40.3/150, on 34.4/98 | no effect |
 
-**Levers that joined `deck` after measurement: none.** `design/04-weapons.md` d.7 is unchanged. What the
-measurements leave as levers needs a maintainer decision: fewer ARC9 weapons in the bots' hands (the undecided
-[bot-only simplified weapons](../changes/planned/potato-bot-weapons.md); the bots' ARC9 weapons cost 23 to 27 ms per
-frame, about 76 ms per second of server `Think` alone) and the host setting `arc9.perf` back to `deck`.
+**Levers that joined `deck` after measurement: none.** `design/04-weapons.md` d.7 is unchanged. At the time, the
+remaining levers needed a maintainer decision: fewer ARC9 weapons in the bots' hands (see the later
+[bot-only simplified weapons](../changes/in-progress/potato-bot-weapons.md) follow-up; the bots' ARC9 weapons cost 23 to
+27 ms per frame, about 76 ms per second of server `Think` alone) and the host setting `arc9.perf` back to `deck`.
 
 ### Other spikes left
 

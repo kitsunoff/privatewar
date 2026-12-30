@@ -16,6 +16,27 @@ The module knows nothing about perks, streaks or equipment (it does own the wild
 rules are in "Pick X", classes in "Classes". The class editor/gunsmith are implemented in
 `screens/loadout_editor.lua`, `screens/loadout_gunsmith.lua` and `modules/loadout_ui/`.
 
+## 1.6 wildcard contract (integration in progress)
+
+Under `05-loadout.md` d.17, derive effects from accepted wildcard definitions, not client flags. A stored class keeps
+its existing `loadout` table and bounded wire format; `PW_LoadoutGiven` receives the flat sanitized applied loadout.
+
+- `double_lethal` and `double_tactical` exclude each other. Each removes the opposite slot from the effective
+  set and enables `count=2, distinct=true, distinctResources=true` for its own category. Position is array order;
+  a single string is accepted. Validation rejects duplicate ids, known SWEP/ammo aliases and conflicting cards.
+  For [native equipment](equipment.md#addon-use-and-selection), ammo identity uses the declared reserve and the
+  SWEP's `Ammo` metadata, not its (possibly empty) `Primary.Ammo` field.
+  Repair keeps the first legal picks, repairs cards before dependent slots, and removes displaced picks only from
+  the repaired copy. Client storage, codec widths and classic presets are unchanged.
+- `specialist` requires the `perks` and `streaks` modules and replaces streak-kind slots with an effective-only
+  `specialist` slot of kind `perks`, with no group,
+  `count=3`, `distinct=true`, `deferred=true` and `free=true`. The ordered ids participate in availability and
+  unlock checks, not spawn grants or budget. No overlap with ordinary perk ids after all wildcard transforms.
+  Only slot definitions, never class payloads, can declare these flags. Each card costs one point.
+- [Equipment](equipment.md#16-equipment-contract-integration-in-progress) and [streaks](streaks.md#16-specialist-contract-integration-in-progress)
+  consume the applied entries. Equipment compares its layout and item ids; perk/streak owners compare the applied
+  kit, including builds (`PW.Loadout.SameApplied`). Queuing a different saved class does not switch the live track.
+
 ## Concepts
 
 - **Slot**: what a loadout holds at one place, declared by a module (`PW.LoadoutSlotDecl`).
@@ -37,6 +58,8 @@ PW.Loadout.DeclareSlot("primary", { kind = "weapons", filter = { "ar", "smg", "l
 | `count` | integer? | Positive integer, how many items the slot holds; default 1 |
 | `maxattachments` | integer? | The attachment cap of a weapon slot; wins over the setting `loadout.maxattachments` (see "Pick X") |
 | `group`, `label`, `key` | various | Carried for other modules (perk group, display name, action key); the loadout module does not read them |
+| `distinct`, `distinctResources` | boolean? | Reject duplicate ids or aliased SWEP/ammo resources in an effective slot |
+| `deferred`, `free` | boolean? | Definition-owned flags: skip spawn-perk collection and Pick X costing respectively |
 
 A filter entry matches the `Category` of the item or, when the item has no `Category`, its `Kind` (the filter of the
 secondary slot names `"launcher"`, which is a `Kind` of the adapter, next to categories; the crowbar has a `Kind`
@@ -117,7 +140,7 @@ declared slot of kind `weapons` that holds a weapon in the loadout; each build i
 - An item costs its `Cost` field, else `1`. For an attachment the `Cost` of its `Attachments` entry (`adapter.md`).
 - Free, and not counted toward the cap: an attachment whose entry has `Cosmetic = true`, an option listed in `Camos`,
   and an option or build slot the adapter reports as cosmetic (`cosmetic = true`). A cleared option (`false`) is neither.
-- Killstreaks (kind `streaks`) are outside the budget and cost nothing. Picks that are not in the catalogue are
+- Killstreaks (kind `streaks`) and picks in effective `free` slots are outside the budget. Picks that are not in the catalogue are
   skipped by the cost (the slot rules reject them).
 
 **Question `PW_LoadoutCost(item)`** (through `PW.Ask`: a module listener first, the active mode's method as the default). A
@@ -173,13 +196,18 @@ The build of each weapon slot is applied to its first native weapon if the first
 their effective adapter capacity and primary ammo type. Reserve assignments are absolute and follow the original give
 order: the last weapon using a shared primary ammo type wins. Independent secondary ammo is not modified by this step.
 The first class given is selected. The function returns the classes given; other slot kinds are ignored here (their
-modules give them). Finally it notifies `PW_LoadoutGiven(ply, loadout)` (through `PW.Notify`) with the loadout that was
-given; the perks module recomputes on it (`perks.md`), and it is the only trigger for that. It fires on spawn in LIVE
-and when a mode gives a new loadout.
+modules give them). Finally it notifies `PW_LoadoutGiven(ply, loadout[, nativeReissue])` (through `PW.Notify`) with
+the applied loadout. It fires on spawn in `LIVE` and when a mode gives a loadout. Perks use the notification for
+ordinary refresh (`perks.md`).
 
-Trusted grants still bypass ordinary class validation and Pick X. Before giving and notifying listeners, `Give`
-keeps only the first occurrence of each item id in effective slots that set `distinct`. It leaves the input loadout
-and all other slots unchanged.
+Trusted grants still bypass ordinary class validation, progression and Pick X. Before giving and notifying, `Give`
+sanitizes incompatible/unavailable cards, displaced slots, equipment and deferred rewards, and deduplicates effective
+slots marked `distinct`. It does not mutate the input; a no-op can retain the original notification payload identity.
+
+Before stripping, equipment can capture proof of exact owned native SWEPs with charges remaining. `nativeReissue`
+is an optional, opaque final argument for the equipment owner only; other listeners ignore it. It is consumed once
+for that player and applied loadout. [Equipment](equipment.md#addon-use-and-selection) rechecks the same live
+entries and grants only their verified remaining balances, not fresh equipment charges.
 
 ### Bot weapon substitution
 
@@ -416,7 +444,8 @@ Source: `design/05-loadout.md` d.5; code `modules/loadout/sh_wildcards.lua` and 
 `pw_wildcard_<id>_enabled`, never auto-subscribed). Types: `lua/privatewar/types/wildcards.lua`.
 
 The loadout module declares the slot `wildcard` (kind `wildcards`, `count` 2, so up to two wildcards). A `WILDCARD` table
-has `Name` and `ModifySlots(slots)` (required) and `Description`, `Cost` (Pick X, default 1), `Stats` (optional).
+has `Name` and `ModifySlots(slots)` (required) and `Description`, `Cost` (Pick X, default 1), `Stats`,
+`ExclusiveGroup` (same group conflicts) and `RequiresModules` (valid required modules) as optional fields.
 
 | Function | Contract |
 | --- | --- |

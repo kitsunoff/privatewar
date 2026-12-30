@@ -44,8 +44,17 @@ end
 -- Bot rank rule of the use_stim behaviour: a heal stim left, no visible enemy, health at or below half.
 function lib._StimWanted(facts, visible)
     local tactics = PW.BotTactics
-    return tactics ~= nil and not visible and facts.tacticalItem == "stim_heal" and (facts.tactical or 0) > 0
-        and tactics.HealthFrac(facts) <= 0.5
+    if tactics == nil or visible or tactics.HealthFrac(facts) > 0.5 then return false end
+    local picks = facts.tacticalPicks
+    if picks == nil then
+        -- Keep the pure rank query working on legacy facts; these do not authorize a spend.
+        return facts.tacticalItem == "stim_heal" and (facts.tactical or 0) > 0
+    end
+    for index = 1, 2 do
+        local pick = picks[index]
+        if pick ~= nil and pick.id == "stim_heal" and pick.weapon == nil then return true, pick end
+    end
+    return false
 end
 
 function lib._EffectLines(now, marks)

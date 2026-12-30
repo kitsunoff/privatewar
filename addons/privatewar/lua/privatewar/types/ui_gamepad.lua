@@ -16,6 +16,7 @@
 ---@field phase PW.PhaseName
 ---@field rootOpen boolean a PWRoot is open (the d-pad navigates it)
 ---@field enabled boolean ui_kit valid and the client setting gamepad on
+---@field specialist? boolean the player's passive Specialist track leaves streak bindings alone
 
 ---@class PW.UIGamepadLib
 ---@field Buttons PW.UIGamepadButton[]

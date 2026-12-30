@@ -82,7 +82,9 @@ function lib._PerkIds(order, slots, loadout)
     ---@type string[]
     local ids = {}
     for _, slotId in ipairs(order) do
-        for _, id in ipairs(perkItems(slots[slotId], loadout[slotId])) do ids[#ids + 1] = id end
+        local slot = slots[slotId]
+        if slot == nil or slot.deferred == true then continue end
+        for _, id in ipairs(perkItems(slot, loadout[slotId])) do ids[#ids + 1] = id end
     end
     return ids
 end

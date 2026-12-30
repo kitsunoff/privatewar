@@ -94,7 +94,7 @@ function lib._KeyWeapon(button, codes, weapons, ammo)
 end
 
 function lib._CountFor(base, answer)
-    if not isnumber(answer) then return base end
+    if not isnumber(answer) or answer ~= answer or answer == math.huge then return base end
     return math.max(0, math.floor(answer --[[@as number]]))
 end
 
@@ -104,12 +104,26 @@ function lib._WeaponOf(def)
     return nil
 end
 
-function lib._AmmoOf(class)
+function lib._AmmoOf(class, nativeAmmo)
     local swep = weapons.GetStored(class) --[[@as table<string, any>?]]
+    if nativeAmmo ~= nil then
+        if not isstring(nativeAmmo) or nativeAmmo == "" or string.lower(nativeAmmo) == "none" or swep == nil then
+            return nil
+        end
+        local resolved = weapons.Get(class) --[[@as table<string, any>?]]
+        local actual = resolved ~= nil and resolved.Ammo or nil
+        if isstring(actual) and string.lower(actual) == string.lower(nativeAmmo) then return nativeAmmo end
+        return nil
+    end
     local primary = swep ~= nil and swep.Primary or nil
     local ammo = istable(primary) and primary.Ammo or nil
-    if not isstring(ammo) or ammo == "none" then return nil end
+    if not isstring(ammo) or ammo == "none" or ammo == "" then return nil end
     return ammo
+end
+
+function lib._NativeCount(ply, wep, ammo)
+    -- A native base may transfer a reserve charge to its clip in the same transaction as firing.
+    return math.max(0, wep:Clip1()) + ply:GetAmmoCount(ammo)
 end
 
 ---The definition of an item id (registered and valid), else nil.

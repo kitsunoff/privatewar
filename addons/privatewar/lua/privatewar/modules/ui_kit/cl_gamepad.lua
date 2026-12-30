@@ -32,12 +32,23 @@ local function enabled()
 end
 
 ---@param code integer
+---@return boolean
+local function specialistStreakButton(code)
+    if code ~= KEY_XBUTTON_UP and code ~= KEY_XBUTTON_RIGHT then return false end
+    local streaks = rawget(PW, "Streaks") --[[@as table<string, any>?]]
+    local read = streaks ~= nil and streaks.Specialist --[[@as (fun(ply: Player): table?)?]] or nil
+    local ply = LocalPlayer()
+    return read ~= nil and IsValid(ply) and read(ply) ~= nil
+end
+
+---@param code integer
 ---@return PW.UIGamepadAction?
 local function actionOf(code)
     local board = lib.Scoreboard
     local boardOpen = board ~= nil and board.IsOpen ~= nil and board.IsOpen()
     return gamepad.Action(code, {
-        phase = PW.Phase.GetPhase(), rootOpen = lib.RootOpen() or boardOpen, enabled = enabled()
+        phase = PW.Phase.GetPhase(), rootOpen = lib.RootOpen() or boardOpen, enabled = enabled(),
+        specialist = specialistStreakButton(code)
     })
 end
 

@@ -38,6 +38,11 @@ jump, crouch, slide or ladder speed) from the end of the use delay until expiry.
 pending or active effect refuses another use of the same item without spending a charge or
 starting cooldown. No weapon switch or lock is introduced.
 
+All three definitions opt into `Refillable`. Restock replenishes charges on the exact equipped entry, not its effect;
+active/pending refusal still applies after a refill. In Double Tactical each bind targets its own item, so selecting
+a PW or original ARC9 SWEP in the other position never requests a stim. Flash stays the ordinary default without
+this addon.
+
 Items may override `UseTime`, `Amount`, `Time`, `Mult` or `Max`, as applicable. Ordinary registry
 `Base` inheritance supplies defaults and behaviour for variants; the item id is also the movement
 source id. Item timers end on instance removal. Cleanup cancels pending effects and removes
@@ -51,7 +56,7 @@ any temporary movement source and HUD mark; health and armor already given stay.
 | `_Ticks(amount, time, step)` | shared | Split the amount into `ceil(time / step)` additions that sum exactly to it; nonpositive time produces one immediate addition |
 | `_Step(current, add, cap)` | shared | Add up to the cap without lowering a value already above it |
 | `_EffectLines(now, marks)` | shared | Ordered active lines: `SPEED <seconds>` rounded up to one decimal, `HEALING`, `ARMOR` |
-| `_StimWanted(facts, visible)` | shared | Bot rank rule of `use_stim`: true for `stim_heal` in the tactical slot with uses left, no visible enemy and health at or below half (`PW.BotTactics.HealthFrac`) |
+| `_StimWanted(facts, visible)` | shared | Bot rank rule of `use_stim`: with no visible enemy and health at or below half, finds the first charged `stim_heal` in the two tactical positions and returns readiness and the pick when available |
 | `Played(owner, item)` | server | Play the stock sound and a small view punch, then notify the owner about the injection |
 | `Mark(owner, key, untilTime)` | server | Set the corresponding NW2 expiry on change; zero clears it |
 
@@ -73,7 +78,8 @@ restores the saved value on shutdown. The integration does not call Arctic's use
 inventory, apply effects or change Private War's effect timing.
 
 The heal-stim bot behaviour `use_stim` ships with the addon and ranks through `PW.Stims._StimWanted` on the
-generic `PW.BotTactics` facts. It uses the same server `PW.Equipment.Use` path. Speed and armor stim
+generic `PW.BotTactics` facts. `PW.BotTactics.UseEquipment` rechecks the exact indexed pick before calling the same
+server `PW.Equipment.Use` path. Speed and armor stim
 usage by bots is not part of this feature.
 
 The tests stay in the gamemode's test tree (`lua/tests/privatewar/stims*.lua`, `hud_stims.lua`,

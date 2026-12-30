@@ -9,17 +9,30 @@ local function owned(wep, owner)
     return IsValid(wep) and wep:IsWeapon() and wep:GetOwner() == owner
 end
 
+---@param owner Player
 ---@param ammo integer
 ---@return boolean
-local function ordinary(ammo)
+local function ordinary(owner, ammo)
     if ammo < 0 then return false end
     local name = game.GetAmmoName(ammo)
     if name == nil then return false end
     local equipment = rawget(PW, "Equipment") --[[@as PW.EquipmentLib?]]
+    if equipment ~= nil and equipment._NativeAmmoReserved ~= nil and equipment._NativeAmmoReserved(owner, ammo) then
+        return false
+    end
     for _, excluded in ipairs(equipment ~= nil and equipment.AmmoTypes or { "pw_frag", "pw_flash" }) do
         if string.lower(name) == string.lower(excluded) then return false end
     end
     return true
+end
+
+---@param wep Weapon
+---@param owner Player
+---@return boolean
+local function equipmentWeapon(wep, owner)
+    local equipment = PW.Equipment
+    return (wep --[[@as table]]).PWGrenade == true
+        or (equipment ~= nil and equipment.IsNativeOwned ~= nil and equipment.IsNativeOwned(owner, wep))
 end
 
 function lib.Resupply(ply, weapons, opts)
@@ -29,16 +42,18 @@ function lib.Resupply(ply, weapons, opts)
     local entries = {}
     for i, wep in ipairs(weapons) do
         if i > 64 then break end
-        if owned(wep, ply) and (wep --[[@as table]]).PWGrenade ~= true then
+        if owned(wep, ply) and not equipmentWeapon(wep, ply) then
             local ammo = PW.Adapters.CallFor(wep, "GetAmmoType", wep)
             local capacity = select(2, PW.Adapters.CallFor(wep, "GetClip", wep))
-            if isnumber(ammo) and ordinary(ammo) and isnumber(capacity) then
+            if isnumber(ammo) and ordinary(ply, ammo) and isnumber(capacity) then
                 entries[#entries + 1] = { ammo = ammo, capacity = capacity, reserve = ply:GetAmmoCount(ammo) }
             end
         end
     end
     local plan = lib._ResupplyPlan(entries, options.fraction or 1, options.maxMagazines or 3)
-    for ammo, amount in pairs(plan) do ply:SetAmmo(ply:GetAmmoCount(ammo) + amount, ammo) end
+    for ammo, amount in pairs(plan) do
+        if ordinary(ply, ammo) then ply:SetAmmo(ply:GetAmmoCount(ammo) + amount, ammo) else plan[ammo] = nil end
+    end
     return plan
 end
 
@@ -73,11 +88,11 @@ function lib.DamageWeapon(owner, dmg, opts)
     local firing = projectiles and not weapon and firingWeapon(inflictor, owner) or nil
     local kind, eligible = lib._DamageSource({
         weapon = weapon, owned = weapon and owned(inflictor --[[@as Weapon]], owner),
-        grenade = weapon and (inflictor --[[@as table]]).PWGrenade == true,
+        grenade = weapon and equipmentWeapon(inflictor --[[@as Weapon]], owner),
         playerInflictor = inflictor == owner, active = active ~= nil and owned(active, owner), direct = direct,
         projectile = firing ~= nil, firingOwned = firing ~= nil and owned(firing, owner),
         firingActive = firing ~= nil and owner:GetActiveWeapon() == firing,
-        firingGrenade = firing ~= nil and (firing --[[@as table]]).PWGrenade == true
+        firingGrenade = firing ~= nil and equipmentWeapon(firing, owner)
     })
     if kind == "weapon" then return inflictor --[[@as Weapon]], eligible end
     if kind == "active" then return active, eligible end

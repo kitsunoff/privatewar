@@ -20,6 +20,7 @@
 ---@field Unlock? PW.UnlockField player level or entitlement condition
 ---@field SilentFootsteps? boolean
 ---@field NextRevealAt? number
+---@field PerkSource? "specialist" instance-only origin; set before OnEquip for an earned reward
 ---Multipliers by stat id, read through PW.Stat. Weapon stats (reload_time, draw_time, ads_time, sprint_to_fire,
 ---recoil, spread) also reach the weapon through PW.SetStatMods.
 ---@field Stats? table<string, number>
@@ -44,6 +45,10 @@
 ---@class PW.PerksEntry
 ---@field ids string[] perk ids in slot order
 ---@field instances PW.Instance[] one instance per perk, same order
+---@field applied? PW.Loadout snapshot of the ordinary applied kit
+---@field earned? table<PW.Instance, true> exact committed Specialist instances
+
+---@alias PW.SpecialistPerkEarnedHook fun(ply: Player, id: string, instance: PW.Instance)
 
 ---One owner-only event call chosen by _Targets.
 ---@class PW.PerkTarget
@@ -73,7 +78,7 @@
 ---@class PW
 ---@field Perks? PW.PerksLib the perks module (nil when the module is missing)
 ---PW.Stat(ply, stat, base): base times the cached product of the player's perk, wildcard and mode multipliers for
----the stat (05-loadout.md d.8). Recomputed only on spawn and loadout change; base unchanged without a multiplier
+---the stat (05-loadout.md d.8, d.17). Recomputed at perk lifecycle boundaries; base unchanged without a multiplier
 ---(and always on the client). nil when the perks module is missing.
 ---@field Stat? fun(ply: Player, stat: string, base: number): number
 ---@field _Perks? PW.PerksStore internal state of the module (server)
@@ -84,6 +89,13 @@
 ---@field FootstepsAudible fun(ply: Player): boolean
 ---@field _RetaliationEligible fun(facts: PW.RetaliationFacts): boolean
 ---@field _PublishEffects fun(ply: Player, entry?: PW.PerksEntry)
+---@field IsEarned fun(ply: Player, instance: PW.Instance): boolean server: exact live Specialist-sourced instance
+---@field _Active fun(): boolean server: whether the perks owner is enabled
+---@field _SameApplied fun(a: PW.Loadout?, b: PW.Loadout): boolean server: same actual gameplay payload
+---@field _MatchesApplied? fun(ply: Player, applied: PW.Loadout): boolean the ordinary kit is installed
+---@field _GrantSpecialist? fun(ply: Player, id: string, applied: PW.Loadout, current: fun(): boolean): PW.Instance?
+---@field _ClearSpecialist? fun(ply: Player) remove only committed Specialist instances
+---@field _InvalidateApplied? fun(ply: Player) mark the next give as a new life rather than an identical re-give
 
 ---@class PW.RetaliationFacts
 ---@field now number

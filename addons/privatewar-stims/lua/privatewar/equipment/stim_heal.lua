@@ -2,6 +2,7 @@ EQUIPMENT.Name = "Heal Stim"
 EQUIPMENT.Description = "Restores 60 health over 1.5 seconds. Cannot be used at full health."
 EQUIPMENT.Category = "tactical"
 EQUIPMENT.Count = 1
+EQUIPMENT.Refillable = true
 EQUIPMENT.Cost = 1
 EQUIPMENT.Unlock = 1
 EQUIPMENT.Sound = "items/smallmedkit1.wav"

@@ -1,20 +1,23 @@
--- Equipment module, server glue (T-4.5, T-11.4). Per-player state: for each equipment slot the item id, the uses
--- left, the item's instance for this life (PW.Instance), the item's grenade SWEP class and the time of the last use.
--- Spawn in LIVE equips the resolved loadout with full counts; once the loadout's weapons are given
--- (PW_LoadoutGiven, a tick later so perks are equipped) every slot's grenade SWEP is given with ammo = count.
--- Death, disconnect and the end of the match empty it; a grenade being cooked at death is dropped first. A use (the
--- grenade SWEP's release through _Release, a bot through Use, or a weapon-less key request) calls OnUse through
--- PW.Call. Engine calls are fields of the store; the SWEP parts are in sv_grenades.lua.
-
+-- Server equipment owner. Applied entry identity, spend admission and inventory retirement live here.
 local lib = PW.Equipment --[[@as PW.EquipmentLib]]
+local module = MODULE
+
+-- A new module generation cannot keep any live entitlement, delayed grant or inventory from the old one.
+if PW._Equipment ~= nil and lib.Revoke ~= nil then
+    for ply in pairs(PW._Equipment.players) do lib.Revoke(ply) end
+end
 
 include("privatewar/modules/equipment/sh_counts.lua")
 include("privatewar/modules/equipment/sv_grenades.lua")
+include("privatewar/modules/equipment/sv_native.lua")
+include("privatewar/modules/equipment/sv_inventory.lua")
+include("privatewar/modules/equipment/sv_refill.lua")
+include("privatewar/modules/equipment/sv_restock.lua")
 
 ---@param ply Player
 ---@return PW.Loadout
 local function defaultResolve(ply)
-    local loadout = rawget(PW, "Loadout") --[[@as PW.LoadoutLib?]]
+    local loadout = PW.Loadout
     if loadout == nil then return {} end
     return (loadout.Resolve(ply))
 end
@@ -23,20 +26,21 @@ end
 ---@param slot string
 ---@param id string
 ---@param count integer
-local function defaultPublish(ply, slot, id, count)
-    if not IsValid(ply) then return end
-    ply:SetNW2String(lib._ItemKey(slot), id)
-    ply:SetNW2Int(lib._CountKey(slot), count)
-    local class = lib._ItemWeapon(id)
-    local ammo = class ~= nil and lib._AmmoOf(class) or nil
-    if ammo ~= nil then ply:SetAmmo(count, ammo) end
+---@param index integer?
+local function defaultPublish(ply, slot, id, count, index)
+    if not IsValid(ply) or (index or 1) ~= 1 then return end
+    if not isentity(ply) or ply:GetNW2String(lib._ItemKey(slot), "") ~= id then
+        ply:SetNW2String(lib._ItemKey(slot), id)
+    end
+    if not isentity(ply) or ply:GetNW2Int(lib._CountKey(slot), 0) ~= count then
+        ply:SetNW2Int(lib._CountKey(slot), count)
+    end
 end
 
 ---@return string
 local function defaultPhase()
-    local match = rawget(PW, "Match") --[[@as PW.MatchLib?]]
-    if match == nil then return "LOBBY" end
-    return match.GetPhase()
+    local match = PW.Match
+    return match ~= nil and match.GetPhase() or "LOBBY"
 end
 
 ---@param ply Player
@@ -48,208 +52,222 @@ end
 function lib._NewStore(opts)
     opts = opts or {}
     return {
-        players = setmetatable({}, { __mode = "k" }),
-        previous = setmetatable({}, { __mode = "k" }),
-        throwing = setmetatable({}, { __mode = "k" }),
-        lookup = opts.lookup or lib._Lookup,
-        resolve = opts.resolve or defaultResolve,
-        publish = opts.publish or defaultPublish,
-        clock = opts.clock or CurTime,
-        phase = opts.phase or defaultPhase,
-        alive = opts.alive or defaultAlive,
-        afterThrow = opts.afterThrow or lib._AfterThrow
+        players = setmetatable({}, { __mode = "k" }), plans = setmetatable({}, { __mode = "k" }),
+        generation = setmetatable({}, { __mode = "k" }), blocked = setmetatable({}, { __mode = "k" }),
+        life = setmetatable({}, { __mode = "k" }), changing = setmetatable({}, { __mode = "k" }),
+        revoking = setmetatable({}, { __mode = "k" }),
+        restock = setmetatable({}, { __mode = "k" }), stockpile = setmetatable({}, { __mode = "k" }),
+        sent = setmetatable({}, { __mode = "k" }), pending = setmetatable({}, { __mode = "k" }),
+        previous = setmetatable({}, { __mode = "k" }), throwing = setmetatable({}, { __mode = "k" }),
+        lookup = opts.lookup or lib._Lookup, resolve = opts.resolve or defaultResolve,
+        publish = opts.publish or defaultPublish, clock = opts.clock or CurTime, phase = opts.phase or defaultPhase,
+        alive = opts.alive or defaultAlive, afterThrow = opts.afterThrow or lib._AfterThrow
     }
 end
 
-PW._Equipment = PW._Equipment or lib._NewStore()
+PW._Equipment = lib._NewStore()
 
 ---@return PW.EquipmentStore
 local function store()
-    return PW._Equipment --[[@as PW.EquipmentStore]]
+    return assert(PW._Equipment)
 end
 
----@param s PW.EquipmentStore
 ---@param ply Player
-local function endAll(s, ply)
-    local slots = s.players[ply]
-    if slots == nil then return end
-    s.players[ply] = nil
-    for slot, entry in pairs(slots) do
-        entry.instance:Remove()
-        s.publish(ply, slot, "", 0)
-    end
-end
-
-function lib._Clear(ply)
-    endAll(store(), ply)
-end
-
-function lib.Revoke(ply)
-    local s = store()
-    if PW.Throwables ~= nil and PW.Throwables.Revoke ~= nil then PW.Throwables.Revoke(ply) end
-    for _, entry in pairs(s.players[ply] or {}) do
-        local class = entry.weapon
-        if class ~= nil and IsValid(ply) then
-            local wep = ply:GetWeapon(class)
-            if IsValid(wep) then wep:SetDTFloat(0, 0) end
-            ply:StripWeapon(class)
-            local ammo = lib._AmmoOf(class)
-            if ammo ~= nil then ply:SetAmmo(0, ammo) end
-        end
-    end
-    endAll(s, ply)
-    s.previous[ply] = nil
-end
-
----The first item id of a loadout value (a slot may hold a list).
----@param value any
----@return string?
-local function firstItem(value)
-    if isstring(value) then return value --[[@as string]] end
-    if istable(value) and isstring(value[1]) then return value[1] --[[@as string]] end
-    return nil
-end
-
-function lib._Equip(ply)
-    local s = store()
-    endAll(s, ply)
-    if PW.Ask("PW_CanUseLoadoutKind", ply, "equipment") == false then return end
-    local loadout = s.resolve(ply)
-    ---@type table<string, PW.EquipmentEntry>
-    local slots = {}
-    for _, slot in ipairs(lib.Slots) do
-        local id = firstItem(loadout[slot])
-        local def = id ~= nil and s.lookup(id) or nil
-        if id ~= nil and def ~= nil then
-            local entry = { id = id, count = lib._Refill(def), instance = PW.Instance(def, ply), last = -math.huge,
-                weapon = lib._WeaponOf(def) }
-            slots[slot] = entry
-            s.publish(ply, slot, id, entry.count)
-        end
-    end
-    s.players[ply] = slots
-end
-
-function lib._OnSpawn(ply)
-    if store().phase() ~= "LIVE" then return false end
-    lib._Equip(ply)
-    return true
-end
-
-function lib.Count(ply, slot)
-    local slots = store().players[ply]
-    local entry = slots ~= nil and slots[slot] or nil
-    if entry == nil then return 0 end
-    return entry.count
-end
-
-function lib.Item(ply, slot)
-    local slots = store().players[ply]
-    local entry = slots ~= nil and slots[slot] or nil
-    if entry == nil then return nil end
-    return entry.id
-end
-
----The slot's entry when the player may use it now (LIVE, alive, equipped), else nil.
----@param ply Player
----@param slot string
----@return PW.EquipmentEntry?
-function lib._UsableEntry(ply, slot)
-    local s = store()
-    if PW.Ask("PW_CanUseLoadoutKind", ply, "equipment") == false then return nil end
-    if s.phase() ~= "LIVE" or not s.alive(ply) then return nil end
-    -- Bots and weapon-less slot requests can use equipment without a user command.
-    local intro = PW.MatchIntro
-    if intro ~= nil and intro.Freezes(ply) then return nil end
-    if s.players[ply] == nil then lib._Equip(ply) end
-    return (s.players[ply] or {})[slot]
-end
-
----Uses an entry: the use rule, OnUse with the options, the count and the cooldown. Returns whether it was used.
----@param ply Player
----@param slot string
----@param entry PW.EquipmentEntry
----@param opts PW.EquipmentUse?
 ---@return boolean
-function lib._Spend(ply, slot, entry, opts)
-    if PW.Ask("PW_CanUseLoadoutKind", ply, "equipment") == false then return false end
+local function roleAllows(ply)
+    return PW.Ask("PW_CanUseLoadoutKind", ply, "equipment") ~= false
+end
+
+function lib._Playable(ply, strictObserver)
     local s = store()
-    local now = s.clock()
-    if not lib._CanUse(entry, now, lib.Cooldown) then return false end
-    if PW.Call(entry.instance, "OnUse", ply, opts) == false then return false end
-    entry.count = entry.count - 1
-    entry.last = now
-    s.publish(ply, slot, entry.id, entry.count)
+    if not module:IsValid() or s.phase() ~= "LIVE" or not s.alive(ply) or s.blocked[ply] or s.changing[ply] then
+        return false
+    end
+    if strictObserver or s.alive == defaultAlive then
+        if ply.GetObserverMode ~= nil and ply:GetObserverMode() ~= OBS_MODE_NONE then return false end
+        if ply.GetNW2Bool ~= nil and ply:GetNW2Bool("pw_spectating", false) then return false end
+    end
+    local intro = PW.MatchIntro
+    return (intro == nil or not intro.Freezes(ply)) and roleAllows(ply)
+end
+
+function lib._UsableEntry(ply, slot, index)
+    local s = store()
+    if lib._EntryKey(slot, index) == nil or not lib._Playable(ply) then return nil end
+    if s.players[ply] == nil then lib._Equip(ply) end
+    return lib._Entry(ply, slot, index)
+end
+
+---@param used any
+---@param undo any
+local function undoUse(used, undo)
+    if used == true and isfunction(undo) then pcall(undo) end
+end
+
+function lib._Spend(ply, _, entry, opts)
+    local s, now = store(), store().clock()
+    if entry.native or entry.busy or not lib._EntryCurrent(ply, entry) or not lib._CanUse(entry, now, lib.Cooldown) then
+        return false
+    end
+    entry.busy = true
+    local used, undo = PW.Call(entry.instance, "OnUse", ply, opts)
+    local current = used ~= false and lib._Playable(ply) and lib._EntryCurrent(ply, entry) and store() == s
+    if not current then
+        undoUse(used, undo)
+        entry.busy = nil
+        if not entry.instance:IsValid() then lib._RetireEntry(ply, entry) end
+        return false
+    end
+    local count = entry.count - 1
+    local staged, ok, rollback = pcall(lib._StageAmmo, ply, entry, count)
+    if not staged or not ok or not lib._EntryCurrent(ply, entry) then
+        if rollback ~= nil then pcall(rollback) end
+        undoUse(used, undo)
+        entry.busy = nil
+        return false
+    end
+    entry.count, entry.last, entry.busy = count, now, nil
+    lib._SyncRestock(ply, entry)
+    lib._Publish(ply, entry)
     return true
 end
 
-function lib.Use(ply, slot, opts)
-    local entry = lib._UsableEntry(ply, slot)
-    if entry == nil then return false end
+function lib.Use(ply, slot, opts, index)
+    local entry = lib._UsableEntry(ply, slot, index)
+    if entry == nil or entry.native or entry.busy or not lib._CanUse(entry, store().clock(), lib.Cooldown) then
+        return false
+    end
     if entry.weapon ~= nil then return lib._BotThrow(ply, slot, entry, opts) end
     return lib._Spend(ply, slot, entry, opts)
 end
 
-function lib._ClientUse(ply, slot)
-    local entry = lib._UsableEntry(ply, slot)
+function lib._ClientUse(ply, slot, index, generation, ordinary)
+    local entry = lib._UsableEntry(ply, slot, index)
     if entry == nil or entry.weapon ~= nil then return false end
+    if generation ~= nil and generation ~= lib._Generation(ply) then return false end
+    if ordinary and lib._Layout(ply) ~= 0 then return false end
     return lib._Spend(ply, slot, entry, nil)
 end
 
-assert(PW.Net).Receive("pw_equipment_use", { who = "any", phases = { "LIVE" }, rate = 4, maxLen = 1, owner = MODULE },
+local netLib = assert(PW.Net)
+netLib.Receive("pw_equipment_use", { who = "any", phases = { "LIVE" }, rate = 4, maxLen = 1, owner = MODULE },
     function(ply, bits)
-        if bits ~= 2 then return end
+        if bits ~= 2 or lib._Layout(ply) ~= 0 then return end
         local slot = lib.Slots[net.ReadUInt(2)]
-        if slot ~= nil then lib._ClientUse(ply, slot) end
+        if slot ~= nil then lib._ClientUse(ply, slot, nil, nil, true) end
     end)
 
-function lib._Release(ply, wep, opts)
-    local slot = (wep --[[@as table]]).PWSlot --[[@as string?]]
-    if slot == nil then return false end
-    local entry = lib._UsableEntry(ply, slot)
-    if entry == nil or entry.weapon ~= wep:GetClass() then return false end
-    local use = opts or {}
-    use.weapon = wep
-    if not lib._Spend(ply, slot, entry, use) then return false end
-    store().afterThrow(ply, slot, entry.count)
-    return true
+netLib.Receive(lib._PositionNet, { who = "any", phases = { "LIVE" }, rate = 4, maxLen = 5, owner = MODULE },
+    function(ply, bits)
+        if bits ~= 33 then return end
+        local position, generation = net.ReadUInt(1) + 1, net.ReadUInt(32)
+        if generation == 0 or generation ~= lib._Generation(ply) or lib._Layout(ply) == 0 then return end
+        local slot, index = lib.Position(ply, position)
+        if slot ~= nil then lib._ClientUse(ply, slot, index, generation) end
+    end)
+
+---@param ply Player
+---@param loadout PW.Loadout
+---@param nativeReissue? PW.EquipmentNativeReissueToken
+function MODULE:PW_LoadoutGiven(ply, loadout, nativeReissue)
+    local s = store()
+    if not istable(loadout) or not roleAllows(ply) then return end
+    if s.phase() ~= "LIVE" or not IsValid(ply) or not s.alive(ply) then return end
+    lib._Apply(ply, loadout)
+    local request = { nativeReissue = lib._TakeNativeReissue(ply, loadout, nativeReissue) }
+    s.pending[ply] = request
+    timer.Simple(0, function()
+        if store() ~= s or s.pending[ply] ~= request then return end
+        s.pending[ply] = nil
+        if s.phase() ~= "LIVE" or not IsValid(ply) or not s.alive(ply) then return end
+        lib._GiveWeapons(ply)
+        if request.nativeReissue ~= nil then lib._ReissueNative(ply, request.nativeReissue) end
+    end)
+end
+
+---@param ply Player
+local function endLife(ply)
+    lib._DropRestock(ply)
+    lib._Clear(ply)
+    store().stockpile[ply] = nil
 end
 
 function MODULE:PW_MatchEnd()
-    for ply in pairs(store().players) do lib._Clear(ply) end
+    local s = store()
+    for ply in pairs(s.players) do endLife(ply) end
+    for ply in pairs(s.restock) do lib._DropRestock(ply) end
+    table.Empty(s.pending)
+    table.Empty(s.stockpile)
+    table.Empty(s.life)
 end
 
-function MODULE:PW_LoadoutGiven(ply)
-    -- A tick later: perks and wildcards are equipped on the same notification and may answer PW_EquipmentCount.
+function MODULE:PW_RoundEnd()
     local s = store()
-    local generation = s.players[ply]
-    timer.Simple(0, function()
-        if store() == s and generation ~= nil and s.players[ply] == generation
-            and IsValid(ply) and ply:Alive() and s.phase() == "LIVE" then lib._GiveWeapons(ply) end
-    end)
+    for ply in pairs(s.players) do
+        s.blocked[ply], s.pending[ply] = true, nil
+        for _, entry in pairs(lib._Entries(ply) or {}) do lib._CancelRestock(ply, entry) end
+        lib._PushView(ply)
+    end
+    table.Empty(s.pending)
 end
 
 function MODULE:PW_RoundPreparing()
-    for ply in pairs(store().players) do lib.Revoke(ply) end
+    local s = store()
+    for ply in pairs(s.players) do lib.Revoke(ply) end
 end
 
+function MODULE:PW_PlayerTeamChanged(ply)
+    if not roleAllows(ply) then
+        lib.Revoke(ply)
+    elseif PW.Ask("PW_CanUseLoadoutKind", ply, "perks") == false then
+        lib._DropRestock(ply)
+    end
+end
+
+---@param pause boolean
+local function pauseAll(pause)
+    for ply in pairs(store().players) do
+        for _, entry in pairs(lib._Entries(ply) or {}) do lib._PauseRestock(ply, entry, pause) end
+    end
+end
+
+function MODULE:PW_IntroFreezeStart() pauseAll(true) end
+function MODULE:PW_IntroFreezeEnd() pauseAll(false) end
+function MODULE:PW_MatchStart() pauseAll(false) end
+
 PW.HookFor(MODULE, "PlayerSwitchWeapon", function(_, ply, old, new)
+    if IsValid(new) and lib._IsQuietGrant(ply, new:GetClass()) then return true end
     lib._Remember(ply, old, new)
 end)
+PW.HookFor(MODULE, "PlayerCanPickupWeapon", function(_, ply, wep)
+    if IsValid(wep) and ply:Alive() and lib._NativePickupConflict(ply, wep) then return false end
+end)
+PW.HookFor(MODULE, "PlayerSpawn", function(_, ply) lib._OnSpawn(ply) end)
+PW.HookFor(MODULE, "DoPlayerDeath", function(_, ply) lib._DropOnDeath(ply) end)
+PW.HookFor(MODULE, "PostPlayerDeath", function(_, ply) endLife(ply) end)
+PW.HookFor(MODULE, "PlayerDisconnected", function(_, ply) endLife(ply) end)
+PW.HookFor(MODULE, "ShutDown", function(_) module:PW_MatchEnd() end)
 
-PW.HookFor(MODULE, "PlayerSpawn", function(_, ply)
-    lib._OnSpawn(ply)
+local function retireModule()
+    for ply in pairs(store().players) do lib.Revoke(ply) end
+    module:PW_MatchEnd()
+end
+
+-- These stay callable when the ordinary module subscription has already been removed.
+hook.Add("PW_EntityDisabled", "PW.Equipment.Cleanup", function(kind, id, definition)
+    local s = store()
+    if kind == "modules" and id == "equipment" then
+        if definition == module then retireModule() end
+    elseif kind == "equipment" then
+        lib._DisableItem(definition)
+    elseif kind == "wildcards" and (id == "double_lethal" or id == "double_tactical") then
+        local layout = id == "double_lethal" and 1 or 2
+        for ply, plan in pairs(s.plans) do
+            if plan.layout == layout then lib.Revoke(ply) end
+        end
+    end
 end)
 
--- Before PostPlayerDeath ends the instances and while the dying player still holds the grenade SWEP.
-PW.HookFor(MODULE, "DoPlayerDeath", function(_, ply)
-    lib._DropOnDeath(ply)
-end)
-
-PW.HookFor(MODULE, "PostPlayerDeath", function(_, ply)
-    lib._Clear(ply)
-end)
-
-PW.HookFor(MODULE, "PlayerDisconnected", function(_, ply)
-    lib._Clear(ply)
+hook.Add("PW_RegistriesLoaded", "PW.Equipment.RetireRemoved", function()
+    if PW.Modules.Get("equipment") ~= module then retireModule() end
 end)

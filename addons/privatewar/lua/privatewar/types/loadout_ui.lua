@@ -12,6 +12,7 @@
 ---@field order string[] slot ids in declaration order (PW._Loadout.order)
 ---@field loadout PW.Loadout the class being edited
 ---@field ctx PW.LoadoutContext lookup, budget, cap, bans; isUnlocked when progression is present
+---@field earn? "kills"|"score" the match's reward earning unit
 ---@field isNew? fun(key: string): boolean
 ---@field list fun(kind: string): table<string, any>[] the enabled entities of a kind (each with ClassName)
 
@@ -61,6 +62,8 @@
 ---@field cost number the total Pick X cost (attachments included)
 ---@field meter PW.LoadoutUIBudget
 ---@field check? string the first rule the class breaks (slot rules and Pick X), nil when it passes
+---@field earnedPerks? boolean the editor shows earned perks rather than ordinary streaks
+---@field warning? string a compatibility warning that does not invalidate the class
 
 ---@alias PW.LoadoutUISaveStatus "waiting"|"accepted"|"repaired"|"unavailable"|"missing"
 

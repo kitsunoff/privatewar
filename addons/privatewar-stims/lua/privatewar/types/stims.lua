@@ -14,7 +14,7 @@
 ---@field _EffectLines fun(now: number, marks: PW.StimMarks): string[]
 ---@field _HudEffectsTop? fun(): number? client; top edge in pixels when the active effect lines are visible
 ---@field _WireItems string[] fixed server/client order of the built-in stim notification indices
----@field _StimWanted fun(facts: PW.BotCombatFacts, visible: boolean): boolean bot rank rule of use_stim (heal only)
+---@field _StimWanted fun(facts: PW.BotCombatFacts, visible: boolean): boolean, PW.BotEquipmentPick? heal rank and pick
 ---@field Played? fun(owner: Player, item: PW.EquipmentItem|PW.Instance) server presentation for an accepted use
 ---@field Mark? fun(owner: Player, key: PW.StimEffect, untilTime: number) server active-effect deadline, zero clears
 

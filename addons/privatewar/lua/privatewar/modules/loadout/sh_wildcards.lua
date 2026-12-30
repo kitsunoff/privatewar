@@ -42,16 +42,15 @@ end
 
 function lib._EffectiveSlots(slots, loadout, lookup, defaultCap)
     local declared = slots[wildcardSlot]
-    local ids = declared ~= nil and lib._Items(loadout[wildcardSlot]) or nil
+    if declared == nil then return slots end
+    local ids = lib._Items(loadout[wildcardSlot])
     if ids == nil then return slots end
+    if #ids > (declared.count or 1) or lib._WildcardError(slots, loadout, lookup) ~= nil then return slots end
     local effective = table.Copy(slots)
     fillCaps(effective, defaultCap)
-    ---@type table<string, boolean>
-    local seen = {}
     for _, id in ipairs(ids) do
-        local def = not seen[id] and lookup("wildcards", id) or nil
-        seen[id] = true
-        local changed = def ~= nil and applyOne(effective, def) or nil
+        local def = lookup("wildcards", id)
+        local changed = def ~= nil and lib._WildcardDependency(def) == nil and applyOne(effective, def) or nil
         if changed ~= nil then effective = changed end
     end
     effective[wildcardSlot] = table.Copy(declared)
@@ -85,13 +84,16 @@ function lib._DistinctLoadout(loadout, declared, lookup)
     return normalized or loadout
 end
 
-function lib._WildcardError(slots, loadout)
-    if slots[wildcardSlot] == nil then return nil end
-    ---@type table<string, boolean>
-    local seen = {}
-    for _, id in ipairs(lib._Items(loadout[wildcardSlot]) or {}) do
-        if seen[id] then return "wildcard " .. id .. " is picked twice" end
-        seen[id] = true
+function lib._WildcardError(slots, loadout, lookup)
+    local slot = slots[wildcardSlot]
+    local ids = lib._Items(loadout[wildcardSlot])
+    if slot == nil or ids == nil or #ids < 2 then return nil end
+    ---@type string[]
+    local kept = {}
+    for _, id in ipairs(ids) do
+        local reason = lib._ConflictingListPick(slot, id, lookup("wildcards", id) or {}, kept, lookup)
+        if reason ~= nil then return reason end
+        kept[#kept + 1] = id
     end
     return nil
 end

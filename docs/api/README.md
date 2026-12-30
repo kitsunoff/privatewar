@@ -10,6 +10,21 @@ are not a current task queue. Start implementation with [agent guidance](../agen
 Paths such as `lua/privatewar/...` and `gamemodes/privatewar/...` are relative to the addon folder: the gamemode addon
 is `addons/privatewar/` in the repository, the integration and dev addons are the other `addons/<name>/` folders.
 
+## 1.6 integration candidate
+
+[`05-loadout.md` d.17](../../design/05-loadout.md#L284) is the decision source. The current candidate contracts cover
+[wildcard layouts](loadout.md#16-wildcard-contract-integration-in-progress),
+[equipment](equipment.md#16-equipment-contract-integration-in-progress), [stims](stims.md),
+[original ARC9 equipment SWEPs](adapter.md#arc9-equipment-16-candidate), [bot equipment and streaks](bots-blackboard.md),
+[incremental perks](perks.md#16-incremental-perks-integration-in-progress),
+[Specialist](streaks.md#16-specialist-contract-integration-in-progress) and [UI](ui.md).
+Track verification separately in [Restock](../../changes/in-progress/restock.md),
+[Specialist](../../changes/in-progress/specialist.md) and [Dual equipment](../../changes/in-progress/dual-equipment.md).
+The [final integration gates](../../changes/in-progress/dual-equipment.md#final-integration-gates-2026-12-30)
+passed on the tested candidate. Physical input, P2P and human acceptance remain separate checks.
+
+## Contract index
+
 | File | Area | Status |
 | --- | --- | --- |
 | `feature-contracts.md` | Approved S&D detection/readiness, Lua-only scheduled playlists and optional Lambda chatter boundary; explicitly supersedes affected legacy API descriptions; implemented seams (readiness keys, `PW_MapDataInvalidated`, `pw_snd_sites`, playlist codec, chatter messages) | User-approved 2026-11-11, including Lambda defaults, installed sources and independent stable profiles; implemented in `main`, game verification and human acceptance pending (`changes/in-progress/snd-de-autodetect.md`, `scheduled-events.md`) |

@@ -724,6 +724,46 @@ before applying the profile again (`_RecoverPerf`; one log line `[PW] arc9: rest
 `off` and a clean `ShutDown` restore and delete the file. The pure part is `modules/arc9/sh_perf.lua`
 (`_PerfAction`, `_ApplyPerf`, `_RestorePerf`, `_RecoverPerf` over `PW.Arc9ConVarIO` and `PW.Arc9PerfBackup`).
 
+#### ARC9 equipment (1.6 candidate)
+
+The optional `privatewar-arc9` addon owns the 18 curated equipment profiles (`modules/arc9/sh_equipment.lua`) and
+server integration (`sv_equipment.lua`). An admitted item uses the **original** mounted SWEP class as both its id
+and `Weapon`. ARC9 drives the selected weapon's native controls, animation, throw or placement, and projectile
+or device behavior, subject to Private War's ownership and match checks. There is no PW grenade SWEP wrapper.
+Registration checks base/adapter availability, source ancestry and flags, `ShootEnt` and detonator metadata,
+and registered original ammo and projectile classes. Missing or incompatible content is not substituted with Frag.
+TFA/MW Base are not equipment providers in this candidate.
+
+- Private War issues originals only for equipped entries, with one initial charge on finite items before modifiers.
+  The integration checks live ARC9 ammo and projectile stats, gates prime/release and tracks the public
+  `ARC9_Hook_GrenadeThrown` and `ARC9_Hook_GrenadeCreated` events. It observes a one-unit decrease in native reserve
+  plus `max(0, Clip1())` rather than spending a second charge. A reserve-to-clip transfer is not a spend. Unmatched
+  or ambiguous events do not authorize a projectile; tracking reported projectiles does not prove cleanup of every
+  native secondary effect.
+- Finite originals opt into Stockpile and Restock. FA:S Claymore uses the stock `slam` reserve; a conflict with
+  another held weapon using that pool can prevent the equipment grant or use. Rock remains natively infinite:
+  no Stockpile bonus, Restock deadline or autonomous bot use. The candidate does not implement autonomous use of
+  any other ARC9 equipment by managed Private War bots either.
+- FA:S Claymore and Breach have native detonators. Empty selection requires the owned SWEP and a matching armed
+  device. The server binds the accepted launch to the exact SWEP, device and current equipment entry. This pairing
+  remains valid if the device's engine owner clears to `NULL`; observing a foreign owner invalidates it even if
+  the owner later clears. The local selector checks the owned SWEP's native detonator entity, expected class and
+  owner (`LocalPlayer()` or `NULL`); it does not replace the server check. Native detonation is not a new throw;
+  there is no separate PW detonation command or armed-state message. The server masks `IN_GRENADE1` when any
+  carried curated SWEP is flagged `IsQuickGrenade`, because ARC9 quick deploy can bypass the normal admission hook.
+  This is not the equipment bind that selects an entry, and the mounted throw matrix did not exercise that shortcut.
+- Sonar retains `arc9_go_nade_sonar`; `ARC9_ShootEntHook` routes its launch to `pw_arc9_sonar`, a non-spawnable
+  projectile derived from `arc9_gsr_thrownsonar`. It inherits the native launch/arming/fuse path, replaces
+  detonation and never calls native Sonar's target-list dissemination. Only an authorized, matched projectile
+  may emit the owner-only pulse through [`PW.Reveal`](streaks.md).
+  Missing reveal support or incompatible processed projectile, fuse, count or detonator values fail preflight.
+- M84 and GO Flashbang retain their native effects rather than invoking `PW.Throwables.FlashAt`. Flash Guard
+  and other PW flash-policy parity for those items are unresolved; native effects are not approval to bypass them.
+
+See the [integrated native test evidence](../../changes/in-progress/dual-equipment.md#integrated-native-evidence-2026-12-30),
+[final integration gates](../../changes/in-progress/dual-equipment.md#final-integration-gates-2026-12-30)
+and [mounted inventory and outstanding verification](../../changes/in-progress/dual-equipment.md#mounted-equipment-inventory-and-integration).
+
 #### TFA session ConVars
 
 The TFA integration (`addons/privatewar-tfa/`, module `tfa`, adapter `tfa`; `changes/done/tfa-integration.md`)

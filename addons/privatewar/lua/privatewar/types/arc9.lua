@@ -50,6 +50,10 @@ ARC9 = nil
 ---@field GetLastMeleeTime fun(self: PW.Arc9Weapon): number
 ---@field GetSafe fun(self: PW.Arc9Weapon): boolean
 ---@field GetGrenadePrimed fun(self: PW.Arc9Weapon): boolean
+---@field SetGrenadePrimed fun(self: PW.Arc9Weapon, value: boolean)
+---@field GetDetonatorEntity fun(self: PW.Arc9Weapon): Entity
+---@field GetInfiniteAmmo fun(self: PW.Arc9Weapon): boolean
+---@field IsQuickGrenade boolean?
 ---@field GetBipod fun(self: PW.Arc9Weapon): boolean
 ---@field GetAnimLockTime fun(self: PW.Arc9Weapon): number
 ---@field GetPrimedAttack fun(self: PW.Arc9Weapon): boolean
@@ -160,8 +164,35 @@ ARC9 = nil
 ---@field num? number SWEP.Num (pellets)
 ---@field holdType? string SWEP.HoldType
 
+---@class PW.Arc9EquipmentProfile
+---@field category "lethal"|"tactical"
+---@field behavior string
+---@field projectile string
+
+---@class PW.Arc9EquipmentSource
+---@field baseAvailable boolean
+---@field adapterEnabled boolean
+---@field nadeBase boolean
+---@field ammoRegistered boolean
+---@field projectileRegistered boolean
+---@field sonarSafe? boolean
+---@field swep? table<string, any>
+
+---@alias PW.Arc9SonarAuthority fun(): boolean
+
 ---Pure helpers and the lock of the ARC9 integration (module arc9).
 ---@class PW.Arc9Lib
+---@field _EquipmentProfiles fun(): table<string, PW.Arc9EquipmentProfile>
+---@field _EquipmentOffer fun(class: string, source: PW.Arc9EquipmentSource): PW.EquipmentItem?
+---@field _EquipmentArmed fun(wep: Weapon): boolean
+---@field _EquipmentRemoteOwned? fun(owner: Player, wep: Weapon, device: Entity): boolean server
+---@field _EquipmentAvailable fun(): boolean
+---@field _RegisterEquipment fun()
+---@field _CleanupEquipment fun(owner?: Player, class?: string)
+---@field _RegisterSonar? fun(): boolean
+---@field _SonarPreflight? fun(wep: Weapon): boolean
+---@field _SonarThrow? fun(wep: Weapon, owner: Player, eligible?: PW.Arc9SonarAuthority, sourceToken?: table): boolean
+---@field _SonarCreated? fun(wep: Weapon, projectiles: Entity[]): boolean
 ---ARC9 weapon type (ARC9.WEAPON_*) to PW category. Types without an entry have no category.
 ---@field Categories table<integer, string>
 ---ARC9 stat name to stat-mod key (04-weapons.md d.6; notes/12 section 6.3).

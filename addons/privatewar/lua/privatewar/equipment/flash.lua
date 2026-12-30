@@ -7,6 +7,7 @@
 EQUIPMENT.Name = "Flash"
 EQUIPMENT.Category = "tactical"
 EQUIPMENT.Count = 1
+EQUIPMENT.Refillable = true
 EQUIPMENT.Weapon = "weapon_pw_flash"
 EQUIPMENT.Cook = false
 EQUIPMENT.Fuse = 1.5

@@ -5,8 +5,8 @@
 -- (select a grenade SWEP or request weapon-less use) is cl_init.lua; the items are lua/privatewar/equipment/.
 --
 -- The slot keys select the grenade SWEP on the client (input.SelectWeapon) and the SWEP throws on release.
--- Weapon-less use sends the two-bit slot index in pw_equipment_use. The client reads the item and count through
--- NW2 ("pw_eq_<slot>", "pw_eqn_<slot>"); the count is also the ammo of the grenade SWEP.
+-- Ordinary weapon-less input keeps its two-bit request. Remapped input carries a physical position and the
+-- current server generation. The extended inventory projection is private to the owner.
 --
 -- Decisions of the lane agent:
 --   1. Keys: lethal G (the design), tactical 4 (the design; F stays the flashlight). Each slot also has a console
@@ -27,6 +27,7 @@ lib.Keys = {
     tactical = { command = "pw_tactical", convar = "pw_key_tactical", default = "4" }
 }
 lib.Cooldown = 0.75
+lib._StateNet, lib._PositionNet = "pw_equipment_state_v2", "pw_equipment_use_v2"
 
 ---@type table<string, string>
 local itemKeys = {}
@@ -44,9 +45,34 @@ function lib._CountKey(slot)
     return countKeys[slot] or ("pw_eqn_" .. slot)
 end
 
+function lib._EntryKey(slot, index)
+    if slot ~= "lethal" and slot ~= "tactical" then return nil end
+    if index == nil or index == 1 then return slot end
+    if index == 2 then return slot .. "2" end
+end
+
+function lib._PositionOf(layout, position)
+    if position ~= 1 and position ~= 2 then return nil end
+    local slot = lib.Slots[position]
+    if layout == 1 then return "lethal", position end
+    if layout == 2 then return "tactical", position end
+    return slot, 1
+end
+
+function lib.Position(ply, position)
+    return lib._PositionOf(lib._Layout(ply), position)
+end
+
+function lib._WeaponEntry(ply, class)
+    for position = 1, 2 do
+        local slot, index = lib.Position(ply, position)
+        if slot ~= nil and lib._ItemWeapon(lib.Item(ply, slot, index)) == class then return slot, index end
+    end
+end
+
 function lib._Refill(def)
     local count = def.Count
-    if not isnumber(count) then return 0 end
+    if not isnumber(count) or count ~= count or count == math.huge then return 0 end
     return math.max(0, math.floor(count --[[@as number]]))
 end
 
@@ -72,6 +98,38 @@ function lib._KeyAction(itemId, weaponClass, count)
     return "use"
 end
 
+---@param ply Player
+---@param class string
+---@param def PW.EquipmentItem?
+---@return boolean
+local function emptySelection(ply, class, def)
+    if ply.GetWeapon == nil then return false end
+    local wep = ply:GetWeapon(class)
+    if not IsValid(wep) or wep:GetClass() ~= class or wep:GetOwner() ~= ply then return false end
+    if def ~= nil and def.NativeAmmo ~= nil and SERVER and not lib.IsNativeOwned(ply, wep) then return false end
+    ---@type (fun(owned: Weapon): boolean)?
+    local available
+    if def ~= nil and def.NativeAmmo ~= nil then available = def.CanSelectEmpty
+    else available = (wep --[[@as table<string, any>]]).PWCanSelectEmpty --[[@as (fun(owned: Weapon): boolean)?]] end
+    if available == nil or not isfunction(available) then return false end
+    local ok, result = pcall(available, wep)
+    return ok and result == true
+end
+
+function lib._PositionAction(ply, position)
+    local slot, index = lib.Position(ply, position)
+    if slot == nil then return nil end
+    local id = lib.Item(ply, slot, index)
+    if id == nil then return nil end
+    local def = lib._Lookup(id)
+    if CLIENT and def == nil then return nil end
+    local entry = SERVER and lib._Entry(ply, slot, index) or nil
+    local class = entry ~= nil and entry.weapon or lib._WeaponOf(def)
+    local count = lib.Count(ply, slot, index)
+    if count == 0 and class ~= nil and emptySelection(ply, class, def) then return "select", class end
+    return lib._KeyAction(id, class, count), class
+end
+
 function lib._DeclareSlots()
     local loadout = rawget(PW, "Loadout") --[[@as PW.LoadoutLib?]]
     if loadout == nil then return end
@@ -92,16 +150,86 @@ if SERVER then AddCSLuaFile("privatewar/modules/equipment/sh_grenades.lua") end
 include("privatewar/modules/equipment/sh_grenades.lua")
 
 if CLIENT then
-    function lib.Item(ply, slot)
+    ---@alias PW.EquipmentView table<string, { id: string, count: integer, cap: integer, due: number? }>
+    ---@type PW.EquipmentView
+    local view = {}
+    ---@type integer?, integer
+    local generation, layout = nil, 0
+    local haveView = false
+
+    net.Receive(lib._StateNet, function()
+        local token, mapping = net.ReadUInt(32), net.ReadUInt(2)
+        ---@type PW.EquipmentView
+        local nextView = {}
+        for position = 1, 2 do
+            if not net.ReadBool() then continue end
+            local slot, index = lib._PositionOf(mapping, position)
+            local id, count, cap = net.ReadString(), net.ReadUInt(8), net.ReadUInt(8)
+            local due = net.ReadBool() and net.ReadFloat() or nil
+            local key = slot ~= nil and lib._EntryKey(slot, index) or nil
+            if key ~= nil then nextView[key] = { id = id, count = count, cap = cap, due = due } end
+        end
+        generation, layout, view, haveView = token ~= 0 and token or nil, mapping, nextView, true
+    end)
+
+    function MODULE:PW_PhaseChanged(phase)
+        if phase ~= "LIVE" then generation, layout, view = nil, 0, {} end
+    end
+
+    function lib._Layout(ply) return ply == LocalPlayer() and layout or 0 end
+    function lib._Generation(ply) return ply == LocalPlayer() and generation or nil end
+
+    ---@param ply Player
+    ---@param slot string
+    ---@param index integer?
+    local function localEntry(ply, slot, index)
+        local key = ply == LocalPlayer() and lib._EntryKey(slot, index) or nil
+        return key ~= nil and view[key] or nil
+    end
+
+    function lib.Item(ply, slot, index)
+        if ply ~= LocalPlayer() then return nil end
+        local entry = localEntry(ply, slot, index)
+        if entry ~= nil then return entry.id end
+        if haveView or lib._EntryKey(slot, index) ~= slot then return nil end
         local id = ply:GetNW2String(lib._ItemKey(slot), "")
         if id == "" then return nil end
         return id
     end
 
-    function lib.Count(ply, slot)
-        local class = lib._ItemWeapon(lib.Item(ply, slot))
-        local ammo = class ~= nil and ply:HasWeapon(class) and lib._AmmoOf(class) or nil
-        if ammo ~= nil then return ply:GetAmmoCount(ammo) end
-        return ply:GetNW2Int(lib._CountKey(slot), 0)
+    ---@param ply Player
+    ---@param def PW.EquipmentItem?
+    ---@return integer?
+    local function heldCount(ply, def)
+        local class = lib._WeaponOf(def)
+        if class == nil or not ply:HasWeapon(class) then return nil end
+        local nativeAmmo = def ~= nil and def.NativeAmmo or nil
+        if nativeAmmo ~= nil then
+            local wep = ply:GetWeapon(class)
+            return IsValid(wep) and lib._NativeCount(ply, wep, nativeAmmo) or nil
+        end
+        local ammo = lib._AmmoOf(class)
+        return ammo ~= nil and ply:GetAmmoCount(ammo) or nil
+    end
+
+    function lib.Count(ply, slot, index)
+        local id = lib.Item(ply, slot, index)
+        if id == nil then return 0 end
+        local def = lib._Lookup(id)
+        if def ~= nil and def.NativeInfinite == true then return 1 end
+        local count = heldCount(ply, def)
+        if count ~= nil then return count end
+        local entry = localEntry(ply, slot, index)
+        return entry ~= nil and entry.count or ply:GetNW2Int(lib._CountKey(slot), 0)
+    end
+
+    function lib.Capacity(ply, slot, index)
+        local entry = localEntry(ply, slot, index)
+        return entry ~= nil and entry.cap or lib.Count(ply, slot, index)
+    end
+
+    function lib.Deadline(ply, slot, index)
+        local entry = localEntry(ply, slot, index)
+        return entry ~= nil and entry.due or nil
     end
 end

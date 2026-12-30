@@ -46,13 +46,15 @@ end
 
 PW._Perks = PW._Perks or lib._NewStore()
 
+include("privatewar/modules/perks/sv_specialist.lua")
+
 ---@return PW.PerksStore
 local function store()
     return PW._Perks --[[@as PW.PerksStore]]
 end
 
 ---@return boolean
-local function active()
+function lib._Active()
     local owner = PW.Modules ~= nil and PW.Modules.Get("perks") or nil
     return owner ~= nil and owner:IsValid()
 end
@@ -87,9 +89,9 @@ end
 local function sourceLists(s, ply)
     ---@type table<string, number>[]
     local perkStats = {}
-    for _, id in ipairs((s.players[ply] or { ids = {} }).ids) do
-        local def = s.lookup(id)
-        if def ~= nil and istable(def.Stats) then perkStats[#perkStats + 1] = def.Stats end
+    for _, instance in ipairs((s.players[ply] or { instances = {} }).instances) do
+        local stats = instance.Stats
+        if instance:IsValid() and istable(stats) then perkStats[#perkStats + 1] = stats end
     end
     local lists = { perkStats }
     local ids = table.GetKeys(PW._PerkSources) --[[@as string[] ]]
@@ -114,7 +116,7 @@ local function sendMods(s, ply, mods)
 end
 
 function lib._Recompute(ply)
-    if not active() then return lib._Clear(ply) end
+    if not lib._Active() then return lib._Clear(ply) end
     local s = store()
     local stats = lib._Multiply(sourceLists(s, ply))
     s.stats[ply] = stats
@@ -141,21 +143,25 @@ function lib._Clear(ply)
 end
 
 function lib.Revoke(ply)
+    local streaks = PW.Streaks
+    -- Invalidate the applied plan before an old perk's unequip callback could submit another award.
+    if streaks ~= nil and streaks._InvalidateSpecialist ~= nil then streaks._InvalidateSpecialist(ply) end
     lib._Clear(ply)
 end
 
 function lib.Refresh(ply, loadout)
-    if not active() then return lib.Revoke(ply) end
+    if not lib._Active() then return lib.Revoke(ply) end
     if PW.Ask("PW_CanUseLoadoutKind", ply, "perks") == false then return lib.Revoke(ply) end
     local s = store()
     endPerks(s, ply)
+    local applied = table.Copy(loadout)
     local loadoutStore = rawget(PW, "_Loadout") --[[@as PW.LoadoutStore?]]
     local order = loadoutStore ~= nil and loadoutStore.order or lib.Slots
     local slots = loadoutStore ~= nil and loadoutStore.slots or {}
     local loadoutLib = PW.Loadout
     if loadoutLib ~= nil then loadout = loadoutLib._DistinctLoadout(loadout, slots, loadoutLib._RegistryLookup) end
     ---@type PW.PerksEntry
-    local entry = { ids = {}, instances = {} }
+    local entry = { ids = {}, instances = {}, applied = applied }
     for _, id in ipairs(lib._PerkIds(order, slots, loadout)) do
         local def = s.lookup(id)
         if def ~= nil then
@@ -190,6 +196,11 @@ end
 
 function lib._OnLoadoutGiven(ply, loadout)
     if not istable(loadout) then return end
+    local entry = store().players[ply]
+    if entry ~= nil and lib._SameApplied(entry.applied, loadout) and lib._Active()
+        and PW.Ask("PW_CanUseLoadoutKind", ply, "perks") ~= false then
+        return lib._Recompute(ply)
+    end
     lib.Refresh(ply, loadout)
 end
 
@@ -218,6 +229,16 @@ end
 function MODULE:PW_MatchEnd()
     for ply in pairs(store().players) do lib._Clear(ply) end
 end
+
+function lib._InvalidateApplied(ply)
+    local entry = store().players[ply]
+    if entry ~= nil then entry.applied = nil end
+end
+
+PW.HookFor(MODULE, "PlayerSpawn", function(_, ply)
+    -- A forced respawn without a death is not a repeat of this life's give.
+    assert(lib._InvalidateApplied)(ply)
+end)
 
 PW.HookFor(MODULE, "PostEntityTakeDamage", function(_, ent, dmg, took)
     if not took or not store().isPlayer(ent) then return end

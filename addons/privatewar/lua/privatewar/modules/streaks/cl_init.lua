@@ -5,6 +5,7 @@
 -- ("pw_reveal") is kept in PW.Streaks.Radar for the radar (T-6.6) and the HUD notice.
 
 local lib = PW.Streaks --[[@as PW.StreaksLib]]
+include("privatewar/modules/streaks/cl_specialist.lua")
 
 ---@type table<string, ConVar>
 local convars = {}
@@ -47,7 +48,7 @@ end
 ---@param action string
 local function act(action)
     local ply = LocalPlayer()
-    if not IsValid(ply) or PW.Phase.GetPhase() ~= "LIVE" then return end
+    if not IsValid(ply) or PW.Phase.GetPhase() ~= "LIVE" or lib.Specialist(ply) ~= nil then return end
     local count = #lib.Inventory(ply)
     if count == 0 then return end
     if action == "next" then
@@ -69,7 +70,7 @@ PW.HookFor(MODULE, "PlayerButtonDown", function(_, ply, button)
 end)
 
 PW.HookFor(MODULE, "PlayerBindPress", function(_, ply, _, pressed, code)
-    if not pressed or PW.Phase.GetPhase() ~= "LIVE" then return end
+    if not pressed or PW.Phase.GetPhase() ~= "LIVE" or lib.Specialist(ply) ~= nil then return end
     if lib._KeyAction(code, currentCodes()) ~= nil and #lib.Inventory(ply) > 0 then return true end
 end)
 
@@ -103,6 +104,7 @@ end)
 
 function MODULE:PW_PhaseChanged(phase)
     if phase == "LIVE" then return end
+    if lib._SpecialistClient ~= nil then lib._SpecialistClient.view = nil end
     lib.Radar = { blips = {}, jammedUntil = 0 }
     lib.Selected = 1
 end

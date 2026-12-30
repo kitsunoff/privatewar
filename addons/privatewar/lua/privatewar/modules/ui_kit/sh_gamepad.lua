@@ -41,6 +41,7 @@ end
 function gamepad.Action(code, facts)
     local button = byCode[code]
     if button == nil or not facts.enabled or facts.rootOpen or facts.phase ~= "LIVE" then return nil end
+    if facts.specialist and (button.action == "streak" or button.action == "streak_next") then return nil end
     return button.action
 end
 

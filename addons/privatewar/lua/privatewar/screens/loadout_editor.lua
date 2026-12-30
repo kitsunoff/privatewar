@@ -84,7 +84,7 @@ local function showInfo(view, choice)
     local resultText = result ~= nil and #result.lines > 0 and table.concat(result.lines, ", ") or nil
     view.info:SetText(hint or reason or resultText)
     local check = view.model.check
-    view.info:SetWarning(hint ~= nil and reason or (check ~= nil and ("Not usable: " .. check) or nil))
+    view.info:SetWarning(hint ~= nil and reason or (check ~= nil and ("Not usable: " .. check) or view.model.warning))
     local slot = gunsmithSlot(view)
     view.gunsmith:SetText(slot ~= nil and ("GUNSMITH: " .. string.upper(slot)) or "GUNSMITH")
     view.gunsmith:SetLocked(slot == nil, "Pick a weapon first")
@@ -312,7 +312,8 @@ end
 local function paintMeter(view, w, h)
     local meter = view.model.meter
     local note = (meter.state == "over" and "Over the budget: the class is not usable")
-        or (meter.state == "unlimited" and "No budget in this match") or "Streaks are outside the budget"
+        or (meter.state == "unlimited" and "No budget in this match")
+        or (view.model.earnedPerks and "Earned perks are outside the budget" or "Streaks are outside the budget")
     ui().PaintMeter(w, h, "PICK X BUDGET", meter.text, meter.fraction, meter.state, note)
 end
 

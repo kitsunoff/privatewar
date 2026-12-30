@@ -83,7 +83,8 @@ local function slotOrder(order, slots)
         if isstring(id) and id ~= buildsKey then ids[#ids + 1] = id end
     end
     table.sort(ids, function(a, b)
-        local rankA, rankB = kindRank[slots[a].kind] or 9, kindRank[slots[b].kind] or 9
+        local rankA = slots[a].deferred and kindRank.streaks or kindRank[slots[a].kind] or 9
+        local rankB = slots[b].deferred and kindRank.streaks or kindRank[slots[b].kind] or 9
         if rankA ~= rankB then return rankA < rankB end
         local groupA, groupB = slots[a].group, slots[b].group
         if isnumber(groupA) and isnumber(groupB) and groupA ~= groupB then return groupA < groupB end
@@ -109,6 +110,7 @@ end
 ---@param cost number
 ---@return string
 local function costText(slot, entity, cost)
+    if slot.free then return "FREE" end
     if slot.kind == "streaks" then
         return isnumber(entity.Kills) and (entity.Kills .. " KILLS") or "FREE"
     end
@@ -132,6 +134,10 @@ local function itemProblem(slot, id, ctx)
     if entity == nil then return "Not available" end
     if not loadout()._Matches(slot, entity) then return "Does not fit this slot" end
     if not groupFits(slot, entity) then return "A group " .. tostring(entity.Group or "?") .. " perk" end
+    if slot.kind == "wildcards" then
+        local missing = loadout()._WildcardDependency(entity)
+        if missing ~= nil then return id .. " " .. missing end
+    end
     if slot.kind == "weapons" and (ctx.bannedWeapons or {})[id] then return "Banned in this match" end
     if ctx.isUnlocked ~= nil and not ctx.isUnlocked(slot.kind, id) then
         local _, reason = lib.LockText(entity, requirementOf(ctx, slot.kind, id))
@@ -141,20 +147,33 @@ local function itemProblem(slot, id, ctx)
     return nil
 end
 
+---@param index integer
+---@param earn? "kills"|"score"
+---@return string
+local function rewardText(index, earn)
+    local rule = earn == "score" and "score" or "kills"
+    local streaks = rawget(PW, "Streaks") --[[@as table<string, any>?]]
+    local threshold = streaks ~= nil and streaks._SpecialistCost or nil
+    local amount = isfunction(threshold) and threshold(index, rule) or index * (rule == "score" and 300 or 3)
+    return amount .. (rule == "score" and " POINTS" or " KILLS")
+end
+
 ---@param slots table<string, PW.LoadoutSlot>
 ---@param slot PW.LoadoutSlot
 ---@param index integer
 ---@param id? string
 ---@param ctx PW.LoadoutContext
+---@param earn? "kills"|"score"
 ---@return PW.LoadoutUIRow
-local function makeRow(slots, slot, index, id, ctx)
+local function makeRow(slots, slot, index, id, ctx, earn)
     local entity = id ~= nil and ctx.lookup(slot.kind, id) or nil
     local cost = (id ~= nil and entity ~= nil) and itemCost(slots, slot, id --[[@as string]], ctx) or 0
     return {
         id = (slot.count or 1) > 1 and (slot.id .. "#" .. index) or slot.id,
         slot = slot.id, index = index, kind = slot.kind, label = lib.SlotLabel(slot, index), group = slot.group,
         item = id, itemName = id ~= nil and nameOf(entity or {}, id --[[@as string]]) or "EMPTY",
-        cost = cost, costText = entity ~= nil and costText(slot, entity, cost) or "",
+        cost = cost, costText = slot.deferred and rewardText(index, earn) or
+            (entity ~= nil and costText(slot, entity, cost) or ""),
         gunsmith = slot.kind == "weapons" and index == 1 and id ~= nil,
         problem = id ~= nil and itemProblem(slot, id --[[@as string]], ctx) or nil
     }
@@ -165,16 +184,27 @@ function lib.Editor(input)
     local slots = loadout()._EffectiveSlots(input.declared, input.loadout, ctx.lookup, ctx.maxattachments)
     ---@type PW.LoadoutUIRow[]
     local rows = {}
+    ---@type boolean
+    local pending = false
+    local earn = input.earn or (PW.Setting("streaks.earn") == "score" and "score" or "kills")
     for _, slotId in ipairs(slotOrder(input.order, slots)) do
         local slot = slots[slotId]
         local items = loadout()._Items(input.loadout[slotId]) or {}
-        for index = 1, slot.count or 1 do rows[#rows + 1] = makeRow(slots, slot, index, items[index], ctx) end
+        pending = pending or slot.deferred == true
+        for index = 1, slot.count or 1 do
+            rows[#rows + 1] = makeRow(slots, slot, index, items[index], ctx, earn)
+        end
     end
     local cost = loadout()._Cost(input.declared, input.loadout, ctx)
     local ok, err = loadout()._Validate(input.declared, input.loadout, ctx.lookup, ctx)
-    return {
-        rows = rows, slots = slots, cost = cost, meter = lib.Budget(cost, ctx.budget), check = not ok and err or nil
+    local continuity = pending and loadout()._PerkPickSet(slots, input.loadout, false)["continuity"] == true
+    ---@type PW.LoadoutUIEditor
+    local model = {
+        rows = rows, slots = slots, cost = cost, meter = lib.Budget(cost, ctx.budget), earnedPerks = pending
     }
+    if not ok then model.check = err end
+    if continuity then model.warning = "Continuity does not work with Specialist." end
+    return model
 end
 
 ---@param slot PW.LoadoutSlot
@@ -182,15 +212,29 @@ end
 ---@param id string
 ---@param ctx PW.LoadoutContext
 ---@param taken table<string, boolean>
+---@param cross table<string, boolean>
 ---@param option PW.LoadoutUIOption
-local function lockOption(slot, entity, id, ctx, taken, option)
+local function lockOption(slot, entity, id, ctx, taken, cross, option)
     if taken[id] then
         option.locked, option.reason, option.lockText = true, "Already picked", "PICKED"
+    elseif cross[id] then
+        local reason = slot.deferred and "Already equipped as a spawn perk" or "Already picked as a Specialist reward"
+        option.locked, option.reason, option.lockText = true, reason, "PICKED"
     elseif slot.kind == "weapons" and (ctx.bannedWeapons or {})[id] then
         option.locked, option.reason, option.lockText = true, "Banned in this match", "BANNED"
     elseif ctx.isUnlocked ~= nil and not ctx.isUnlocked(slot.kind, id) then
         option.locked = true
         option.lockText, option.reason, option.hint = lib.LockText(entity, requirementOf(ctx, slot.kind, id))
+    else
+        local reason = slot.kind == "wildcards" and loadout()._WildcardDependency(entity) or nil
+        if reason ~= nil then option.locked, option.reason, option.lockText = true, reason, "UNAVAILABLE" end
+        for other in pairs(taken) do
+            reason = reason or loadout()._ConflictingPick(slot, id, entity, other, ctx.lookup(slot.kind, other))
+            if reason ~= nil then
+                option.locked, option.reason, option.lockText = true, reason, option.lockText or "CONFLICT"
+                break
+            end
+        end
     end
 end
 
@@ -202,6 +246,28 @@ local function markNew(option, kind, isNew)
     if unlocks == nil or isNew == nil then return end
     local key = unlocks.KeyOf({ kind = kind, id = option.id })
     option.key, option.new = key, key ~= nil and isNew(key)
+end
+
+---@param input PW.LoadoutUIEditorInput
+---@param row PW.LoadoutUIRow
+---@param slots table<string, PW.LoadoutSlot>
+---@param id string
+---@return string
+local function wildcardPreview(input, row, slots, id)
+    local draft = lib.SetItem(input, row.id, id)
+    local ctx = input.ctx
+    local effective = loadout()._EffectiveSlots(input.declared, draft, ctx.lookup, ctx.maxattachments)
+    ---@type string[]
+    local removed = {}
+    for slotId, slot in pairs(slots) do
+        if effective[slotId] == nil and input.loadout[slotId] ~= nil then
+            removed[#removed + 1] = lib.SlotLabel(slot, 1)
+        end
+    end
+    table.sort(removed)
+    local meter = lib.Budget(loadout()._Cost(input.declared, draft, ctx), ctx.budget)
+    local prefix = #removed > 0 and "Replaces selected " .. table.concat(removed, ", ") .. ". " or ""
+    return prefix .. "Projected Pick X: " .. meter.text
 end
 
 function lib.Options(input, row, slots)
@@ -220,6 +286,7 @@ function lib.Options(input, row, slots)
     for index, id in ipairs(loadout()._Items(input.loadout[row.slot]) or {}) do
         if index ~= row.index then taken[id] = true end
     end
+    local cross = slot.kind == "perks" and loadout()._PerkPickSet(slots, input.loadout, not slot.deferred) or {}
     for _, entity in ipairs(input.list(slot.kind)) do
         local id = entity.ClassName
         if isstring(id) and loadout()._Matches(slot, entity) and groupFits(slot, entity) then
@@ -230,9 +297,12 @@ function lib.Options(input, row, slots)
                 selected = row.item == id, locked = false,
                 description = isstring(entity.Description) and entity.Description or nil
             }
-            lockOption(slot, entity, id, ctx, taken, option)
+            lockOption(slot, entity, id, ctx, taken, cross, option)
             markNew(option, slot.kind, input.isNew)
             if slot.kind == "perks" then option.description = lib.PerkDescription(entity, selectedWeapons) end
+            if slot.kind == "wildcards" and not option.locked and not option.selected then
+                option.hint = wildcardPreview(input, row, slots, id)
+            end
             options[#options + 1] = option
         end
     end
@@ -257,20 +327,46 @@ local function stored(slot, items)
     return items
 end
 
+---@param slot PW.LoadoutSlot
+---@param value any
+---@param ctx PW.LoadoutContext
+---@param blocked? table<string, boolean>
+---@return string|string[]|nil
+local function normalizeSlot(slot, value, ctx, blocked)
+    ---@type string[]
+    local kept = {}
+    for _, id in ipairs(loadout()._Items(value) or {}) do
+        if #kept >= (slot.count or 1) then break end
+        if blocked ~= nil and blocked[id] then continue end
+        if slot.kind == "perks" and not slot.deferred then
+            kept[#kept + 1] = id -- Ordinary perk repeats stay visible for validation, as in server repair.
+            continue
+        end
+        local def = ctx.lookup(slot.kind, id) or {}
+        local conflict = loadout()._ConflictingListPick(slot, id, def, kept, ctx.lookup)
+        if conflict == nil then kept[#kept + 1] = id end
+    end
+    return stored(slot, kept)
+end
+
 function lib.Normalize(input, value)
     local ctx = input.ctx
-    local slots = loadout()._EffectiveSlots(input.declared, value, ctx.lookup, ctx.maxattachments)
+    local wildcard = loadout().WildcardSlot
     ---@type PW.Loadout
     local out = {}
+    local cardSlot = input.declared[wildcard]
+    if cardSlot ~= nil then out[wildcard] = normalizeSlot(cardSlot, value[wildcard], ctx) end
+    local slots = loadout()._EffectiveSlots(input.declared, out, ctx.lookup, ctx.maxattachments)
+    ---@type PW.LoadoutSlot[]
+    local deferred = {}
     for key, entry in pairs(value) do
         local slot = key ~= buildsKey and slots[key] or nil
-        local items = slot ~= nil and loadout()._Items(entry) or nil
-        if slot ~= nil and items ~= nil then
-            ---@type string[]
-            local kept = {}
-            for index = 1, math.min(#items, slot.count or 1) do kept[index] = items[index] end
-            out[key] = stored(slot, kept)
-        end
+        if slot == nil or key == wildcard then continue end
+        if slot.deferred then deferred[#deferred + 1] = slot else out[key] = normalizeSlot(slot, entry, ctx) end
+    end
+    if #deferred > 0 then
+        local occupied = loadout()._PerkPickSet(slots, out, false)
+        for _, slot in ipairs(deferred) do out[slot.id] = normalizeSlot(slot, value[slot.id], ctx, occupied) end
     end
     local builds = value[buildsKey]
     ---@type table<string, any>
@@ -292,7 +388,7 @@ function lib.SetItem(input, rowId, id)
     local copy = table.Copy(input.loadout) --[[@as PW.Loadout]]
     local ctx = input.ctx
     local slot = loadout()._EffectiveSlots(input.declared, copy, ctx.lookup, ctx.maxattachments)[slotId]
-    if slot == nil then return lib.Normalize(input, copy) end
+    if slot == nil or index < 1 or index > (slot.count or 1) then return lib.Normalize(input, copy) end
     local items = loadout()._Items(copy[slotId]) or {}
     local old = items[index]
     ---@type (string|false)[]

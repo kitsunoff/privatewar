@@ -2,15 +2,17 @@ PERK.Name = "Stockpile"
 PERK.Group = 1
 PERK.Cost = 1
 PERK.Unlock = 1
-PERK.Description = "Start each life with one extra lethal and tactical use. No midlife refill."
+PERK.Description = "One extra charge per equipped item. Earning Stockpile with Specialist adds it once per life."
 
 function PERK:OnEquip(owner)
-    if PW.Equipment == nil then return end
+    if PW.Equipment == nil or self.PerkSource == "specialist" then return end
     PW.Equipment.CountSource(owner, "perk_stockpile", function(_, slot)
         return (slot == "lethal" or slot == "tactical") and 1 or 0
     end)
 end
 
 function PERK:OnUnequip(owner)
-    if PW.Equipment ~= nil then PW.Equipment.CountSource(owner, "perk_stockpile", nil) end
+    if PW.Equipment ~= nil and self.PerkSource ~= "specialist" then
+        PW.Equipment.CountSource(owner, "perk_stockpile", nil)
+    end
 end

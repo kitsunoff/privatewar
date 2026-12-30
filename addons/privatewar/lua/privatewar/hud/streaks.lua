@@ -5,7 +5,8 @@
 -- or the d-pad glyphs when Button hints is gamepad), highlighted while selected, and dim again once used. Above the
 -- squares: the radar notice ("UAV ONLINE", "RADAR JAMMED") and a selected held streak that no square shows.
 -- Pure rules: modules/hud/sh_streaks.lua. Values are the player's NW2 values (no traffic of its own); everything is
--- rebuilt only when one of them changes, so a frame allocates nothing.
+-- rebuilt only when one of them changes, so a steady frame allocates nothing. Specialist (d.17) uses the same
+-- column but only shows passive tiers; radar notices remain independent of the applied track.
 HUDELEMENT.Order = 31
 HUDELEMENT.Phases = { "LIVE" }
 
@@ -30,13 +31,13 @@ local fallback = {
     border_strong = Color(46, 61, 50), text = Color(232, 237, 233), text_muted = Color(138, 149, 141),
     text_disabled = Color(84, 93, 87), accent = Color(91, 227, 125), on_accent = Color(6, 32, 15)
 }
+local specialistBackdrop = Color(11, 15, 12, 230)
 
 ---@class PW.HudStreaksCache
 ---@field progress integer
 ---@field inventory string
 ---@field set string
 ---@field selected integer
----@field radar string
 ---@field glyph string the d-pad glyph of the use action ("" for the keyboard keys)
 ---@field use string
 ---@field next string
@@ -46,7 +47,7 @@ local fallback = {
 ---@field costs string[]
 ---@field hints string[]
 ---@field held string[]
----@field lines string[]
+---@field orphan? string
 ---@field target number
 ---@field shown number
 ---@field view PW.StreakView
@@ -54,11 +55,16 @@ local fallback = {
 
 ---@type PW.HudStreaksCache
 local cache = {
-    progress = -1, inventory = "", set = "", selected = 0, radar = "", glyph = "", use = "", next = "", count = 0,
-    squares = {}, labels = {}, costs = {}, hints = {}, held = {}, lines = {}, target = 0, shown = 0,
+    progress = -1, inventory = "", set = "", selected = 0, glyph = "", use = "", next = "", count = 0,
+    squares = {}, labels = {}, costs = {}, hints = {}, held = {}, target = 0, shown = 0,
     view = { set = {}, progress = 0, inventory = {}, selected = 1 },
     keys = { hints = "keyboard", pad = false, use = "", next = "" }
 }
+
+---@type PW.HudSpecialistView?
+local lastSpecialist
+---@type PW.HudSpecialistModel
+local specialist = { title = "", names = {}, details = {}, states = {}, count = 0 }
 
 ---@type table<string, ConVar>
 local keyVars = {}
@@ -102,6 +108,15 @@ local function nameOf(id)
     return tostring((def --[[@as PW.Streak]]).Name)
 end
 
+---@param id string
+---@return string
+local function perkName(id)
+    local registries = rawget(PW, "Registries") --[[@as table<string, PW.Registry>?]]
+    local registry = registries ~= nil and registries.perks or nil
+    local def = registry ~= nil and registry.Get(id) or nil
+    return def ~= nil and (def --[[@as PW.Perk]]).Name or id
+end
+
 ---@type { label: string?, small: string? }
 local fonts = {}
 
@@ -123,34 +138,27 @@ local function rebuild(lib, ply)
         cache.hints[i] = hud._StreakHint(square.state, keys)
         cache.held[i] = square.held > 1 and "x" .. square.held or ""
     end
-    ---@type string[]
-    local lines = {}
     local orphan = hud._StreakOrphan(cache.squares, count, view)
+    cache.orphan = nil
     if orphan ~= nil then
-        lines[#lines + 1] = hud._StreakHint("selected", keys) .. " " .. string.upper(nameOf(orphan) or orphan)
+        cache.orphan = hud._StreakHint("selected", keys) .. " " .. string.upper(nameOf(orphan) or orphan)
     end
-    if cache.radar ~= "" then lines[#lines + 1] = cache.radar end
-    cache.lines = lines
     cache.target = hud._StreakFill(cache.squares, count, cache.progress, cfg)
 end
 
----Reads the inputs; rebuilds when one changed. False when there is nothing to draw from.
----@return boolean
-local function refresh()
-    local ply = LocalPlayer()
-    local lib = rawget(PW, "Streaks") --[[@as PW.StreaksLib?]]
-    if lib == nil or not IsValid(ply) or lib.Blips == nil or lib.Jammed == nil then return false end
-    local radar = lib.Jammed() and "RADAR JAMMED" or (#lib.Blips() > 0 and "UAV ONLINE" or "")
+---Reads Classic inputs only while that track is displayed.
+---@param lib PW.StreaksLib
+---@param ply Player
+local function refreshClassic(lib, ply)
     local progress, inventory = ply:GetNW2Int(lib.ProgressKey, 0), ply:GetNW2String(lib.InventoryKey, "")
     local set, selected, pad = ply:GetNW2String(lib.SetKey, ""), lib.Selected or 1, glyph()
     local use, nextKey = keyOf(lib.Keys.use.convar), keyOf(lib.Keys.next.convar)
     if progress ~= cache.progress or inventory ~= cache.inventory or set ~= cache.set or selected ~= cache.selected
-        or radar ~= cache.radar or pad ~= cache.glyph or use ~= cache.use or nextKey ~= cache.next then
+        or pad ~= cache.glyph or use ~= cache.use or nextKey ~= cache.next then
         cache.progress, cache.inventory, cache.set, cache.selected = progress, inventory, set, selected
-        cache.radar, cache.glyph, cache.use, cache.next = radar, pad, use, nextKey
+        cache.glyph, cache.use, cache.next = pad, use, nextKey
         rebuild(lib, ply)
     end
-    return true
 end
 
 ---The bar left of the squares: track, fill from the bottom, a tick at each square's centre.
@@ -201,17 +209,14 @@ local function drawSquare(i, x, y, size, hintX)
     end
 end
 
-function HUDELEMENT:Draw()
-    paintedFrame, paintedTop = nil, nil
-    if not refresh() then return end
-    fonts.label = fonts.label or (hud.Font --[[@as fun(id: string, size: number, weight?: number): string]])(
-        "streak_label", 22, 700)
-    fonts.small = fonts.small or (hud.Font --[[@as fun(id: string, size: number, weight?: number): string]])(
-        "streak_small", 18, 600)
+---@param right number
+---@param bottom number
+---@param size number
+---@param gap number
+---@return number? top
+---@return number nextLine
+local function drawClassic(right, bottom, size, gap)
     cache.shown = cache.shown + (cache.target - cache.shown) * math.min(1, FrameTime() * fillRate)
-    local size, gap = math.floor(hud.S(cfg.size)), math.floor(hud.S(cfg.gap))
-    local right, bottom = math.floor((hud.X --[[@as fun(v: number): number]])(cfg.right)),
-        math.floor((hud.Y --[[@as fun(v: number): number]])(cfg.bottom))
     local x = right - size
     local barX = x - math.floor(hud.S(cfg.barGap)) - math.max(2, math.floor(hud.S(cfg.bar)))
     if cache.count > 0 then drawBar(barX, bottom, size, gap) end
@@ -220,11 +225,86 @@ function HUDELEMENT:Draw()
     end
     local top = cache.count > 0 and hud._StreakSquareTop(bottom, size, gap, cache.count) or nil
     local y = bottom - cache.count * (size + gap)
-    for i = 1, #cache.lines do
-        local _, height = draw.SimpleText(cache.lines[i], fonts.small, right, y, colour(i == 1 and "accent" or "text"),
+    if cache.orphan ~= nil then
+        local _, height = draw.SimpleText(cache.orphan, fonts.small, right, y, colour("accent"),
             TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
         top = math.min(top or y, y - height)
         y = y - hud.S(20)
+    end
+    return top, y
+end
+
+---A tight dark backing without a second glyph measurement or a change to the text anchors.
+---@param text string
+---@param font string
+---@param right number
+---@param bottom number
+---@param ink Color
+---@return number height
+local function drawSpecialistLine(text, font, right, bottom, ink)
+    if text == "" then return 0 end
+    if draw.WordBox ~= nil then
+        local _, height = draw.WordBox(0, right, math.ceil(bottom), text, font, specialistBackdrop, ink,
+            TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
+        return height
+    end
+    local _, height = draw.SimpleText(text, font, right, bottom, ink, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
+    return height
+end
+
+---@param right number
+---@param bottom number
+---@return number top
+---@return number nextLine
+local function drawSpecialist(right, bottom)
+    local stride = hud.S(54)
+    local label, small = fonts.label --[[@as string]], fonts.small --[[@as string]]
+    for i = 1, specialist.count do
+        local y, state = bottom - (i - 1) * stride, specialist.states[i]
+        local ink = colour(state == "active" and "accent" or (state == "withheld" and "text" or "text_muted"))
+        drawSpecialistLine(specialist.names[i], label, right, y - hud.S(18), ink)
+        drawSpecialistLine(specialist.details[i], small, right, y, ink)
+    end
+    local y = bottom - specialist.count * stride
+    local height = drawSpecialistLine(specialist.title, small, right, y, colour("accent"))
+    return y - height, y - hud.S(20)
+end
+
+function HUDELEMENT:Draw()
+    paintedFrame, paintedTop = nil, nil
+    local ply = LocalPlayer()
+    local lib = rawget(PW, "Streaks") --[[@as PW.StreaksLib?]]
+    if lib == nil or not IsValid(ply) or lib.Blips == nil or lib.Jammed == nil then
+        lastSpecialist = nil
+        return
+    end
+    fonts.label = fonts.label or (hud.Font --[[@as fun(id: string, size: number, weight?: number): string]])(
+        "streak_label", 22, 700)
+    fonts.small = fonts.small or (hud.Font --[[@as fun(id: string, size: number, weight?: number): string]])(
+        "streak_small", 18, 600)
+    local right, bottom = math.floor(hud.X(cfg.right)), math.floor(hud.Y(cfg.bottom))
+    local read = rawget(lib, "Specialist") --[[@as (fun(ply: Player): PW.HudSpecialistView?)?]]
+    local view = read ~= nil and read(ply) or nil
+    ---@type number?, number
+    local top, y = nil, bottom
+    if view == nil then
+        lastSpecialist = nil
+        refreshClassic(lib, ply)
+        top, y = drawClassic(right, bottom, math.floor(hud.S(cfg.size)), math.floor(hud.S(cfg.gap)))
+    elseif hud.PlayerVisible ~= nil and hud.PlayerVisible() then
+        if view ~= lastSpecialist then
+            hud._SpecialistHud(view, specialist, perkName)
+            lastSpecialist = view
+        end
+        top, y = drawSpecialist(right, bottom)
+    else
+        lastSpecialist = nil
+    end
+    local radar = lib.Jammed() and "RADAR JAMMED" or (#lib.Blips() > 0 and "UAV ONLINE" or nil)
+    if radar ~= nil then
+        local ink = colour(view == nil and cache.orphan ~= nil and "text" or "accent")
+        local _, height = draw.SimpleText(radar, fonts.small, right, y, ink, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
+        top = math.min(top or y, y - height)
     end
     paintedFrame, paintedTop = FrameNumber(), top
 end

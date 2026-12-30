@@ -39,6 +39,19 @@
 ---@field max integer squares drawn at most (the three streak slots)
 ---@field short table<string, string> short labels of known streak ids
 
+---The draw-only part of the owner's read-only Specialist snapshot.
+---@class PW.HudSpecialistView
+---@field earn "kills"|"score"
+---@field progress integer
+---@field tiers { id: string?, cost: integer, state: "empty"|"locked"|"active"|"withheld" }[]
+
+---@class PW.HudSpecialistModel
+---@field title string
+---@field names string[]
+---@field details string[]
+---@field states string[]
+---@field count integer
+
 ---@class PW.HudLib
 ---Layout of the streak element.
 ---@field Streaks PW.StreakHudConfig
@@ -60,3 +73,5 @@
 ---@field _StreakShort fun(id: string, name: string?): string
 ---Pure: the selected inventory id when no square shows it (a streak earned before a class change), else nil.
 ---@field _StreakOrphan fun(squares: PW.StreakSquare[], count: integer, view: PW.StreakView): string?
+---Rebuild the passive track's bounded text model into reusable storage on a new owner snapshot.
+---@field _SpecialistHud fun(view: PW.HudSpecialistView, out: PW.HudSpecialistModel, nameOf: fun(id: string): string)

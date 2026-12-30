@@ -46,6 +46,12 @@ include("privatewar/modules/streaks/sh_reveal.lua")
 if SERVER then AddCSLuaFile("privatewar/modules/streaks/sh_deployment.lua") end
 include("privatewar/modules/streaks/sh_deployment.lua")
 
+if SERVER then
+    AddCSLuaFile("privatewar/modules/streaks/sh_specialist.lua")
+    AddCSLuaFile("privatewar/modules/streaks/cl_specialist.lua")
+end
+include("privatewar/modules/streaks/sh_specialist.lua")
+
 function lib._Cost(def, earn)
     local kills = math.max(1, math.floor(tonumber(def.Kills) or 1))
     if earn ~= "score" then return kills end

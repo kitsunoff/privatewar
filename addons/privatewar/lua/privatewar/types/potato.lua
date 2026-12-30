@@ -6,6 +6,13 @@
 ---@field spread number
 ---@field reload number
 
+---@class PW.PotatoPose
+---@field right number
+---@field up number
+---@field forward? number Offset along the unrotated hand forward axis
+---@field pitch number
+---@field roll number
+
 ---@class PW.PotatoProfile
 ---@field source string
 ---@field name string
@@ -24,7 +31,7 @@
 ---@field finish number Hammer units
 ---@field spread number
 ---@field reload number
----@field pose? { right: number, up: number, pitch: number, roll: number }
+---@field pose? PW.PotatoPose
 
 ---@class PW.PotatoRegistered
 ---@field class string

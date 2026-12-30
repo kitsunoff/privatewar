@@ -27,6 +27,18 @@ local categories = {
     shotgun = { model = "models/weapons/w_shot_m3super90.mdl", hold = "shotgun", spread = 0.08, reload = 4 }
 }
 
+-- Fit the visible CS:S grips in the right-hand frame; the model's weapon bone is not the grip reference.
+-- Offsets are model-specific even where the meshes share the same orientation.
+---@type table<string, PW.PotatoPose>
+local stockPoses = {
+    ["models/weapons/w_rif_ak47.mdl"] = { forward = 1, right = 1, up = 0.5, pitch = -10, roll = 180 },
+    ["models/weapons/w_rif_m4a1.mdl"] = { forward = 1, right = 1, up = 0.5, pitch = -10, roll = 180 },
+    ["models/weapons/w_smg_mp5.mdl"] = { forward = -0.5, right = 1, up = 2, pitch = -10, roll = 180 },
+    ["models/weapons/w_pist_deagle.mdl"] = { right = 1, up = 1.5, pitch = -10, roll = 180 },
+    ["models/weapons/w_snip_awp.mdl"] = { forward = 1, right = 1, up = 0.5, pitch = -10, roll = 180 },
+    ["models/weapons/w_shot_m3super90.mdl"] = { forward = 2, right = 1, up = 1.5, pitch = -10, roll = 180 }
+}
+
 function lib._Category(category)
     if category == nil then return nil end
     return categories[category]
@@ -58,8 +70,11 @@ end
 function lib._Definition(row)
     if not lib._ValidProfile(row) then return nil end
     ---@cast row PW.PotatoProfile
+    local runtime = table.Copy(row)
+    local stockPose = stockPoses[row.world]
+    if runtime.pose == nil and stockPose ~= nil then runtime.pose = table.Copy(stockPose) end
     return {
-        Base = "weapon_pw_potato_base", PWPotato = table.Copy(row), PrintName = row.name,
+        Base = "weapon_pw_potato_base", PWPotato = runtime, PrintName = row.name,
         WorldModel = row.world, HoldType = row.hold, Spawnable = false, AdminOnly = true,
         DoNotDuplicate = true, DisableDuplicator = true,
         Primary = { Ammo = row.ammo, DefaultClip = 0, ClipSize = row.magazine, Automatic = row.automatic,

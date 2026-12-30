@@ -447,7 +447,11 @@ function lib._StartFailed(reason)
 end
 PW.HookFor(module, "Think", function() lib._Poll() end)
 PW.HookFor(module, "PlayerCanPickupWeapon", function(_, ply, weapon)
+    local class = (weapon --[[@as Weapon]]):GetClass()
+    local equipment = PW.Equipment
+    -- The native class is admitted solely inside the equipment owner's exact synchronous Give scope.
     local grenade = (weapon --[[@as table]]).PWGrenade == true
-    return lib._CanPickupWeapon(weapon:GetClass(), ply, grenade)
+        or (equipment ~= nil and equipment._IsQuietGrant ~= nil and equipment._IsQuietGrant(ply, class))
+    return lib._CanPickupWeapon(class, ply, grenade)
 end)
 lib._RegisterNet()

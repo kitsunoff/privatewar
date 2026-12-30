@@ -61,12 +61,13 @@ function SWEP:PWAmmo()
     return owner:GetAmmoCount(self.Primary.Ammo)
 end
 
----Whether the item in this SWEP's slot cooks.
+---Whether the exact equipped item of this SWEP cooks.
 ---@return boolean
 function SWEP:PWCooks()
     local lib, owner = equipment(), self:PWOwner()
     if lib == nil or owner == nil then return false end
-    local id = lib.Item(owner, self.PWSlot)
+    local slot, index = lib._WeaponEntry(owner, self:GetClass())
+    local id = slot ~= nil and lib.Item(owner, slot, index) or nil
     local def = id ~= nil and lib._Lookup(id) or nil
     return def ~= nil and def.Cook == true
 end

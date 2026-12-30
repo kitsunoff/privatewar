@@ -47,6 +47,42 @@
 ---@field progress number kills or points since the last reset
 ---@field inventory string[] earned and unused streak ids, oldest first
 ---@field set PW.StreakSetEntry[] the streaks of the player's loadout, cheapest first
+---@field applied? PW.Loadout actual applied gameplay kit, not the selected draft
+---@field specialistTrack? boolean parks Classic when the applied class owns this track, even between lives
+---@field specialist? PW.SpecialistLife current Specialist plan
+
+---@alias PW.SpecialistEarn "kills"|"score"
+---@alias PW.SpecialistTierState "empty"|"locked"|"active"|"withheld"
+---@alias PW.SpecialistRound "open"|"intermission"|"preparing"
+
+---@class PW.SpecialistTier
+---@field id? string
+---@field cost integer
+---@field state PW.SpecialistTierState
+
+---Read-only projection. Both realms replace it when any displayed field changes.
+---@class PW.SpecialistView
+---@field generation integer identifies the active applied life
+---@field revision integer changes on each published update
+---@field earn PW.SpecialistEarn
+---@field progress integer whole kills or points up to the final tier
+---@field tiers PW.SpecialistTier[] three ordered entries
+
+---@class PW.SpecialistLife
+---@field applied PW.Loadout exact copied kit for this generation
+---@field generation integer
+---@field serial integer
+---@field earn PW.SpecialistEarn
+---@field ids table<integer, string> bounded tier positions, not compacted at runtime
+---@field instances table<integer, PW.Instance> exact instances for committed tiers
+---@field nextTier integer first threshold not attempted
+---@field progress number internal credit may have fractional points
+---@field view? PW.SpecialistView
+---@field processing? boolean serialize awards received during construction or notification
+
+---@class PW.SpecialistReplica
+---@field revision? integer
+---@field view? PW.SpecialistView
 
 ---Internal (server): per-player state and injectable engine calls.
 ---@class PW.StreaksStore
@@ -61,6 +97,8 @@
 ---@field setting fun(key: string): any reads streaks.<key>; default PW.Setting
 ---@field persist fun(ply: any): boolean whether the counter survives death; default the question PW_StreaksPersist
 ---@field read fun(): integer reads the wire index of the use message
+---@field specialistRound? PW.SpecialistRound
+---@field specialistEnding? boolean block awards after match end while the engine still reports LIVE
 
 ---Options of PW.Streaks._NewStore; every field defaults to the engine.
 ---@class PW.StreaksStoreOptions
@@ -161,6 +199,25 @@
 ---@field Inventory fun(ply: Player): string[]
 ---The player's streak set, cheapest first.
 ---@field Set fun(ply: Player): PW.StreakSetEntry[]
+---An active Specialist life, or nil. Client reads only the local player's owner projection.
+---@field Specialist fun(ply: Player): PW.SpecialistView?
+---@field _SpecialistCost fun(index: integer, earn: string): integer
+---@field _SpecialistId fun(raw: any): string?
+---@field _SpecialistNet string
+---@field _SpecialistIdMax integer
+---@field _SpecialistTierCount integer
+---@field _SpecialistRevisions integer
+---@field _SpecialistRevisionMod integer
+---@field _SpecialistStates table<integer, PW.SpecialistTierState>
+---@field _SpecialistStateCodes table<PW.SpecialistTierState, integer>
+---@field _SpecialistGeneration? integer
+---@field _SpecialistClient? PW.SpecialistReplica
+---@field _HasSpecialist fun(applied: PW.Loadout): boolean server: consults the actual card and enabled definition
+---@field _InvalidateSpecialist? fun(ply: Player) server: clear life/projection without calling the perk owner
+---@field _RetireSpecialist fun(ply: Player) server: invalidate the life and remove its earned perks
+---@field _BeginSpecialist fun(ply: Player, applied: PW.Loadout)
+---@field _EarnSpecialist fun(ply: Player, event: string, points: number)
+---@field _SpecialistBoundary fun(round: PW.SpecialistRound)
 ---Server. Activates a streak from the inventory: LIVE, living player, id held. Creates the instance (OnEquip)
 ---and ends it after Duration. Bots call it directly. Returns true when activated.
 ---@field Use? fun(ply: Player, id: string): boolean
@@ -228,7 +285,7 @@
 ---@field _Live fun(blips: PW.RevealBlip[], now: number, out: PW.RevealBlip[]): PW.RevealBlip[]
 ---@field _NewStore? fun(opts?: PW.StreaksStoreOptions): PW.StreaksStore
 ---@field _NewRevealStore? fun(opts?: PW.RevealStoreOptions): PW.RevealStore
----@field _OnScore? fun(ply: Player, eventId: string, points: number): string[]
+---@field _OnScore? fun(ply: Player, eventId: string, points: number, context?: table<string, any>): string[]
 ---@field _OnSpawn? fun(ply: Player): boolean
 ---@field _OnDeath? fun(ply: Player)
 ---@field _Clear? fun(ply: Player)
